@@ -120,6 +120,31 @@
     trades.forEach((t) => addTrade(state, t));
   }
 
-  const api = { newState, quoteAt, replay, series, checkTrade, addTrade, undo, setQuote, isTicker, isDate, isPrice };
+  // Cleans an AI scan reply. Anything without a valid ticker and all three ratings is dropped.
+  function cleanScan(out, wanted, today) {
+    const pick = (v, list) => list.find((x) => x.toLowerCase() === String(v).trim().toLowerCase());
+    const text = (v) => (typeof v === 'string' ? v.trim().slice(0, 400) : '');
+    const seen = new Set();
+    return (out && Array.isArray(out.stocks) ? out.stocks : []).map((s) => {
+      if (!s) return null;
+      const price = Number(s.price), date = String(s.date);
+      const dated = isPrice(price) && isDate(date) && date <= today;
+      return {
+        ticker: String(s.ticker).toUpperCase(),
+        call: pick(s.call, ['Buy', 'Hold', 'Sell']),
+        risk: pick(s.risk, ['Low', 'Medium', 'High']),
+        potential: pick(s.potential, ['Low', 'Medium', 'High']),
+        price: dated ? price : null, date: dated ? date : null,
+        why: text(s.why), danger: text(s.danger),
+        sources: (Array.isArray(s.sources) ? s.sources : []).map(String).filter((u) => /^https:\/\//.test(u)).slice(0, 3),
+      };
+    }).filter((s) => {
+      if (!s || !isTicker(s.ticker) || !s.call || !s.risk || !s.potential) return false;
+      if ((wanted && !wanted.includes(s.ticker)) || seen.has(s.ticker)) return false;
+      return !!seen.add(s.ticker);
+    }).slice(0, 5);
+  }
+
+  const api = { newState, quoteAt, replay, series, checkTrade, addTrade, undo, cleanScan, setQuote, isTicker, isDate, isPrice };
   if (typeof module !== 'undefined') module.exports = api; else root.PP = api;
 })(this);

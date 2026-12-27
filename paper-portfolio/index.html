@@ -77,6 +77,24 @@ a{color:var(--s1)}
   </section>
 
   <section>
+    <h2>AI stock scan</h2>
+    <div id="scanOff" class="muted">The scan needs Claude web search. Open this page on claude.ai while signed in.</div>
+    <div id="scanOn" hidden>
+      <form id="scanForm" novalidate>
+        <label>Tickers (up to 5)<input id="scanInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AAPL, NVDA, VOO"></label>
+        <div class="row">
+          <button class="primary" id="scanGo">Scan</button>
+          <button type="button" id="scanMine">Scan my holdings</button>
+          <button type="button" id="scanIdeas">Find ideas</button>
+        </div>
+      </form>
+      <div id="scanMsg" class="muted" role="status" style="margin-top:8px"></div>
+      <div id="scanOut"></div>
+    </div>
+    <p class="muted">An AI opinion from a quick web search, not financial advice. It can be wrong or out of date, and nobody can know where a price will go. Check the sources before relying on it.</p>
+  </section>
+
+  <section>
     <h2>Practice trade</h2>
     <form id="form" novalidate>
       <div class="row" style="margin:0 0 10px">
@@ -201,6 +219,8 @@ async function connectLookup() {
     canSearch = !!(sample && (await sample.limits()).webSearch);
   } catch (e) { canSearch = false; }
   $('lookAll').hidden = $('lookOne').hidden = !canSearch;
+  $('scanOn').hidden = !canSearch;
+  $('scanOff').hidden = canSearch;
 }
 
 // ---------- render ----------
@@ -447,17 +467,95 @@ $('lookOne').onclick = () => {
   $('lookmsg').scrollIntoView({behavior:'smooth', block:'center'});
 };
 
+// ---------- AI scan (Claude web search) ----------
+const SCAN_LS = 'paper-portfolio-scan-v1';
+let scanning = false;
+function showScan(saved) {
+  const tone = {Buy:'up', Sell:'down', Hold:''};
+  $('scanMsg').textContent = saved ? 'Scanned ' + nice(saved.on) + '. Scan again for a fresh view.' : '';
+  $('scanOut').replaceChildren(...(saved ? saved.list : []).map((s) => {
+    const links = el('div', {class:'muted'});
+    s.sources.forEach((u, i) => links.append(i ? ' · ' : '', el('a', {href:u, target:'_blank', rel:'noopener'}, 'source ' + (i + 1))));
+    const use = el('button', {type:'button'}, 'Practice ' + (s.call === 'Sell' ? 'sell' : 'buy'));
+    use.onclick = () => {
+      touched = {}; $('ticker').value = s.ticker; setSide(s.call === 'Sell' ? 'sell' : 'buy'); fill();
+      $('form').scrollIntoView({behavior:'smooth', block:'start'});
+    };
+    return el('div', {class:'item', style:'display:block'},
+      el('div', {style:'display:flex;justify-content:space-between;gap:10px'},
+        el('b', null, s.ticker), el('b', {class: tone[s.call]}, s.call.toUpperCase())),
+      el('div', null, 'Risk: ' + s.risk + ' · Potential: ' + s.potential),
+      el('div', {class:'muted'}, s.price ? money(s.price) + ' close on ' + nice(s.date) : 'No dated price found'),
+      s.why ? el('div', {style:'font-size:14px;margin-top:4px'}, s.why) : null,
+      s.danger ? el('div', {class:'muted'}, 'Could go wrong: ' + s.danger) : null,
+      links, el('div', {class:'row'}, use));
+  }));
+}
+async function scan(wanted) {
+  if (scanning) return;
+  scanning = true;
+  const buttons = ['scanGo', 'scanMine', 'scanIdeas'].map($);
+  buttons.forEach((b) => { b.disabled = true; });
+  $('scanMsg').textContent = (wanted ? 'Scanning ' + wanted.join(', ') : 'Looking for ideas') + '… this can take a minute or two.';
+  try {
+    const out = await sample.json(
+      'Today is ' + today() + '. Use web search. ' +
+      (wanted ? 'Assess each of these US-listed tickers: ' + wanted.join(', ') + '. '
+        : 'Pick 5 US-listed stocks or ETFs worth researching now, from different sectors. No penny stocks or leveraged funds. ') +
+      'For each give an honest view over about 12 months: call (Buy, Hold or Sell; do not favor Buy), risk and potential (Low, Medium or High), ' +
+      'why (one or two plain sentences with concrete facts found), danger (the main thing that could go wrong), ' +
+      'the latest closing price with its trading date, and source URLs you actually used. Omit any ticker you cannot find. Never invent numbers. ' +
+      'Reply with only JSON: {"stocks":[{"ticker":"","call":"","risk":"","potential":"","why":"","danger":"","price":0,"date":"YYYY-MM-DD","sources":["https://..."]}]}',
+      { webSearch: true, cache: false });
+    const list = P.cleanScan(out, wanted, today());
+    if (!list.length) $('scanMsg').textContent = 'The scan returned nothing usable. Try again or check the tickers.';
+    else {
+      const saved = { on: today(), list };
+      try { localStorage.setItem(SCAN_LS, JSON.stringify(saved)); } catch (e) {}
+      showScan(saved);
+      const missing = (wanted || []).filter((t) => !list.some((s) => s.ticker === t));
+      if (missing.length) $('scanMsg').textContent += ' No result for ' + missing.join(', ') + '.';
+    }
+  } catch (e) {
+    $('scanMsg').textContent = 'The scan did not work' + (e && e.code === 'rate_limited' ? ' (too many requests; try later)' : '') + '.';
+  }
+  scanning = false;
+  buttons.forEach((b) => { b.disabled = false; });
+}
+function scanList(list) {
+  const t = [...new Set(list)];
+  if (!t.length || t.length > 5 || !t.every(P.isTicker)) { $('scanMsg').textContent = 'Enter 1 to 5 tickers, such as AAPL, VOO.'; return; }
+  scan(t);
+}
+$('scanForm').onsubmit = (e) => { e.preventDefault(); scanList($('scanInput').value.toUpperCase().split(/[\s,]+/).filter(Boolean)); };
+$('scanMine').onclick = () => {
+  const held = P.replay(state).holdings.map((h) => h.ticker);
+  if (!held.length) { $('scanMsg').textContent = 'You hold nothing yet.'; return; }
+  scan(held.slice(0, 5));
+  if (held.length > 5) $('scanMsg').textContent += ' Only the first 5 holdings; type the rest above.';
+};
+$('scanIdeas').onclick = () => scan(null);
+function loadScan() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SCAN_LS));
+    const list = s && P.cleanScan({ stocks: s.list }, null, today());
+    if (list && list.length && P.isDate(s.on)) showScan({ on: s.on, list });
+  } catch (e) {}
+}
+
 // Keep half-typed trade fields across a republish.
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({ side, touched, f: ['ticker','shares','price','date','voo'].map((i) => $(i).value) }));
+if (hot && hot.snapshot) hot.snapshot(() => ({ side, touched, scan: $('scanInput').value, f: ['ticker','shares','price','date','voo'].map((i) => $(i).value) }));
 function restore(d) {
   if (!d || !d.f) return;
   touched = d.touched || {};
+  $('scanInput').value = d.scan || '';
   ['ticker','shares','price','date','voo'].forEach((id, i) => { $(id).value = d.f[i]; });
   setSide(d.side || 'buy');
 }
 
 render();
+loadScan();
 if (hot && hot.ready) hot.ready(restore); else restore(hot && hot.data);
 connect();
 connectLookup();

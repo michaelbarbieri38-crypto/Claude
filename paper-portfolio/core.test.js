@@ -60,3 +60,13 @@ test('undo removes a mistyped price and restores the seeded VOO close', () => {
   P.undo(s);
   assert.strictEqual(P.quoteAt(s.quotes, 'AAA'), null);
 });
+
+test('scan reply is cleaned', () => {
+  const ok = { ticker: 'aaa', call: 'buy', risk: 'HIGH', potential: 'Low', price: 5, date: '2027-01-04', why: 'x', sources: ['javascript:1', 'https://a.example'] };
+  const out = P.cleanScan({ stocks: [ok, ok, null, { ...ok, ticker: 'BBB', call: 'Strong buy' }, { ...ok, ticker: 'CCC', date: '2028-01-01' }] }, null, '2027-01-10');
+  assert.deepStrictEqual(out.map((s) => s.ticker), ['AAA', 'CCC']);
+  assert.strictEqual(out[0].call, 'Buy');
+  assert.deepStrictEqual(out[0].sources, ['https://a.example']);
+  assert.strictEqual(out[1].price, null);
+  assert.deepStrictEqual(P.cleanScan({ stocks: [ok] }, ['ZZZ'], '2027-01-10'), []);
+});
