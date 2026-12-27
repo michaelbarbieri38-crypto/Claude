@@ -98,7 +98,7 @@ def run(days, want, park):
                 if day in b:
                     o, c = b[day][0], b[day][3]
                     if park and i and not st[1]:
-                        st[0] *= spy[day][3] / spy[prev][3]
+                        st[0] *= spy[day][0] / spy[prev][3]  # overnight, before any trade
                     f = feats[s].get(prev)
                     if f:
                         w = want(f, st[1] > 0, s in top, spyf[prev][1])
@@ -106,6 +106,8 @@ def run(days, want, park):
                             st[0], st[1] = 0.0, st[0] * 0.999 / o
                         elif not w and st[1]:
                             st[0], st[1] = st[1] * o * 0.999, 0.0
+                    if park and not st[1]:
+                        st[0] *= spy[day][3] / spy[day][0]  # during the day, after any trade
                     st[2] = c
                 total += st[0] + st[1] * st[2]
             curve.append(total / len(live))
