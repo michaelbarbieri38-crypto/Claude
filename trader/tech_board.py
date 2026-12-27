@@ -4,7 +4,7 @@
 Run from the repo root. Exits 3 (writes nothing) when the market is closed;
 --force builds from the latest prices anyway.
 """
-import argparse, html, json, sys, time, urllib.request
+import argparse, html, json, os, sys, time, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -103,7 +103,7 @@ PAGE = """<!DOCTYPE html>
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
 main{max-width:720px;margin:auto;padding:20px 14px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:26px 0 4px}
-p,small{color:var(--ink2)}p{margin:6px 0}
+p,small{color:var(--ink2)}p{margin:6px 0}td,th{padding:5px 3px;border-bottom:1px solid var(--line);font-size:13px}
 .row{display:grid;grid-template-columns:104px 1fr 1fr;column-gap:2px;align-items:center;border-top:1px solid var(--line);padding:7px 0}
 .row small{display:block;font-size:12px;font-variant-numeric:tabular-nums}
 .side{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -117,7 +117,9 @@ p,small{color:var(--ink2)}p{margin:6px 0}
 <h1>Tech Stock Board</h1>
 <p><b>__WHEN__</b> &middot; __STATE__ &middot; __COUNT__</p>
 <p>Ratings come from fixed chart rules. They are not forecasts or financial advice.</p>
+__TOP__
 __BODY__
+__EXTRA__
 <h2>How to read this</h2>
 <p><b>Rating:</b> one point for or against on each of five checks: price vs its 20-day average, price vs 50-day, 50-day vs 200-day, MACD momentum, and RSI (no point when above 75). Total of +3 or more is Buy, -3 or less is Sell, otherwise Hold.</p>
 <p><b>Room to 1-year high (blue):</b> how far the price would have to rise to get back to its highest point of the past year. It is not a prediction that it will. A stock at its high shows 0%. Bars stop at 40%; &raquo; marks a larger value.</p>
@@ -127,7 +129,7 @@ __BODY__
 """
 
 
-def render(rows, now, state):
+def render(rows, now, state, extra="", top=""):
     scale = 40  # bars stop here so one outlier does not flatten the rest
     body = []
     for name, icon in (("Buy", "&#9650;"), ("Hold", "&#9632;"), ("Sell", "&#9660;")):
@@ -150,7 +152,23 @@ def render(rows, now, state):
     return (PAGE.replace("__WHEN__", now.strftime("%a %b %-d, %-I:%M %p ET"))
             .replace("__STATE__", {"open": "Market open", "just closed": "At the close", "closed": "Market closed, latest prices"}[state])
             .replace("__COUNT__", f"{len(rows)} of {len(TICKERS)} stocks")
-            .replace("__BODY__", "\n".join(body)))
+            .replace("__BODY__", "\n".join(body))
+            .replace("__EXTRA__", extra).replace("__TOP__", top))
+
+
+def before(sym, res):
+    """The rating at the previous close."""
+    q = res["indicators"]["quote"][0]
+    bars = [b for b in zip(q["high"], q["low"], q["close"]) if None not in b][:-1]
+    hi, lo, c = map(list, zip(*bars))
+    row = analyze(sym, {"meta": {}, "indicators": {"quote": [dict(high=hi, low=lo, close=c)]}})
+    return row["rating"] if row else None
+
+
+def summary(rows):
+    moved = [f'<b>{r["sym"]}</b> {r["was"]} &rarr; {r["rating"]}' for r in rows if r.get("was") not in (None, r["rating"])]
+    return ("<p><b>Track record:</b> in testing, these ratings have not reliably beaten simply holding an index fund.</p>"
+            "<h2>Changed since the previous close</h2><p>" + (" &middot; ".join(moved) or "No rating changes.") + "</p>")
 
 
 def main():
@@ -167,13 +185,18 @@ def main():
         res = fetch(s)
         row = analyze(s, res) if res else None
         if row:
+            row["was"] = before(s, res)
             rows.append(row)
         time.sleep(0.2)
     if len(rows) < len(TICKERS) // 2:
         print(f"Only {len(rows)} of {len(TICKERS)} stocks had data; nothing written.")
         return 1
-    with open("trader/board.html", "w") as f:
-        f.write(render(rows, now, state))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.modules.setdefault("tech_board", sys.modules[__name__])
+    import paper
+    extra = paper.section(now.strftime("%Y-%m-%d"))
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "board.html"), "w") as f:
+        f.write(render(rows, now, state, extra, summary(rows)))
     for name in ("Buy", "Hold", "Sell"):
         print(name, ", ".join(r["sym"] for r in rows if r["rating"] == name) or "-")
     print(f"{len(rows)} of {len(TICKERS)} written to trader/board.html")
