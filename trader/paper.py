@@ -85,6 +85,8 @@ def section(today):
         if len(missing) > 7 or "VOO" in missing:
             raise RuntimeError(f"{len(missing)} symbols had no data")
         cal = list(data["VOO"])
+        if cal[-1] < START:
+            return head + f"<p>Waiting for the first prices of {START}.</p>" + about
         values = replay(data, {s: features(v) for s, v in data.items()}, cal)
     except Exception as e:
         print(f"paper test not updated: {e!r}")
