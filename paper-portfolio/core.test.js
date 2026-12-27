@@ -70,3 +70,15 @@ test('scan reply is cleaned', () => {
   assert.strictEqual(out[1].price, null);
   assert.deepStrictEqual(P.cleanScan({ stocks: [ok] }, ['ZZZ'], '2027-01-10'), []);
 });
+
+test('sell results and worst drop', () => {
+  const s = P.newState();
+  P.addTrade(s, buy({ note: 'why' }));
+  P.addTrade(s, buy({ side: 'sell', shares: 5, price: 80 }));
+  const r = P.replay(s);
+  near(r.sold[0].gain, -100); near(r.sold[0].pct, -0.2);
+  near(P.worstDrop(10000, [{ total: 11000 }, { total: 9900 }, { total: 10500 }]), -0.1);
+  P.addTrade(s, buy());
+  P.undo(s);
+  assert.strictEqual(s.trades[0].note, 'why');
+});

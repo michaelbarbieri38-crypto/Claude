@@ -38,6 +38,8 @@ button:disabled{opacity:.45;cursor:default}
 .right{text-align:right}
 .legend{display:flex;gap:16px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
 .key{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.track{height:8px;border-radius:4px;background:var(--line);position:relative;margin:4px 0 8px}
+.fill{position:absolute;top:0;bottom:0;border-radius:4px}
 svg{display:block;width:100%;height:auto;touch-action:pan-y}
 svg text{fill:var(--muted);font-size:11px}
 table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
@@ -69,6 +71,11 @@ a{color:var(--s1)}
     <div id="vs"></div>
     <div id="chart" style="margin-top:10px"></div>
     <p class="muted">VOO line: the same starting cash put into VOO at your first trade and left alone. Prices only; dividends, fees and taxes are ignored on both sides.</p>
+  </section>
+
+  <section>
+    <h2>Performance</h2>
+    <div id="perf"></div>
   </section>
 
   <section>
@@ -108,6 +115,7 @@ a{color:var(--s1)}
         <label>Price date<input id="date" type="date"></label>
         <label id="vooWrap">VOO price that day ($)<input id="voo" inputmode="decimal" autocomplete="off"></label>
       </div>
+      <label style="margin-top:10px">Why this trade? (optional, saved in your journal)<input id="note" maxlength="500" autocomplete="off"></label>
       <p class="muted" id="preview"></p>
       <div class="row">
         <button class="primary" id="submit" type="submit" disabled>Record practice buy</button>
@@ -126,8 +134,9 @@ a{color:var(--s1)}
   </section>
 
   <section>
-    <h2>History</h2>
-    <div id="history"></div>
+    <h2>Trade journal</h2>
+    <div class="muted" id="record"></div>
+    <div id="history" style="margin-top:8px"></div>
     <div class="row">
       <label style="flex:1">Starting practice cash ($)<input id="start" inputmode="decimal" autocomplete="off"></label>
     </div>
@@ -250,6 +259,7 @@ function render() {
     : [el('div', {class:'muted'}, 'Nothing held yet. All ' + money(r.cash) + ' is practice cash.')]));
 
   renderPrices(r);
+  renderPerf(r);
   renderHistory();
   freshness(r);
   if (document.activeElement !== $('start')) $('start').value = state.startCash;
@@ -301,11 +311,61 @@ function renderPrices(r) {
 }
 
 function renderHistory() {
-  $('history').replaceChildren(...(state.trades.length ? state.trades.slice().reverse().map((t) =>
-    el('div', {class:'item'},
-      el('div', null, el('b', null, (t.side === 'buy' ? 'Buy ' : 'Sell ') + t.ticker), el('div', {class:'muted'}, nice(t.date))),
-      el('div', {class:'right'}, sh(t.shares) + ' × ' + money(t.price), el('div', {class:'muted'}, money(t.shares * t.price)))))
-    : [el('div', {class:'muted'}, 'No trades yet.')]));
+  const box = $('history'), r = P.replay(state);
+  const wins = r.sold.filter((x) => x.gain > 0.005).length, losses = r.sold.filter((x) => x.gain < -0.005).length;
+  $('record').textContent = r.sold.length ? 'Sells so far: ' + wins + ' at a gain, ' + losses + ' at a loss, ' + signed(r.realized) + ' in total.' : 'Results of your sells will be totalled here.';
+  // Keep a note the person is typing.
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  box.replaceChildren(...(state.trades.length ? state.trades.slice().reverse().map((t) => {
+    const result = r.sold.find((x) => x.trade === t);
+    const input = el('input', {maxlength:'500', autocomplete:'off', 'aria-label':'Note for this trade'});
+    const edit = el('form', {class:'row'}, el('div', {style:'flex:1'}, input), el('button', {class:'primary'}, 'Save'));
+    edit.hidden = true;
+    const btn = el('button', {type:'button'}, t.note ? 'Edit note' : 'Add note');
+    btn.disabled = !ready;
+    btn.onclick = () => { edit.hidden = !edit.hidden; input.value = t.note || ''; if (!edit.hidden) input.focus(); };
+    edit.onsubmit = (e) => {
+      e.preventDefault();
+      // Find the trade again: the saved copy may have changed since this row was drawn.
+      const now = state.trades.find((x) => x.id === t.id);
+      if (now && ready) now.note = input.value.trim();
+      document.activeElement.blur(); save();
+    };
+    return el('div', {class:'item', style:'display:block'},
+      el('div', {style:'display:flex;justify-content:space-between;gap:10px'},
+        el('div', null, el('b', null, (t.side === 'buy' ? 'Buy ' : 'Sell ') + t.ticker), el('div', {class:'muted'}, nice(t.date))),
+        el('div', {class:'right'}, sh(t.shares) + ' × ' + money(t.price), el('div', {class:'muted'}, money(t.shares * t.price)),
+          result ? el('div', {class: cls(result.pct)}, signed(result.gain) + ' (' + pct(result.pct) + ')') : null)),
+      t.note ? el('div', {style:'font-size:14px;margin:4px 0;overflow-wrap:anywhere'}, t.note) : null,
+      btn, edit);
+  }) : [el('div', {class:'muted'}, 'No trades yet.')]));
+}
+
+// ---------- performance ----------
+function bar(label, value, from, width, color) {
+  const f = el('div', {class:'fill'});
+  f.style.left = from + '%'; f.style.width = width + '%'; f.style.background = color;
+  return el('div', null, el('div', {style:'display:flex;justify-content:space-between;gap:10px;font-size:13px'}, el('span', null, label), el('span', null, value)),
+    el('div', {class:'track'}, f));
+}
+function renderPerf(r) {
+  if (!state.trades.length) { $('perf').replaceChildren(el('div', {class:'muted'}, 'Appears after your first practice trade.')); return; }
+  const head = (t) => el('div', {class:'muted', style:'margin:10px 0 6px'}, t);
+  const out = [head('Where the money is')];
+  for (const [name, v] of [...r.holdings.map((x) => [x.ticker, x.value]), ['Cash', r.cash]]) {
+    const share = r.total > 0 ? Math.max(0, v / r.total * 100) : 0;
+    out.push(bar(name, share.toFixed(1) + '%', 0, share, 'var(--s1)'));
+  }
+  if (r.holdings.length) {
+    out.push(head('Gain or loss by holding (bar starts at the middle)'));
+    const max = Math.max(...r.holdings.map((x) => Math.abs(x.pct)), 0.0001);
+    for (const x of r.holdings) {
+      const w = Math.abs(x.pct) / max * 50;
+      out.push(bar(x.ticker, signed(x.gain) + ' (' + pct(x.pct) + ')', x.pct < 0 ? 50 - w : 50, w, x.pct < 0 ? 'var(--down)' : 'var(--up)'));
+    }
+  }
+  out.push(el('div', {class:'muted'}, 'Worst drop from a high: ' + pct(P.worstDrop(state.startCash, P.series(state))) + ' (only counts days you have prices for).'));
+  $('perf').replaceChildren(...out);
 }
 
 function chart() {
@@ -399,8 +459,8 @@ $('form').onsubmit = (e) => {
   const error = P.checkTrade(state, t, today());
   $('err').textContent = error || '';
   if (error) return;
-  P.addTrade(state, { ...t, id: Date.now().toString(36) });
-  touched = {}; $('shares').value = ''; $('ticker').value = '';
+  P.addTrade(state, { ...t, note: $('note').value.trim(), id: Date.now().toString(36) });
+  touched = {}; $('shares').value = ''; $('ticker').value = ''; $('note').value = '';
   save();
 };
 
@@ -486,6 +546,7 @@ function showScan(saved) {
         el('b', null, s.ticker), el('b', {class: tone[s.call]}, s.call.toUpperCase())),
       el('div', null, 'Risk: ' + s.risk + ' · Potential: ' + s.potential),
       el('div', {class:'muted'}, s.price ? money(s.price) + ' close on ' + nice(s.date) : 'No dated price found'),
+      s.date && Date.parse(today()) - Date.parse(s.date) > 7 * 864e5 ? el('div', {class:'down', style:'font-size:13px'}, 'That price is over a week old; this view may be out of date.') : null,
       s.why ? el('div', {style:'font-size:14px;margin-top:4px'}, s.why) : null,
       s.danger ? el('div', {class:'muted'}, 'Could go wrong: ' + s.danger) : null,
       links, el('div', {class:'row'}, use));
@@ -504,7 +565,7 @@ async function scan(wanted) {
         : 'Pick 5 US-listed stocks or ETFs worth researching now, from different sectors. No penny stocks or leveraged funds. ') +
       'For each give an honest view over about 12 months: call (Buy, Hold or Sell; do not favor Buy), risk and potential (Low, Medium or High), ' +
       'why (one or two plain sentences with concrete facts found), danger (the main thing that could go wrong), ' +
-      'the latest closing price with its trading date, and source URLs you actually used. Omit any ticker you cannot find. Never invent numbers. ' +
+      'the latest regular-session closing price (not after-hours) with its trading date, and source URLs you actually used. Omit any ticker you cannot find. Never invent numbers. ' +
       'Reply with only JSON: {"stocks":[{"ticker":"","call":"","risk":"","potential":"","why":"","danger":"","price":0,"date":"YYYY-MM-DD","sources":["https://..."]}]}',
       { webSearch: true, cache: false });
     const list = P.cleanScan(out, wanted, today());
@@ -545,12 +606,12 @@ function loadScan() {
 
 // Keep half-typed trade fields across a republish.
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({ side, touched, scan: $('scanInput').value, f: ['ticker','shares','price','date','voo'].map((i) => $(i).value) }));
+if (hot && hot.snapshot) hot.snapshot(() => ({ side, touched, scan: $('scanInput').value, f: ['ticker','shares','price','date','voo','note'].map((i) => $(i).value) }));
 function restore(d) {
   if (!d || !d.f) return;
   touched = d.touched || {};
   $('scanInput').value = d.scan || '';
-  ['ticker','shares','price','date','voo'].forEach((id, i) => { $(id).value = d.f[i]; });
+  ['ticker','shares','price','date','voo','note'].forEach((id, i) => { $(id).value = d.f[i] || ''; });
   setSide(d.side || 'buy');
 }
 

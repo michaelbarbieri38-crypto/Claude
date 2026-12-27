@@ -16,6 +16,7 @@
   function replay(state, date) {
     let cash = state.startCash, realized = 0;
     const pos = {};
+    const sold = []; // one entry per sell: what it made against average cost
     for (const t of state.trades) {
       if (date && t.date > date) continue;
       const amt = t.shares * t.price;
@@ -25,6 +26,7 @@
       } else {
         const f = Math.min(1, t.shares / h.shares);
         realized += amt - h.cost * f;
+        sold.push({ trade: t, gain: amt - h.cost * f, pct: amt / (h.cost * f) - 1 });
         h.shares -= t.shares; h.cost *= 1 - f; h.voo *= 1 - f; cash += amt;
       }
       if (h.shares < EPS) delete pos[t.ticker];
@@ -48,7 +50,7 @@
     const bench = first && vooQ && (!date || first.date <= date)
       ? (state.startCash / first.voo) * vooQ.p : state.startCash;
     return {
-      cash, realized, holdings, invested, total, bench,
+      cash, realized, sold, holdings, invested, total, bench,
       gain: total - state.startCash,
       unrealized: holdings.reduce((s, h) => s + h.gain, 0),
       pct: total / state.startCash - 1,
@@ -65,6 +67,13 @@
       const r = replay(state, date);
       return { date, total: r.total, bench: r.bench };
     });
+  }
+
+  // Largest fall from an earlier high, over the days that have prices.
+  function worstDrop(start, points) {
+    let peak = start, worst = 0;
+    for (const p of points) { peak = Math.max(peak, p.total); worst = Math.min(worst, p.total / peak - 1); }
+    return worst;
   }
 
   const isTicker = (s) => /^[A-Z][A-Z0-9.\-]{0,9}$/.test(s);
@@ -145,6 +154,6 @@
     }).slice(0, 5);
   }
 
-  const api = { newState, quoteAt, replay, series, checkTrade, addTrade, undo, cleanScan, setQuote, isTicker, isDate, isPrice };
+  const api = { newState, quoteAt, replay, series, worstDrop, checkTrade, addTrade, undo, cleanScan, setQuote, isTicker, isDate, isPrice };
   if (typeof module !== 'undefined') module.exports = api; else root.PP = api;
 })(this);
