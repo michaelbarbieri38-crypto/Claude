@@ -20,9 +20,13 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from limits import DailyLimit, LimitError
+
 DEMO_URL = "https://external-api.demo.kalshi.co/trade-api/v2"
 LIVE_URL = "https://external-api.kalshi.com/trade-api/v2"
 DEFAULT_MAX_ORDER_DOLLARS = Decimal("25")
+DEFAULT_MAX_DAILY_DOLLARS = Decimal("50")
+DEFAULT_MAX_DAILY_ORDERS = 10
 # Standard taker rate. Some markets charge a different multiple of it.
 TAKER_FEE_RATE = Decimal("0.07")
 
@@ -143,11 +147,20 @@ def estimate_fee(count, price):
     return fee.quantize(Decimal("0.01"), rounding=ROUND_CEILING)
 
 
-def max_order_dollars():
-    text = os.environ.get("KALSHI_MAX_ORDER_DOLLARS")
-    if not text:
-        return DEFAULT_MAX_ORDER_DOLLARS
-    return parse_decimal(text, "KALSHI_MAX_ORDER_DOLLARS", 2)
+def dollar_setting(name, default):
+    text = os.environ.get(name)
+    return parse_decimal(text, name, 2) if text else default
+
+
+def daily_limit(live):
+    orders = os.environ.get("KALSHI_MAX_DAILY_ORDERS")
+    return DailyLimit(
+        live,
+        dollar_setting("KALSHI_MAX_DAILY_DOLLARS", DEFAULT_MAX_DAILY_DOLLARS),
+        int(parse_decimal(orders, "KALSHI_MAX_DAILY_ORDERS", 0))
+        if orders
+        else DEFAULT_MAX_DAILY_ORDERS,
+    )
 
 
 def place_order(client, args, ask=input):
@@ -156,13 +169,20 @@ def place_order(client, args, ask=input):
     )
     count = Decimal(order["count"])
     price = Decimal(args.price)
-    fee = estimate_fee(count, price)
     cost = count * price
-    if args.command == "buy" and cost + fee > max_order_dollars():
-        raise KalshiError(
-            f"This order could cost ${cost + fee:.2f}, over your "
-            f"${max_order_dollars():.2f} limit (KALSHI_MAX_ORDER_DOLLARS)."
-        )
+    # A buy can fill below its limit, and the fee peaks at 50 cents.
+    fee_price = min(price, Decimal("0.5")) if args.command == "buy" else price
+    fee = estimate_fee(count, fee_price)
+    limit = None
+    if args.command == "buy":
+        maximum = dollar_setting("KALSHI_MAX_ORDER_DOLLARS", DEFAULT_MAX_ORDER_DOLLARS)
+        if cost + fee > maximum:
+            raise KalshiError(
+                f"This order could cost ${cost + fee:.2f}, over your "
+                f"${maximum:.2f} limit (KALSHI_MAX_ORDER_DOLLARS)."
+            )
+        limit = daily_limit(args.live)
+        limit.check(cost + fee)
 
     ticker = quote(args.ticker, safe="")
     market = client.request("GET", f"/markets/{ticker}", auth=False)["market"]
@@ -188,6 +208,11 @@ def place_order(client, args, ask=input):
     if args.command == "buy":
         print(f"Cost:     up to ${cost:.2f} plus about ${fee:.2f} fee (estimate)")
         print(f"Payout:   ${count:.2f} if {args.outcome.upper()} wins, $0 if it loses")
+        spent, orders = limit.used()
+        print(
+            f"Today:    ${spent:.2f} of ${limit.max_dollars:.2f} used, "
+            f"{orders} of {limit.max_orders} buys (before this one)"
+        )
     else:
         print(f"Proceeds: at least ${cost:.2f} less about ${fee:.2f} fee, for what fills")
     if order["time_in_force"] == "immediate_or_cancel":
@@ -200,6 +225,8 @@ def place_order(client, args, ask=input):
         print("Not sent.")
         return
 
+    if limit:
+        limit.reserve(order["client_order_id"], cost + fee)
     try:
         result = client.request("POST", "/portfolio/events/orders", body=order)
     except OutcomeUnknown as error:
@@ -207,6 +234,10 @@ def place_order(client, args, ask=input):
             f"{error}\nThe order MAY have been placed. Do not resend it until you have "
             f"run 'orders' and 'positions'. client_order_id: {order['client_order_id']}"
         ) from None
+    except KalshiError:
+        if limit:
+            limit.release(order["client_order_id"])
+        raise
     print(
         f"Accepted. Order {result['order_id']}: filled {result['fill_count']}, "
         f"remaining {result['remaining_count']}."
@@ -283,6 +314,15 @@ def find_markets(client, args):
         print("No open markets in that series right now.")
 
 
+def show_limits(client, args):
+    limit = daily_limit(args.live)
+    spent, orders = limit.used()
+    print(
+        f"Today (UTC), {'live' if args.live else 'demo'}: ${spent:.2f} of "
+        f"${limit.max_dollars:.2f} used, {orders} of {limit.max_orders} buys."
+    )
+
+
 def cancel_order(client, args):
     order_id = quote(args.order_id, safe="")
     result = client.request("DELETE", f"/portfolio/events/orders/{order_id}")
@@ -307,6 +347,7 @@ def build_parser():
     parser.add_argument("--live", action="store_true", help="use real money (default: demo)")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("balance").set_defaults(run=show_balance)
+    commands.add_parser("limits", help="today's buying limits").set_defaults(run=show_limits)
     commands.add_parser("positions").set_defaults(run=show_positions)
     commands.add_parser("orders", help="resting orders").set_defaults(run=show_orders)
     market = commands.add_parser("market", help="quotes and rules")
@@ -333,7 +374,7 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
         args.run(load_client(args.live), args)
-    except KalshiError as error:
+    except (KalshiError, LimitError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):

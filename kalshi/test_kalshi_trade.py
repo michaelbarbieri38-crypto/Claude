@@ -8,6 +8,14 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 import kalshi_trade as kt
+import limits
+
+
+@pytest.fixture(autouse=True)
+def clean_limits(tmp_path, monkeypatch):
+    monkeypatch.setenv("KALSHI_STATE_DIR", str(tmp_path))
+    for name in ("MAX_ORDER_DOLLARS", "MAX_DAILY_DOLLARS", "MAX_DAILY_ORDERS"):
+        monkeypatch.delenv("KALSHI_" + name, raising=False)
 
 
 @pytest.mark.parametrize(
@@ -114,3 +122,71 @@ def test_find_lists_open_btc_markets(capsys):
     args = kt.build_parser().parse_args(["find"])
     args.run(Markets(), args)
     assert "KXBTC15M-X" in capsys.readouterr().out
+
+
+def used(live=False):
+    return kt.daily_limit(live).used()
+
+
+BUY = ["buy", "T", "yes", "2", "0.5"]  # $1.00 plus $0.04 fee
+
+
+def test_accepted_buys_add_up_until_the_daily_limit(monkeypatch):
+    monkeypatch.setenv("KALSHI_MAX_DAILY_DOLLARS", "2.10")
+    run(BUY, "yes")
+    run(BUY, "yes")
+    client = FakeClient()
+    with pytest.raises(limits.LimitError, match="limit"):
+        run(BUY, "yes", client)
+    assert client.posts == [] and used() == (Decimal("2.08"), 2)
+
+
+def test_daily_order_count(monkeypatch):
+    monkeypatch.setenv("KALSHI_MAX_DAILY_ORDERS", "1")
+    run(BUY, "yes")
+    with pytest.raises(limits.LimitError, match="already sent"):
+        run(BUY, "yes")
+
+
+def test_demo_and_live_are_counted_separately():
+    run(BUY, "yes")
+    assert used(live=True) == (0, 0)
+
+
+def test_unsent_and_rejected_buys_do_not_count():
+    run(BUY, "no")
+    with pytest.raises(kt.KalshiError):
+        run(BUY, "yes", FakeClient(post_error=kt.KalshiError("HTTP 400")))
+    assert used() == (0, 0)
+
+
+def test_lost_reply_still_counts():
+    with pytest.raises(kt.KalshiError):
+        run(BUY, "yes", FakeClient(post_error=kt.OutcomeUnknown("timeout")))
+    assert used() == (Decimal("1.04"), 1)
+
+
+def test_fee_reserve_covers_a_better_fill():
+    run(["buy", "T", "yes", "10", "0.9"], "yes")
+    assert used()[0] == Decimal("9.18")
+
+
+def test_limit_resets_next_day(monkeypatch):
+    run(BUY, "yes")
+    monkeypatch.setattr(limits, "today", lambda: "2999-01-01")
+    assert used() == (0, 0)
+
+
+@pytest.mark.parametrize("text", ["", "junk", "{}", '{"day": "2000-01-01", "buys": {"a": "-5"}}'])
+def test_damaged_record_blocks_buying(tmp_path, text):
+    (tmp_path / "spend-demo.json").write_text(text)
+    client = FakeClient()
+    with pytest.raises(limits.LimitError):
+        run(BUY, "yes", client)
+    assert client.posts == []
+
+
+def test_sells_are_never_blocked_by_limits(monkeypatch):
+    monkeypatch.setenv("KALSHI_MAX_DAILY_ORDERS", "1")
+    run(BUY, "yes")
+    assert len(run(["sell", "T", "yes", "2", "0.5"], "yes").posts) == 1

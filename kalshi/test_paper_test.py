@@ -1,0 +1,38 @@
+import paper_test as pt
+
+
+def minutes(prices, start=0):
+    return {start + 60 * i: (p, p) for i, p in enumerate(prices)}
+
+
+def test_parse_handles_both_time_units():
+    rows = ["1700000040000,1,3,1,3,0", "1700000100000000,2,2,2,2,0", "open_time,o,h,l,c"]
+    assert pt.parse_rows(rows) == {1700000040: (2.0, 3.0), 1700000100: (2.0, 2.0)}
+
+
+def test_window_uses_minute_before_open_and_last_minute():
+    data = minutes([100.0] * 120)
+    start = 5400
+    data[start + 840] = (101.0, 101.0)
+    window = next(w for w in pt.build_windows(data) if w["start"] == start)
+    assert window["reference"] == 100.0 and window["up"] is True
+
+
+def test_rules_cannot_see_inside_the_window():
+    data = minutes([100.0] * 120)
+    before = next(w for w in pt.build_windows(data) if w["start"] == 5400)
+    for i in range(15):
+        data[5400 + 60 * i] = (50.0, 50.0)
+    after = next(w for w in pt.build_windows(data) if w["start"] == 5400)
+    for rule in list(pt.RULES.values()) + [pt.CONTROL]:
+        assert rule(before) == rule(after)
+
+
+def test_window_with_a_missing_minute_is_skipped():
+    data = minutes([100.0] * 120)
+    del data[5400 + 300]
+    assert all(w["start"] != 5400 for w in pt.build_windows(data))
+
+
+def test_month_range_crosses_years():
+    assert list(pt.month_range("2025-11", "2026-02")) == ["2025-11", "2025-12", "2026-01", "2026-02"]
