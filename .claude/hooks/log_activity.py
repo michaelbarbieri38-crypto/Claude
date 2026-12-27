@@ -60,6 +60,10 @@ def main():
     agent = data.get("agent_type") or ("subagent" if data.get("agent_id") else "main")
     if data.get("agent_id"):
         agent += " " + str(data["agent_id"])[:6]
+    # Logging these would leave the repo dirty right after it was committed.
+    command = (data.get("tool_input") or {}).get("command") or ""
+    if event == "Stop" or (event == "PostToolUse" and re.search(r"\bgit\b[^\n;&|]*\b(commit|push)\b", command)):
+        return
     project, result = None, "-"
     if event == "UserPromptSubmit":
         action = "prompt received"
