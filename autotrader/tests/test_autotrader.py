@@ -78,6 +78,7 @@ def position(symbol, qty, price=100, cls="us_equity"):
 
 
 def run(broker, **cfg):
+    cfg.setdefault("strategy", "momentum")
     return Engine(broker, Config(stop_file="/nonexistent", **cfg), today=TODAY).run()
 
 

@@ -31,7 +31,8 @@ def round_price(price):
 
 
 class Engine:
-    def __init__(self, broker, cfg: Config, dry_run=False, today=None):
+    def __init__(self, broker, cfg: Config, dry_run=False, today=None, analyst=None):
+        self.analyst = analyst
         self.broker, self.cfg, self.dry_run = broker, cfg, dry_run
         self.today = today or date.today()
         self.orders = []
@@ -96,7 +97,13 @@ class Engine:
 
         assets = self.universe()
         held = {norm(p["symbol"]): p for p in positions if p["asset_class"] != "us_option"}
-        scores, prices = self.scan(assets, held)
+        if cfg.strategy == "ai":
+            # Underlyings of held options need a view too.
+            roots = {p["symbol"][:-15] for p in positions if p["asset_class"] == "us_option"}
+            scores, prices = self.analyst.run(
+                assets, set(held) | roots, lambda symbols: self.fetch(assets, symbols))
+        else:
+            scores, prices = self.scan(assets, held)
 
         shortable = {s for s, a in assets.items() if a.get("shortable") and a.get("easy_to_borrow")}
         crypto = {s for s, a in assets.items() if a["class"] == "crypto"}
@@ -129,15 +136,26 @@ class Engine:
                            if a["symbol"].endswith("/USD")})
         return assets
 
-    def scan(self, assets, held):
+    def fetch(self, assets, symbols):
+        """Daily bars for any mix of stocks and crypto."""
         cfg = self.cfg
         days = int(max(cfg.lookback + cfg.skip, cfg.trend_window) * 1.6) + 20
+        bars = {}
+        for is_crypto in (False, True):
+            group = [s for s in symbols if (assets[s]["class"] == "crypto") == is_crypto]
+            if group:
+                bars.update(self.broker.bars(group, days, crypto=is_crypto))
+        return bars
+
+    def scan(self, assets, held):
+        """Momentum strategy: score every tradable symbol."""
+        cfg = self.cfg
         scores, prices = {}, {}
         for is_crypto in (False, True):
             symbols = [s for s, a in assets.items() if (a["class"] == "crypto") == is_crypto]
             if not symbols:
                 continue
-            bars = self.broker.bars(symbols, days, crypto=is_crypto)
+            bars = self.fetch(assets, symbols)
             if len(bars) < MIN_UNIVERSE_DATA * len(symbols):
                 log.warning("data for only %d of %d symbols: skipping them", len(bars), len(symbols))
                 continue

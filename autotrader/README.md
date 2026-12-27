@@ -7,26 +7,47 @@ puts on its strongest views. It uses paper (simulated) money unless you switch i
 **Not covered**, because Alpaca does not offer them here: futures, forex, foreign
 exchanges and (in this code) bonds other than through ETFs.
 
-## Backtest results (run 27 Dec 2026)
+## How it decides
 
-| Period | Strategy per year | SPY per year | Strategy worst drop | SPY worst drop |
-|---|---|---|---|---|
-| Jun 2017 – Dec 2026 | 5.1% | 13.6% | 15.5% | 33.7% |
-| Jun 2022 – Dec 2026 | -1.1% | 16.8% | 16.2% | 18.8% |
+By default (`AUTOTRADER_STRATEGY=ai`), each cycle:
 
-**This strategy did worse than simply holding an index fund.** The test uses 32
-hand-picked, still-existing symbols (which flatters it), and simulates neither options,
-borrow fees nor the full universe. Treat it as working plumbing with a baseline
-strategy, not as a proven money maker.
+1. Collects the last 24 hours of Alpaca news and SEC 8-K filings.
+2. Picks candidates: your holdings, then names with a new filing, then the most
+   written-about, up to 60 liquid ones besides holdings.
+3. Asks Claude to score each from -1 to 1 with a confidence and a reason (logged).
+4. Buys or shorts where score x confidence is at least 0.25, within the limits below.
+
+A quiet security with no news is never a candidate. A verdict is reused until new
+evidence appears or 3 days pass.
+
+**Cost.** Each review is a paid Claude API call, separate from any claude.ai plan. The
+default is capped at 100 calls a day. As a rough, unmeasured estimate that is a few US
+dollars a day; check the Console's usage page after the first runs. `AUTOTRADER_AI_DAILY_CALLS`,
+`AUTOTRADER_AI_MODEL` and `AUTOTRADER_AI_EFFORT` lower it.
+
+**There is no backtest for the AI strategy.** Claude already knows how past events turned
+out, so replaying history would look better than it is. Paper trading is the only test.
+
+News can be wrong, promotional or written to manipulate an AI. The position limits bound
+the damage from any one story but do not prevent it.
+
+## The older price-only strategy
+
+`AUTOTRADER_STRATEGY=momentum` needs no Claude key. Its backtest (32 hand-picked
+symbols, no options or borrow fees, run 27 Dec 2026) **lost to an index fund**:
+5.1% a year against 13.6% for SPY from 2017, and -1.1% against 16.8% from 2022.
 
 ## Start (paper)
 
 1. Make a free Alpaca account and create **paper** API keys.
+   For the AI strategy, also sign in to the Claude API: `ant auth login`
+   (or set `ANTHROPIC_API_KEY`; ant CLI:
+   https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart).
 2. ```bash
    cd autotrader
    pip install -r requirements.txt
    export ALPACA_API_KEY=...  ALPACA_SECRET_KEY=...
-   python -m autotrader once --dry-run   # shows orders, sends nothing
+   python -m autotrader once --dry-run   # sends no orders (still calls Claude)
    python -m autotrader run              # trades every hour until stopped
    ```
 
@@ -37,7 +58,8 @@ Use an account only the bot trades: it manages, and may sell, every position in 
 ## Run it unattended (GitHub Actions)
 
 1. Merge the workflow into the default branch (schedules only run there).
-2. In repository settings, add secrets `ALPACA_API_KEY` and `ALPACA_SECRET_KEY`.
+2. In repository settings, add secrets `ALPACA_API_KEY`, `ALPACA_SECRET_KEY` and `ANTHROPIC_API_KEY`.
+   If the SEC refuses requests, add `SEC_USER_AGENT` (your name and email, as SEC asks).
 3. Add the repository variable `AUTOTRADER_ENABLED` = `1`.
 
 It runs hourly during US weekday sessions, so crypto is not watched nights or weekends.

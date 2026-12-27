@@ -18,7 +18,18 @@ class Config:
     min_price: float = 1.0
     min_dollar_volume: float = 2_000_000
 
-    # Signal
+    # Who decides: "ai" (Claude reads news and filings) or "momentum" (price only)
+    strategy: str = "ai"
+    ai_model: str = "claude-opus-5-6"
+    ai_effort: str = "medium"
+    ai_daily_calls: int = 100     # hard ceiling on spend
+    ai_threshold: float = 0.25    # |score x confidence| needed to act
+    max_candidates: int = 60      # most non-held symbols reviewed per cycle
+    news_hours: int = 24
+    verdict_days: int = 3         # a view lapses after this without fresh review
+    state_file: str = "ai_state.json"
+
+    # Momentum signal
     lookback: int = 126
     skip: int = 5
     trend_window: int = 100

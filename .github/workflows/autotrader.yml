@@ -27,9 +27,21 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
+      - uses: actions/cache/restore@v4  # keeps AI verdicts and the daily call count between runs
+        with:
+          path: autotrader/ai_state.json
+          key: ai-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ai-state-
       - run: python -m autotrader once
         env:
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           ALPACA_LIVE: ${{ vars.ALPACA_LIVE }}
           AUTOTRADER_ACCEPT_LIVE_RISK: ${{ vars.AUTOTRADER_ACCEPT_LIVE_RISK }}
+      - uses: actions/cache/save@v4  # even after a failure, so the spend cap holds
+        if: always() && hashFiles('autotrader/ai_state.json') != ''
+        with:
+          path: autotrader/ai_state.json
+          key: ai-state-${{ github.run_id }}-${{ github.run_attempt }}

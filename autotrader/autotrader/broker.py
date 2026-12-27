@@ -122,6 +122,18 @@ class Alpaca:
             out[symbol] = frame.rename(columns={"c": "close", "v": "volume"})[["close", "volume"]]
         return out
 
+    def news(self, since, pages=20):
+        """Newest-first articles since a datetime."""
+        params = {"start": since.strftime("%Y-%m-%dT%H:%M:%SZ"), "limit": 50, "sort": "desc"}
+        out = []
+        for _ in range(pages):
+            page = self._get("/v1beta1/news", base=DATA, **params)
+            out += page.get("news") or []
+            if not page.get("next_page_token"):
+                break
+            params["page_token"] = page["next_page_token"]
+        return out
+
     # options
     def option_contracts(self, underlying, kind, min_exp, max_exp):
         params = {"underlying_symbols": underlying, "type": kind, "status": "active",

@@ -5,13 +5,22 @@ import logging
 import sys
 import time
 
+import anthropic
+
 from . import backtest
+from .analyst import Analyst
 from .broker import Alpaca, BrokerError
 from .config import load
 from .engine import Engine
+from .sec import Edgar
 
 SAMPLE = ("SPY QQQ IWM EFA EEM TLT IEF HYG GLD SLV USO DBC VNQ XLE XLF XLK XLV XLU XLI XLP "
           "AAPL MSFT NVDA AMZN GOOGL META TSLA JPM XOM UNH BTC-USD ETH-USD").split()
+
+
+def trader(broker, cfg, **kw):
+    analyst = Analyst(broker, Edgar(), cfg) if cfg.strategy == "ai" else None
+    return Engine(broker, cfg, analyst=analyst, **kw)
 
 
 def main():
@@ -23,7 +32,7 @@ def main():
     loop.add_argument("--every", type=int, default=60, help="minutes between cycles")
     sub.add_parser("status", help="account and positions")
     sub.add_parser("flatten", help="close everything")
-    bt = sub.add_parser("backtest")
+    bt = sub.add_parser("backtest", help="momentum strategy only")
     bt.add_argument("--symbols", nargs="+", default=SAMPLE)
     bt.add_argument("--years", type=int, default=10)
     args = parser.parse_args()
@@ -61,11 +70,11 @@ def main():
         if not market_open:
             print("Market closed: only crypto was closed. Run again during market hours.")
     elif args.command == "once":
-        Engine(broker, cfg, dry_run=args.dry_run).run()
+        trader(broker, cfg, dry_run=args.dry_run).run()
     else:
         while True:
             try:
-                Engine(broker, cfg).run()
+                trader(broker, cfg).run()
             except Exception:  # keep running; the next cycle re-reads everything
                 logging.exception("cycle failed")
             time.sleep(args.every * 60)
@@ -74,7 +83,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except BrokerError as e:
+    except (BrokerError, anthropic.AnthropicError) as e:
         sys.exit(f"error: {e}")
     except KeyboardInterrupt:
         sys.exit(130)
