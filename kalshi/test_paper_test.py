@@ -36,3 +36,19 @@ def test_window_with_a_missing_minute_is_skipped():
 
 def test_month_range_crosses_years():
     assert list(pt.month_range("2025-11", "2026-02")) == ["2025-11", "2025-12", "2026-01", "2026-02"]
+
+
+def test_big_move_rules_sit_out_small_moves():
+    quiet = {"reference": 100.0, "quarter_ago": 100.0, "hour_ago": 101.0}
+    jumped = {"reference": 101.0, "quarter_ago": 100.0, "hour_ago": 100.0}
+    assert pt.fade_big(0.002)(quiet) is None
+    assert pt.fade_big(0.002)(jumped) is False
+    assert pt.fade_both(quiet) is None
+    assert pt.fade_both(jumped) is False
+
+
+def test_trade_rate_ignores_skipped_windows():
+    windows = [{"up": True}, {"up": False}, {"up": True}]
+    calls = iter([True, None, False])
+    rate, _, count = pt.trade_rate(windows, lambda w: next(calls))
+    assert (rate, count) == (0.5, 2)

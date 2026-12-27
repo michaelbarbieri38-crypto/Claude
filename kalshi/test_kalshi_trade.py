@@ -218,3 +218,59 @@ def test_which_failures_leave_the_order_in_doubt(failure, unknown):
     with pytest.raises(kt.KalshiError) as caught:
         client.request("GET", "/markets", auth=False)
     assert isinstance(caught.value, kt.OutcomeUnknown) is unknown
+
+
+class Reply:
+    def __init__(self, data):
+        self.data = data
+        self.calls = []
+
+    def request(self, method, path, params=None, body=None, auth=True):
+        self.calls.append((method, path))
+        return self.data
+
+
+def command(argv, data):
+    client = Reply(data)
+    args = kt.build_parser().parse_args(argv)
+    args.run(client, args)
+    return client
+
+
+def test_balance(capsys):
+    command(["balance"], {"balance_dollars": "12.3400"})
+    assert "$12.3400" in capsys.readouterr().out
+
+
+def test_positions_show_side_and_hide_closed(capsys):
+    rows = [
+        {"ticker": "A", "position_fp": "-3.00", "market_exposure_dollars": "1.20"},
+        {"ticker": "B", "position_fp": "0.00", "market_exposure_dollars": "0"},
+    ]
+    command(["positions"], {"market_positions": rows})
+    out = capsys.readouterr().out
+    assert "A: 3.00 NO" in out and "B:" not in out
+
+
+def test_empty_orders(capsys):
+    command(["orders"], {"orders": []})
+    assert "No resting orders." in capsys.readouterr().out
+
+
+def test_cancel_uses_v2_and_escapes_the_id():
+    client = command(["cancel", "a/b"], {"reduced_by": "1.00"})
+    assert client.calls == [("DELETE", "/portfolio/events/orders/a%2Fb")]
+
+
+def test_missing_key_is_a_plain_message(monkeypatch, capsys):
+    monkeypatch.delenv("KALSHI_API_KEY_ID", raising=False)
+    monkeypatch.delenv("KALSHI_PRIVATE_KEY_PATH", raising=False)
+    assert kt.main(["balance"]) == 1
+    assert "KALSHI_API_KEY_ID" in capsys.readouterr().err
+
+
+def test_bad_key_file_is_a_plain_message(monkeypatch, tmp_path, capsys):
+    (tmp_path / "bad.key").write_text("not a key")
+    monkeypatch.setenv("KALSHI_PRIVATE_KEY_PATH", str(tmp_path / "bad.key"))
+    assert kt.main(["balance"]) == 1
+    assert "Could not load the private key" in capsys.readouterr().err

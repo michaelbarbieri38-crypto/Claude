@@ -6,6 +6,8 @@ It does not decide what to trade and does not run on its own.
 
 ## Setup (on your own computer)
 
+New to this? Follow the step-by-step [setup guide](SETUP.md) instead.
+
 1. Install Python 3.9 or newer, then run `pip install -r requirements.txt`.
 2. Create a demo account and an API key on Kalshi's demo site. Save the private
    key file somewhere outside this repository.
@@ -91,6 +93,19 @@ Month-by-month check of the same data:
   for the rules (52.2% and 52.1% for the two "fade" rules).
 - With closing prices the control drops to 49.6%, so its earlier 53% came from
   how the reference price was averaged, not from a usable signal.
+
+Four extra rules were added afterwards (the script prints them too). December
+1 to 26, 2026 had not been looked at before:
+
+| Rule | Earlier | Aug to Nov | Dec 1-26 |
+|---|---|---|---|
+| Fade a 15-minute move over 0.1% | 53.6% | 52.2% | 50.7% |
+| Fade a move over 0.2% | 55.1% | 52.5% | 51.4% |
+| Fade a move over 0.4% | 58.1% | 52.8% | 49.9% |
+| Fade when 15m and 1h agree | 53.3% | 52.1% | 50.7% |
+
+The strong earlier numbers shrank in each later period. None reached 52.7% in
+December (each December figure is uncertain by 2.5 to 4.4 points either way).
 
 What this cannot tell you:
 

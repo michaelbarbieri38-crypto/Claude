@@ -94,6 +94,54 @@ RULES = {
 CONTROL = lambda w: w["last_close"] >= w["reference"]
 
 
+def fade_big(threshold):
+    """Bet against a large move over the last 15 minutes; otherwise sit out."""
+
+    def rule(w):
+        move = w["reference"] / w["quarter_ago"] - 1
+        return move < 0 if abs(move) >= threshold else None
+
+    return rule
+
+
+def fade_both(w):
+    """Bet against the move only when the last 15 minutes and hour agree."""
+    quarter = w["reference"] >= w["quarter_ago"]
+    hour = w["reference"] >= w["hour_ago"]
+    return not quarter if quarter == hour else None
+
+
+# Added after the first results, so their August to November figures are not a
+# clean hold-out. Judge them on months after that.
+MORE_RULES = {
+    "fade move over 0.1%": fade_big(0.001),
+    "fade move over 0.2%": fade_big(0.002),
+    "fade move over 0.4%": fade_big(0.004),
+    "fade when 15m and 1h agree": fade_both,
+}
+
+
+def trade_rate(windows, rule):
+    """Win rate over the windows the rule trades, with a rough 95% margin."""
+    calls = [(rule(w), w["up"]) for w in windows]
+    results = [call == up for call, up in calls if call is not None]
+    if not results:
+        return math.nan, math.nan, 0
+    rate = sum(results) / len(results)
+    return rate, 2 * math.sqrt(0.25 / len(results)), len(results)
+
+
+def report_more(windows, split):
+    print("\nExtra rules (they skip windows that do not qualify)")
+    for name, rule in MORE_RULES.items():
+        for label, part in (
+            ("earlier", [w for w in windows if w["start"] < split]),
+            ("later", [w for w in windows if w["start"] >= split]),
+        ):
+            rate, margin, count = trade_rate(part, rule)
+            print(f"  {name:28}{label:8}{rate:6.1%} +/- {margin:.1%}  ({count} trades)")
+
+
 def win_rate(windows, rule):
     wins = sum(rule(w) == w["up"] for w in windows)
     return wins / len(windows), wins, len(windows)
@@ -140,6 +188,7 @@ def main(argv=None):
     windows = build_windows(load(args.data, month_range(args.first, args.last)))
     split = datetime.strptime(args.split, "%Y-%m").replace(tzinfo=timezone.utc)
     report(windows, split.timestamp())
+    report_more(windows, split.timestamp())
 
 
 if __name__ == "__main__":
