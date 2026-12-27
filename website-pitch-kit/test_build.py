@@ -81,6 +81,13 @@ class BuildTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(BuildError):
                 build({"name": "A", **data})
 
+    def test_wrong_types_and_timezone(self):
+        for data in ({"name": 5}, {"about": ["x"]}, {"address": 7}, {"approval": "yes"}, {"timezone": "Nowhere/X"}):
+            with self.subTest(data=data), self.assertRaises(BuildError):
+                build({"name": "A", **data})
+        real = {"name": "Acme Demolition", "phone": "1", "approval": {"by": "a", "date": "2027-01-01"}}
+        self.assertEqual(report(real)[0], [])
+
     def test_removed_photo_is_not_left_behind(self):
         with tempfile.TemporaryDirectory() as folder:
             source, out = Path(folder, "c.json"), Path(folder, "out", "index.html")

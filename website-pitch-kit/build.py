@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import sys
+import zoneinfo
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
@@ -110,11 +111,25 @@ def clock(total):
     return f"{hour % 12 or 12}:{minute:02d} {'AM' if hour < 12 else 'PM'}"
 
 
+TEXT_FIELDS = ("name", "industry", "theme", "tagline", "announcement", "about", "phone", "email", "address",
+               "order_url", "booking_url", "facebook_url", "instagram_url", "services_heading",
+               "highlights_heading", "menu_heading", "timezone", "lang")
+
 # field: list of dicts with these required keys (lists of plain text use None)
 LISTS = {"services": ("title",), "menu": ("section",), "photos": ("file",), "highlights": None}
 
 
 def check_shapes(b):
+    for field in TEXT_FIELDS:
+        if field in b and not isinstance(b[field], str):
+            raise BuildError(f"'{field}' must be text")
+    if "approval" in b and not isinstance(b["approval"], dict):
+        raise BuildError("'approval' must look like {\"by\": \"Name\", \"date\": \"2027-01-15\"}")
+    if b.get("timezone"):
+        try:
+            zoneinfo.ZoneInfo(b["timezone"])
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            raise BuildError(f"Unknown timezone: {b['timezone']} (try America/New_York)")
     for field, keys in LISTS.items():
         value = b.get(field)
         if value is None:
@@ -146,7 +161,8 @@ def check(b):
     unknown = sorted(set(b) - KNOWN)
     if unknown:
         raise BuildError(f"Unknown field(s): {', '.join(unknown)}")
-    if not str(b.get("name", "")).strip():
+    check_shapes(b)
+    if not b.get("name", "").strip():
         raise BuildError("'name' is required")
     if b.get("industry", "general") not in INDUSTRIES:
         raise BuildError(f"'industry' must be one of: {', '.join(INDUSTRIES)}")
@@ -154,7 +170,6 @@ def check(b):
         raise BuildError(f"'theme' must be one of: {', '.join(THEMES)}")
     if b.get("lang", "en") not in STRINGS:
         raise BuildError(f"'lang' must be one of: {', '.join(STRINGS)}")
-    check_shapes(b)
 
 
 def week_of(hours):

@@ -4,6 +4,7 @@
 Usage: python3 check.py client.json
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -20,7 +21,8 @@ def report(business, folder="."):
     except BuildError as error:
         return [str(error)], []
     text = json.dumps(business).lower()
-    found = [word for word in PLACEHOLDERS if word in text]
+    # whole words only, so "Demolition" is not mistaken for "demo"
+    found = [word for word in PLACEHOLDERS if re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", text)]
     if found:
         must.append(f"Looks like placeholder text is left in: {', '.join(found)}")
     if not business.get("phone"):
