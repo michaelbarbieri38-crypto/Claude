@@ -11,3 +11,6 @@ Format: YYYY-MM-DD HH:MM:SS | agent | action | file or result
 2026-12-27 05:59:28 | main | Bash | ran cd
 2026-12-27 05:59:30 | main | Bash | ran git
 2026-12-27 05:59:37 | main | merge | took upstream logging tweak
+2026-12-27 05:59:39 | main | MarkChapter | done
+2026-12-27 06:00:08 | main | Bash | ran cd
+2026-12-27 06:00:12 | main | tests | intake round-trip builds; 11 tests passed

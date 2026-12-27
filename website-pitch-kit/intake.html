@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Client intake form</title>
+<style>
+body{margin:0 auto;max-width:640px;padding:20px;font:17px/1.5 system-ui,sans-serif}
+label{display:block;margin-top:14px;font-weight:600}
+input,select,textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px;margin-top:4px}
+.day{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
+.day select{grid-column:1 / -1}
+fieldset{min-width:0}
+.day select,.day input{margin:0}
+fieldset{margin-top:18px;border:1px solid #bbb}
+button{font:inherit;font-weight:700;padding:14px 22px;margin-top:22px}
+#error{color:#a40000;font-weight:700}
+</style>
+</head>
+<body>
+<h1>Client intake</h1>
+<p>Fill in only what you have checked with the business. Blank fields are left off the page.
+Nothing is uploaded: the button saves a file on this device.</p>
+<form id="form">
+<label>Business name<input name="name" required></label>
+<label>Type of business<select name="industry">
+<option value="general">General</option><option value="restaurant">Restaurant</option><option value="auto">Auto shop</option>
+<option value="salon">Salon or barber</option><option value="retail">Shop</option><option value="contractor">Contractor</option></select></label>
+<label>One-line tagline<input name="tagline"></label>
+<label>About (the owner's words)<textarea name="about" rows="3"></textarea></label>
+<label>Phone<input name="phone" type="tel"></label>
+<label>Street address<input name="address"></label>
+<label>Email<input name="email" type="email"></label>
+<label>Online ordering link<input name="order_url" type="url" placeholder="https://"></label>
+<label>Booking link<input name="booking_url" type="url" placeholder="https://"></label>
+<label>Facebook link<input name="facebook_url" type="url" placeholder="https://"></label>
+<label>Instagram link<input name="instagram_url" type="url" placeholder="https://"></label>
+<label>Services, one per line as "Name: short description"<textarea name="services" rows="4"></textarea></label>
+<label>Menu or price list: a line starting with # begins a section; items are "Name | price | note"<textarea name="menu" rows="6" placeholder="# Section&#10;Item | $0.00 | note"></textarea></label>
+<fieldset><legend>Hours</legend><p>Leave a day on "Unknown" if you have not confirmed it. "Open now" shows only when all seven are set.</p><div id="days"></div></fieldset>
+<button type="submit">Save client file</button>
+<p id="error" role="alert"></p>
+</form>
+<script>
+var DAYS=['mon','tue','wed','thu','fri','sat','sun'];
+document.getElementById('days').innerHTML=DAYS.map(function(d){
+  var D=d[0].toUpperCase()+d.slice(1);
+  return '<div class="day"><select name="'+d+'_state" aria-label="'+D+' status"><option value="">'+D+': unknown</option><option value="open">'+D+': open</option><option value="closed">'+D+': closed</option></select><input type="time" name="'+d+'_from" aria-label="'+D+' opens"><input type="time" name="'+d+'_to" aria-label="'+D+' closes"></div>';
+}).join('');
+function lines(text){return text.split('\n').map(function(l){return l.trim()}).filter(Boolean)}
+function collect(f){
+  var out={}, v=function(n){return f.elements[n].value.trim()};
+  ['name','industry','tagline','about','phone','address','email','order_url','booking_url','facebook_url','instagram_url'].forEach(function(n){if(v(n))out[n]=v(n)});
+  var services=lines(v('services')).map(function(l){
+    var i=l.indexOf(':');return i<0?{title:l}:{title:l.slice(0,i).trim(),detail:l.slice(i+1).trim()}});
+  if(services.length)out.services=services;
+  var menu=[];
+  lines(v('menu')).forEach(function(l){
+    if(l[0]==='#'){menu.push({section:l.slice(1).trim(),items:[]});return}
+    if(!menu.length)menu.push({section:'Menu',items:[]});
+    var p=l.split('|').map(function(x){return x.trim()}), item={name:p[0]};
+    if(p[1])item.price=p[1]; if(p[2])item.note=p[2];
+    menu[menu.length-1].items.push(item);
+  });
+  if(menu.length)out.menu=menu;
+  var hours={};
+  DAYS.forEach(function(d){
+    var s=v(d+'_state');
+    if(s==='closed')hours[d]=[];
+    if(s==='open'){
+      if(!v(d+'_from')||!v(d+'_to'))throw new Error('Add both times for '+d+', or set it to unknown.');
+      hours[d]=[[v(d+'_from'),v(d+'_to')]];
+    }
+  });
+  if(Object.keys(hours).length)out.hours=hours;
+  return out;
+}
+document.getElementById('form').addEventListener('submit',function(e){
+  e.preventDefault();
+  var error=document.getElementById('error');error.textContent='';
+  try{
+    var data=collect(e.target);
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+    a.download='client.json';a.click();
+  }catch(x){error.textContent=x.message}
+});
+</script>
+</body>
+</html>

@@ -1,14 +1,35 @@
 # Website pitch kit
 
-- `build.py` + `business.example.json`: make a one-page, phone-friendly mock-up.
-- `sample/index.html`: the generic sample built from the example file.
-- `price-sheet.template.md`: fill in your own details.
+Make a phone-friendly sample page for a local business, pitch it, and launch it.
 
-    cp business.example.json client.json     # edit with checked facts only
-    python3 build.py client.json out/index.html
+## Make a sample
+1. Open `intake.html` in a browser, fill in checked facts, save `client.json`.
+2. `python3 build.py client.json out/index.html`
+3. Open `out/index.html` on a phone.
 
-Every page carries an "unofficial mock-up" label and a noindex tag. noindex is
-not access control: anyone with the link can still open a hosted page.
+After the owner approves in writing, add `approval` to the file and rebuild with `--approved`.
 
-Get permission before using a business's photos on a public address.
-This repository is public, so keep client files and messages out of it.
+## What's here
+| Path | What it is |
+|---|---|
+| `build.py`, `styles.py` | Page builder and six colour themes |
+| `examples/` | Demo client files: restaurant, auto, hobby shop, salon, contractor |
+| `sample/index.html` | Gallery of the demo pages (rebuild with `python3 gallery.py`) |
+| `intake.html` | Offline form that writes a client file |
+| `docs/` | Questions, pitch, proposal, approval, launch checklist, replies, prospect list |
+| `price-sheet.template.md` | Fill in your own prices |
+| `test_build.py` | `python3 -m unittest` |
+
+## Client file fields
+`name` (required), `industry` (general, restaurant, auto, salon, retail, contractor), `theme`
+(harbor, salsa, garage, forest, plum, slate), `tagline`, `announcement`, `about`, `phone`, `email`,
+`address`, `order_url`, `booking_url`, `facebook_url`, `instagram_url`, `services`, `highlights`,
+`menu`, `photos` (`file` relative to the client file, plus `alt`), `hours`, `timezone`, `faq`, `approval`.
+
+`hours` looks like `{"mon": [["11:00", "21:00"]], "tue": []}`. `[]` means closed.
+
+## Care
+- Mock-ups carry a label and a noindex tag. noindex is not access control: anyone with the
+  link can open a hosted page.
+- Get permission before putting a business's photos on a public address.
+- This repository is public. Keep client files, messages and prospect lists out of it.
