@@ -673,7 +673,7 @@ function updateCamera(dt) {
     const a = 1 - Math.pow(0.0005, dt);
     camYaw = wrap(camYaw + wrap(player.yaw - camYaw) * a); camPitch = lerp(camPitch, player.pitch, a);
     const f = GFX.basis(camYaw, camPitch).f;
-    const pos = V.mad(player.p, f, -64); pos[1] += 15;
+    const pos = V.mad(player.p, f, -44); pos[1] += 11;
     const overCarrier = Math.abs(pos[0]) < 110 && Math.abs(pos[2]) < 320;
     pos[1] = Math.max(pos[1], overCarrier ? DECK + 14 : 6);
     lookAt(pos, camYaw, camPitch, state === 'launch' ? 0 : player.bank * 0.28, H * 0.5);
