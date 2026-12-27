@@ -9,7 +9,7 @@ An autonomous day trader for US stocks and ETFs. It stands alone: nothing here d
 - Claude API: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`
   Calls are billed separately from a claude.ai plan.
 
-`cd day.trader.01` first. `status` shows the account and `flatten` closes every position.
+`cd daytrader01` first. `status` shows the account and `flatten` closes every position.
 
 ## How to run it
 
