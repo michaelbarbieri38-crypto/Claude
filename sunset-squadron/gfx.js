@@ -1,9 +1,9 @@
 'use strict';
 /*
  * WebGL2 renderer for Sunset Squadron.
- * World space: x right, y up, z forward; the camera looks down +z.
- * A point at (X, Y, Z) relative to the camera lands on screen at
- * (cx + F*X/Z, cy - F*Y/Z), which is exactly what the game's HUD assumes.
+ * World space: x east, y up (sea level is 0), z north. The camera has a position
+ * and a right/up/forward basis. A point at (X, Y, Z) in camera space lands on
+ * screen at (cx + F*X/Z, cy - F*Y/Z); the game's HUD uses the same formula.
  */
 const GFX = (() => {
   let gl, cv, hdr, W = 1, H = 1, rw = 1, rh = 1, quality = 1, slow = 0, fast = 0;
@@ -63,29 +63,27 @@ const GFX = (() => {
     o = vec4(c,1);
   }`;
 
-  // Ray from a screen pixel; the background rolls and pitches with the jet.
+  // World-space ray through a screen pixel.
   const RAY = `
-  uniform vec2 uRes, uHz; uniform float uF, uRoll;
-  vec2 rot(vec2 v, float a){ float c=cos(a), s=sin(a); return vec2(c*v.x - s*v.y, s*v.x + c*v.y); }
+  uniform vec2 uRes, uC; uniform float uF; uniform vec3 uCam, uR, uU, uW;
   vec3 viewRay(vec2 uv){
-    vec2 px = vec2(uv.x, 1.-uv.y)*uRes;
-    vec2 q = rot(px-uHz, -uRoll);
-    return normalize(vec3(q.x, -q.y, uF));
+    vec2 q = vec2(uv.x, 1.-uv.y)*uRes - uC;
+    return normalize(uR*q.x - uU*q.y + uW*uF);
   }`;
 
   const CLOUD_FS = `#version 300 es
   precision highp float; precision highp sampler3D;
   in vec2 vUv; out vec4 o;
   uniform sampler3D uNoise; uniform sampler2D uEnv;
-  uniform vec3 uSun, uSunCol; uniform float uDist, uCover, uTime;
+  uniform vec3 uSun, uSunCol; uniform float uCover, uTime;
   ${COMMON} ${RAY}
-  const float BASE = 420., TOP = 900.;
+  const float BASE = 1300., TOP = 2100.;
   float density(vec3 p, bool fine){
     float h = (p.y-BASE)/(TOP-BASE);
     if(h<0.||h>1.) return 0.;
-    vec3 q = vec3(p.x, p.y, p.z + uDist*.6);
-    float n = texture(uNoise, q/2600.).r;
-    if(fine) n -= (1.-texture(uNoise, q/520. + vec3(0,uTime*.008,0)).g)*.18;
+    vec3 q = vec3(p.x + uTime*6., p.y, p.z);
+    float n = texture(uNoise, q/4200.).r;
+    if(fine) n -= (1.-texture(uNoise, q/820. + vec3(0,uTime*.008,0)).g)*.18;
     float shape = smoothstep(0.,.18,h)*smoothstep(1.,.45,h);
     return clamp((n*shape - (1.-uCover))*3.2, 0., 1.);
   }
@@ -93,14 +91,14 @@ const GFX = (() => {
     vec3 d = viewRay(vUv);
     o = vec4(0);
     if(d.y<=.012) return;
-    float t0 = BASE/d.y, t1 = min(TOP/d.y, t0+2400.);
+    float t0 = (BASE-uCam.y)/d.y, t1 = min((TOP-uCam.y)/d.y, t0+3200.);
     const int N = 36;
     float ds = (t1-t0)/float(N), t = t0 + ds*hash(gl_FragCoord.xy);
     float trans = 1., mu = dot(d,uSun);
     float phase = mix(.55/pow(1.36-1.2*mu,1.5)*.25, .12, .4);
     vec3 amb = textureLod(uEnv, vec2(.5,.85), 6.).rgb, col = vec3(0);
     for(int i=0;i<N && trans>.03;i++, t+=ds){
-      vec3 p = d*t;
+      vec3 p = uCam + d*t;
       float dens = density(p, true);
       if(dens<=0.) continue;
       float shade = 0.;
@@ -109,7 +107,7 @@ const GFX = (() => {
       float a = 1.-exp(-dens*ds*.014);
       col += trans*a*light; trans *= 1.-a;
     }
-    float fade = exp(-max(0.,t0-2500.)/9000.);
+    float fade = exp(-max(0.,t0-4500.)/11000.);
     o = vec4(col*fade, (1.-trans)*fade);
   }`;
 
@@ -118,7 +116,7 @@ const GFX = (() => {
   in vec2 vUv;
   layout(location=0) out vec4 o; layout(location=1) out vec4 oVel;
   uniform sampler2D uEnv, uCloud;
-  uniform vec3 uSun, uSunCol; uniform float uSeaH, uDist, uStep, uTime, uPrevRoll; uniform vec2 uPrevHz;
+  uniform vec3 uSun, uSunCol, uPrevCam, uPrevR, uPrevU, uPrevW; uniform float uTime; uniform vec2 uPrevC;
   ${COMMON} ${RAY}
   float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+1.),f.x), f.y); }
@@ -128,10 +126,10 @@ const GFX = (() => {
     return h;
   }
   void main(){
-    vec3 d = viewRay(vUv), col; vec3 P = d*20000.;
+    vec3 d = viewRay(vUv), col; vec3 P = uCam + d*40000.;
     if(d.y<-.002){
-      float t = uSeaH/-d.y; P = d*t;
-      vec2 p = P.xz + vec2(0.,uDist);
+      float t = uCam.y/-d.y; P = uCam + d*t;
+      vec2 p = P.xz;
       float e = 3., h = waves(p);
       float amp = exp(-t/2600.);
       vec3 n = normalize(vec3(-(waves(p+vec2(e,0))-h)/e*amp, 1., -(waves(p+vec2(0,e))-h)/e*amp));
@@ -151,18 +149,20 @@ const GFX = (() => {
       col = col*(1.-c.a) + c.rgb;
     }
     // where was this point on screen last frame?
-    vec3 Q = P + vec3(0,0,uStep);
-    vec2 q = vec2(uF*Q.x/Q.z, -uF*Q.y/Q.z);
-    vec2 prev = uPrevHz + rot(q, uPrevRoll);
-    vec2 vel = vec2(vUv.x - prev.x/uRes.x, vUv.y - (1.-prev.y/uRes.y));
-    if(d.y>=-.002) vel *= .25;
+    vec3 Q = P - uPrevCam;
+    float qz = dot(Q,uPrevW);
+    vec2 vel = vec2(0);
+    if(qz>1.){
+      vec2 prev = uPrevC + uF*vec2(dot(Q,uPrevR), -dot(Q,uPrevU))/qz;
+      vel = vec2(vUv.x - prev.x/uRes.x, vUv.y - (1.-prev.y/uRes.y))*.7;
+    }
     o = vec4(col,1); oVel = vec4(vel*4.+.5, 0, 1);
   }`;
 
   const PROJECT = `
-  uniform vec2 uRes, uC; uniform float uF; uniform vec3 uCam;
-  vec4 projectAt(vec3 world, vec3 cam, vec2 c){
-    vec3 r = world - cam;
+  uniform vec2 uRes, uC; uniform float uF; uniform vec3 uCam, uR, uU, uW;
+  vec4 projectAt(vec3 world, vec3 cam, vec3 R, vec3 U, vec3 W, vec2 c){
+    vec3 d = world - cam, r = vec3(dot(d,R), dot(d,U), dot(d,W));
     const float n=4., f=30000.;
     return vec4(2.*uF/uRes.x*r.x + (2.*c.x/uRes.x-1.)*r.z,
                 2.*uF/uRes.y*r.y + (1.-2.*c.y/uRes.y)*r.z,
@@ -171,14 +171,14 @@ const GFX = (() => {
 
   const MESH_VS = `#version 300 es
   layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aUv; layout(location=3) in float aMat;
-  uniform mat4 uModel, uPrevModel; uniform vec3 uPrevCam; uniform vec2 uPrevC;
+  uniform mat4 uModel, uPrevModel; uniform vec3 uPrevCam, uPrevR, uPrevU, uPrevW; uniform vec2 uPrevC;
   out vec3 vW, vN; out vec2 vUv; out vec4 vNow, vPrev; flat out int vMat;
   ${PROJECT}
   void main(){
     vec4 w = uModel*vec4(aPos,1);
     vW = w.xyz; vN = mat3(uModel)*aNor; vUv = aUv; vMat = int(aMat+.5);
-    vNow = projectAt(w.xyz, uCam, uC);
-    vPrev = projectAt((uPrevModel*vec4(aPos,1)).xyz, uPrevCam, uPrevC);
+    vNow = projectAt(w.xyz, uCam, uR, uU, uW, uC);
+    vPrev = projectAt((uPrevModel*vec4(aPos,1)).xyz, uPrevCam, uPrevR, uPrevU, uPrevW, uPrevC);
     gl_Position = vNow;
   }`;
 
@@ -239,7 +239,7 @@ const GFX = (() => {
      and motion stretch are all evaluated here from the particle's age. */
   const PART_VS = `#version 300 es
   layout(location=0) in vec3 aPos; layout(location=1) in vec3 aVel; layout(location=2) in vec4 aTime; layout(location=3) in vec2 aKind;
-  uniform float uClock;
+  uniform float uClock; uniform vec3 uBackCam;
   out vec2 vQ; out vec4 vCol; flat out int vType;
   ${PROJECT}
   vec3 at(float t, float drag, float grav){
@@ -254,15 +254,15 @@ const GFX = (() => {
     float drag = type==1 ? 1.6 : type==0 ? 2.4 : 0.;
     float grav = type==2 ? -90. : type==1 ? 7. : type==3 ? -30. : 0.;
     vec3 p = at(t,drag,grav), q = at(max(0.,t-.022),drag,grav);
-    vec4 c = projectAt(p,uCam,uC), c2 = projectAt(q,uCam,uC);
+    vec4 c = projectAt(p,uCam,uR,uU,uW,uC), c2 = projectAt(q,uBackCam,uR,uU,uW,uC);
     float size = mix(aTime.z, aTime.w, u) * (.8+.4*seed);
     vec2 corner = vec2(gl_VertexID&1, gl_VertexID>>1)*2.-1.;
     vQ = corner; vType = type;
     float hr = uF*size/max(c.w,1.);                       // half size in pixels
     hr = min(hr, uRes.x*.22);
     vec2 dpx = (c.xy/c.w - c2.xy/max(c2.w,1.))*.5*uRes;    // motion over one shutter
-    float len = length(dpx);
-    vec2 dir = len>.5 ? dpx/len : vec2(1,0), side = vec2(-dir.y,dir.x);
+    float len = min(length(dpx), uRes.x*.09);
+    vec2 dir = len>.5 ? normalize(dpx) : vec2(1,0), side = vec2(-dir.y,dir.x);
     vec2 off = dir*corner.x*(hr+len*.5) + side*corner.y*hr - dir*len*.5;
     c.xy += off*2./uRes*c.w;
     gl_Position = c.w>4. ? c : vec4(2,2,2,1);
@@ -385,23 +385,53 @@ const GFX = (() => {
   }
   // Material slots: 0 fuselage, 1 wing, 2 dark, 3 glass, 4 trim, 5 nozzle metal
 
-  // Original twin-engine, twin-tail fighter. Wingspan is 1 unit, nose toward +z.
-  function buildJet() {
-    const b = new Builder();
-    b.loft([[0.74,.004,.004,0], [0.64,.028,.025,.002], [0.48,.052,.048,.006], [0.3,.072,.062,.01], [0.12,.1,.064,.006],
-            [-0.12,.135,.056,0], [-0.34,.13,.048,0], [-0.46,.12,.04,0]], 0, 22, .8, 2);
+  // Four original airframes. Wingspan is about 1 unit, nose toward +z.
+  const AIRFRAMES = [
+    // wing: [rootLE z, tip half-span, tipLE z, tipTE z, rootTE z]
+    { fat: 1,    wing: [.2, .5, -.17, -.29, -.27], tails: 2, cant: .08, engines: [-1, 1], tail: .25, canards: false, stab: true },
+    { fat: .85,  wing: [.22, .43, -.2, -.3, -.24], tails: 1, cant: 0,   engines: [0],     tail: .27, canards: false, stab: true },
+    { fat: 1.25, wing: [.13, .56, -.02, -.19, -.22], tails: 2, cant: .02, engines: [-1.35, 1.35], tail: .2, canards: false, stab: true },
+    { fat: .9,   wing: [.24, .46, -.36, -.43, -.4], tails: 1, cant: 0,   engines: [-.8, .8], tail: .26, canards: true, stab: false }
+  ];
+  function buildJet(a) {
+    const b = new Builder(), F = a.fat, E = .064;
+    const single = a.engines.length === 1;
+    b.loft([[0.74,.004,.004,0], [0.64,.028,.025,.002], [0.48,.052,.048,.006], [0.3,.072*F,.062,.01], [0.12,.1*F,.064,.006],
+            [-0.12,(single ? .1 : .135)*F,.058,0], [-0.34,(single ? .085 : .13)*F,.05,0], [-0.46,(single ? .06 : .12)*F,.045,0]], 0, 22, .8, 2);
     b.loft([[0.45,.002,.002,.05], [0.38,.033,.033,.058], [0.26,.043,.048,.062], [0.13,.032,.032,.06], [0.03,.004,.004,.052]], 3, 16, 1);
+    const [le, span, tle, tte, te] = a.wing;
     for (const s of [-1, 1]) {
       const P = (x, y, z) => [x * s, y, z];
-      b.prism([P(.09,.012,.2), P(.5,.006,-.17), P(.5,.006,-.29), P(.11,.012,-.27)], [P(.09,-.018,.2), P(.5,-.004,-.17), P(.5,-.004,-.29), P(.11,-.018,-.27)], 1);
-      b.prism([P(.05,.016,.4), P(.13,.014,.16), P(.08,.016,.12)], [P(.05,0,.4), P(.13,0,.16), P(.08,0,.12)], 1);
-      b.prism([P(.1,.006,-.33), P(.3,0,-.52), P(.3,0,-.6), P(.1,.006,-.52)], [P(.1,-.008,-.33), P(.3,-.006,-.52), P(.3,-.006,-.6), P(.1,-.008,-.52)], 1);
-      b.prism([P(.085,.03,-.18), P(.165,.25,-.39), P(.165,.25,-.48), P(.085,.03,-.44)], [P(.105,.03,-.18), P(.175,.25,-.39), P(.175,.25,-.48), P(.105,.03,-.44)], 0);
-      b.prism([P(.158,.22,-.36), P(.17,.262,-.4), P(.17,.262,-.49), P(.158,.22,-.47)], [P(.172,.22,-.36), P(.18,.262,-.4), P(.18,.262,-.49), P(.172,.22,-.47)], 4);
-      b.loft([[0.24,.036,.036,-.012,.105*s], [0.05,.046,.042,-.014,.108*s], [-0.3,.052,.046,-.008,.085*s], [-0.48,.05,.048,0,.066*s]], 0, 14, .6, 2);
-      b.loft([[-0.46,.052,.052,0,.064*s], [-0.55,.043,.043,0,.064*s], [-0.6,.036,.036,0,.064*s]], 5, 16, 1);
-      b.loft([[-0.585,.032,.032,0,.064*s], [-0.59,.031,.031,0,.064*s]], 2, 16, 1, 2);
-      b.loft([[0.0,.008,.008,.004,.505*s], [-0.08,.015,.015,.004,.505*s], [-0.34,.012,.012,.004,.505*s], [-0.38,.003,.003,.004,.505*s]], 4, 10, 1, 4);
+      b.prism([P(.09,.012,le), P(span,.006,tle), P(span,.006,tte), P(.09,.012,te)], [P(.09,-.018,le), P(span,-.004,tle), P(span,-.004,tte), P(.09,-.018,te)], 1);
+      if (a.canards) b.prism([P(.07,.02,.36), P(.23,.02,.2), P(.23,.02,.15), P(.07,.02,.2)], [P(.07,.008,.36), P(.23,.012,.2), P(.23,.012,.15), P(.07,.008,.2)], 4);
+      else b.prism([P(.05,.016,.4), P(.13,.014,.16), P(.08,.016,.12)], [P(.05,0,.4), P(.13,0,.16), P(.08,0,.12)], 1);
+      if (a.stab) b.prism([P(.1,.006,-.33), P(.3,0,-.52), P(.3,0,-.6), P(.1,.006,-.52)], [P(.1,-.008,-.33), P(.3,-.006,-.52), P(.3,-.006,-.6), P(.1,-.008,-.52)], 1);
+      b.loft([[0.0,.008,.008,.004,(span+.006)*s], [-0.08,.015,.015,.004,(span+.006)*s], [-0.34,.012,.012,.004,(span+.006)*s], [-0.38,.003,.003,.004,(span+.006)*s]].map(r => [r[0] + tle + .1, r[1], r[2], r[3], r[4]]), 4, 10, 1, 4);
+    }
+    const h = a.tail;
+    for (const s of a.tails === 2 ? [-1, 1] : [0]) {
+      const x = .095 * s * F, top = x + a.cant * s, t = .011;
+      const fin = (dx) => [[x+dx,.03,-.18], [top+dx,h,-.39], [top+dx,h,-.48], [x+dx,.03,-.44]];
+      b.prism(fin(-t), fin(t), 0);
+      const cap = (dx) => [[top+dx,h-.03,-.36], [top+dx,h+.012,-.4], [top+dx,h+.012,-.49], [top+dx,h-.03,-.47]];
+      b.prism(cap(-t-.004), cap(t+.004), 4);
+    }
+    for (const k of a.engines) {
+      const x = E * k;
+      b.loft([[0.24,.036,.036,-.012,x*1.65], [0.05,.046,.042,-.014,x*1.7], [-0.3,.052,.046,-.008,x*1.33], [-0.48,.05,.048,0,x]], 0, 14, .6, 2);
+      b.loft([[-0.46,.052,.052,0,x], [-0.55,.043,.043,0,x], [-0.6,.036,.036,0,x]], 5, 16, 1);
+      b.loft([[-0.585,.032,.032,0,x], [-0.59,.031,.031,0,x]], 2, 16, 1, 2);
+    }
+    return b.upload();
+  }
+  // Wheels touch y = -GEAR in model units.
+  const GEAR = .15;
+  function buildGear() {
+    const b = new Builder();
+    for (const [x, z] of [[0, .36], [-.11, -.14], [.11, -.14]]) {
+      const box = (hw, y0, y1, hd, m) => b.prism([[x-hw,y1,z-hd], [x+hw,y1,z-hd], [x+hw,y1,z+hd], [x-hw,y1,z+hd]], [[x-hw,y0,z-hd], [x+hw,y0,z-hd], [x+hw,y0,z+hd], [x-hw,y0,z+hd]], m);
+      box(.007, -GEAR+.02, -.03, .007, 1);
+      box(.014, -GEAR, -GEAR+.05, .025, 2);
     }
     return b.upload();
   }
@@ -633,16 +663,15 @@ const GFX = (() => {
   }
 
   /* ================= frame ================= */
-  // Model matrix: translate * roll(z) * pitch(x) * yaw(y) * scale
+  // Right, up and forward vectors for a heading; positive roll drops the right wing.
+  function basis(yaw, pitch = 0, roll = 0) {
+    const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch), sr = Math.sin(roll), cr = Math.cos(roll);
+    const f = [sy*cp, sp, cy*cp], r0 = [cy, 0, -sy], u0 = cross(f, r0);
+    return { r: [0,1,2].map(i => r0[i]*cr - u0[i]*sr), u: [0,1,2].map(i => u0[i]*cr + r0[i]*sr), f };
+  }
   function model(o) {
-    const cz = Math.cos(o.roll || 0), sz = Math.sin(o.roll || 0), cx = Math.cos(o.pitch || 0), sx = Math.sin(o.pitch || 0);
-    const cy = Math.cos(o.yaw || 0), sy = Math.sin(o.yaw || 0), s = o.scale;
-    const col = (x, y, z) => {
-      let [a, b, c] = [cy*x + sy*z, y, -sy*x + cy*z];
-      [b, c] = [cx*b + sx*c, -sx*b + cx*c];
-      return [(cz*a - sz*b)*s, (sz*a + cz*b)*s, c*s, 0];
-    };
-    return new Float32Array([...col(1,0,0), ...col(0,1,0), ...col(0,0,1), o.x, o.y, o.z, 1]);
+    const b = basis(o.yaw || 0, o.pitch || 0, o.roll || 0), s = o.scale;
+    return new Float32Array([b.r[0]*s, b.r[1]*s, b.r[2]*s, 0, b.u[0]*s, b.u[1]*s, b.u[2]*s, 0, b.f[0]*s, b.f[1]*s, b.f[2]*s, 0, o.x, o.y, o.z, 1]);
   }
   const lin = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i+2), 16) / 255) ** 2.2);
   const livery = list => new Float32Array(list.flatMap(lin));
@@ -650,6 +679,9 @@ const GFX = (() => {
     blue: livery(['#b4bfce', '#98a5ba', '#3c4452', '#ffc24d', '#ff6a2a', '#8d8580']),
     red:  livery(['#8d5a58', '#6f4446', '#2b2529', '#59e8ff', '#ff3342', '#7d746e']),
     ace:  livery(['#35323c', '#26242c', '#17161a', '#ff3030', '#ffc53d', '#8a7a60']),
+    olive: livery(['#8f9a7c', '#788366', '#353a30', '#8fe0ff', '#f2d14a', '#8d8580']),
+    sand: livery(['#c9b08a', '#b09873', '#4c4335', '#9fd8ff', '#2aa6a0', '#8d8580']),
+    white: livery(['#d8dce4', '#b9c0cc', '#3a4048', '#ff9a3d', '#d8323c', '#8d8580']),
     ship: livery(['#8b919c', '#767c88', '#3a3e46', '#8fd8ff', '#d9a23a', '#8a8480']),
     deck: livery(['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff'])
   };
@@ -662,7 +694,7 @@ const GFX = (() => {
     prog.sky = program(FULL_VS, SKY_FS); prog.cloud = program(FULL_VS, CLOUD_FS); prog.bg = program(FULL_VS, BG_FS);
     prog.mesh = program(MESH_VS, MESH_FS); prog.part = program(PART_VS, PART_FS); prog.post = program(FULL_VS, POST_FS);
     quadVao = gl.createVertexArray();
-    mesh.jet = buildJet(); mesh.missile = buildMissile(); Object.assign(mesh, buildCarrier());
+    AIRFRAMES.forEach((a, i) => { mesh['jet' + i] = buildJet(a); }); mesh.gear = buildGear(); mesh.missile = buildMissile(); Object.assign(mesh, buildCarrier());
     tex.air = airframe(); tex.deck = flightDeck(); tex.noise = cloudNoise();
     tex.env = target(512, 256, true);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
@@ -696,26 +728,30 @@ const GFX = (() => {
     if (fast > 600 && quality < 1) { quality = Math.min(1, quality * 1.15); fast = 0; allocate(); }
   }
 
-  /* s: { dt, time, F, c:[x,y], hz:[x,y], roll, cam:[x,y,z], seaH, dist, speed, hit, objects:[] }
-     objects: { key, type:'jet'|'missile'|'carrier', x, y, z, scale, roll, pitch, yaw, livery, flash } */
+  // advance the particle clock before the game emits this frame's particles
+  const tick = dt => { clock += dt; };
+  const cut = () => { prevView = null; };
+
+  /* s: { dt, time, F, c:[x,y], cam:{pos,r,u,f}, hit, objects:[] }
+     objects: { key, type:'jet0'..'jet3'|'gear'|'missile'|'carrier', x, y, z, scale, roll, pitch, yaw, livery, flash } */
   function render(s) {
-    clock += s.dt;
-    const view = { cam: s.cam, c: s.c, hz: s.hz, roll: s.roll };
-    const prev = prevView && s.dt > 0 ? prevView : view;
+    const view = { pos: s.cam.pos, r: s.cam.r, u: s.cam.u, f: s.cam.f, c: s.c };
     const still = s.dt <= 0;
+    const prev = prevView && !still ? prevView : view;
+    const camU = { uRes: [W, H], uF: s.F, uCam: view.pos, uR: view.r, uU: view.u, uW: view.f, uC: view.c };
+    const prevU = { uPrevCam: prev.pos, uPrevR: prev.r, uPrevU: prev.u, uPrevW: prev.f, uPrevC: prev.c };
+    const light = { uSun: sunDir, uSunCol: sunCol, uEnv: { tex: tex.env } };
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(quadVao);
-    const common = { uRes: [W, H], uF: s.F, uSun: sunDir, uSunCol: sunCol, uTime: s.time, uDist: s.dist, uEnv: { tex: tex.env } };
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.cloud); gl.viewport(0, 0, fbo.cw, fbo.ch);
-    use(prog.cloud, { ...common, uHz: s.hz, uRoll: s.roll, uCover: cover, uNoise: { tex: tex.noise, dim: gl.TEXTURE_3D } });
+    use(prog.cloud, { ...camU, ...light, uTime: s.time, uCover: cover, uNoise: { tex: tex.noise, dim: gl.TEXTURE_3D } });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.scene); gl.viewport(0, 0, rw, rh);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    use(prog.bg, { ...common, uHz: s.hz, uRoll: s.roll, uPrevHz: prev.hz, uPrevRoll: prev.roll,
-      uSeaH: s.seaH, uStep: s.speed * s.dt, uCloud: { tex: fbo.cloudTex } });
+    use(prog.bg, { ...camU, ...prevU, ...light, uTime: s.time, uCloud: { tex: fbo.cloudTex } });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.enable(gl.DEPTH_TEST);
@@ -725,9 +761,8 @@ const GFX = (() => {
       const parts = o.type === 'carrier' ? [[mesh.deck, tex.deck, LIVERY.deck], [mesh.hull, tex.air, LIVERY.ship]]
         : [[mesh[o.type], tex.air, LIVERY[o.livery]]];
       for (const [geo, t, tint] of parts) {
-        use(prog.mesh, { uModel: m, uPrevModel: pm, uRes: [W, H], uF: s.F, uCam: s.cam, uC: s.c,
-          uPrevCam: prev.cam, uPrevC: prev.c, uSun: sunDir, uSunCol: sunCol, uTint: tint, uFlash: o.flash || 0,
-          uEnv: { tex: tex.env }, uAlbedo: { tex: t.albedo }, uNormal: { tex: t.normal }, uOrm: { tex: t.orm } });
+        use(prog.mesh, { ...camU, ...prevU, ...light, uModel: m, uPrevModel: pm, uTint: tint, uFlash: o.flash || 0,
+          uAlbedo: { tex: t.albedo }, uNormal: { tex: t.normal }, uOrm: { tex: t.orm } });
         gl.bindVertexArray(geo.vao); gl.drawArrays(gl.TRIANGLES, 0, geo.count);
       }
     }
@@ -735,7 +770,8 @@ const GFX = (() => {
     flushParticles();
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
     gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    use(prog.part, { uRes: [W, H], uF: s.F, uCam: s.cam, uC: s.c, uClock: clock });
+    const k = still ? 0 : Math.min(2, 0.022 / s.dt);
+    use(prog.part, { ...camU, uClock: clock, uBackCam: view.pos.map((v, i) => v - (v - prev.pos[i]) * k) });
     gl.bindVertexArray(pvao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, CAP);
     gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
 
@@ -744,11 +780,11 @@ const GFX = (() => {
     gl.bindVertexArray(quadVao);
     // shutter is half a 60 Hz frame-time, whatever the actual frame rate
     use(prog.post, { uColor: { tex: fbo.color }, uVel: { tex: fbo.vel }, uExposure: exposure,
-      uBlur: still ? 0 : Math.min(1.5, 0.012 / s.dt), uHit: s.hit });
+      uBlur: still ? 0 : Math.min(1, 0.009 / s.dt), uHit: s.hit });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     prevView = view;
   }
 
   const clearParticles = () => { pdata.fill(-1); pending = CAP; head = 0; };
-  return { init, resize, setMission, render, emit, adapt, clearParticles };
+  return { init, resize, setMission, render, emit, adapt, clearParticles, tick, cut, basis, GEAR };
 })();

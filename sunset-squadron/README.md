@@ -14,16 +14,24 @@ then visit `http://<your-computer's-IP>:8000` on the phone. "Add to Home Screen"
 
 | Action | Touch | Keyboard |
 | --- | --- | --- |
-| Fly | Drag anywhere | Arrow keys |
-| Cannon | Automatic when a bandit is lined up | Automatic |
+| Turn, climb, dive | Hold and drag anywhere | Arrow keys |
+| Boost / brake | BOOST / BRAKE (hold) | Shift / B |
+| Cannon | Automatic when a bandit is near the sight | Automatic |
 | Missile (after LOCK) | MSL | Space |
 | Flare | FLARE | F |
 | Barrel roll | ROLL | R |
-| Pause | II | P |
+| Pause (also invert pitch, restart, hangar) | II | P |
 
 ## A mission
 
-Catapult launch, shoot down the bandits, beat the enemy ace, then land on the carrier by keeping the ball centered. There are three missions; after the third they repeat and get harder.
+Pick a jet and loadout in the hangar, launch from the carrier, dogfight the bandits and their ace, then fly the approach and land. Red arrows and the radar show where enemies are. There are three missions; after the third they repeat and get harder.
+
+## Jets and loadouts
+
+- **Jets:** Kestrel (all-rounder), Wasp (agile, fragile), Mammoth (tough, carries more), Stiletto (fastest).
+- **Missiles:** Heatseeker, Longbow (long range), Swarm (three per shot).
+- **Guns:** Vulcan, 30mm cannon.
+- **Modules:** flare pod, armor plate, drop tank, jammer.
 
 ## Rendering (`gfx.js`)
 
