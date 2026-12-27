@@ -14,11 +14,17 @@
 
   // Replays the trades dated on or before `date` (all of them when omitted).
   function replay(state, date) {
-    let cash = state.startCash, realized = 0;
+    let cash = state.startCash, realized = 0, dividends = 0, vooPerShare = 0;
     const pos = {};
     const sold = []; // one entry per sell: what it made against average cost
     for (const t of state.trades) {
       if (date && t.date > date) continue;
+      if (t.side === 'div') {
+        const got = pos[t.ticker] ? pos[t.ticker].shares * t.perShare : 0;
+        cash += got; dividends += got;
+        if (t.ticker === 'VOO') vooPerShare += t.perShare; // the VOO benchmark is paid too
+        continue;
+      }
       if (t.side === 'split') { pos[t.ticker].shares *= t.ratio; continue; }
       const amt = t.shares * t.price;
       const h = pos[t.ticker] || (pos[t.ticker] = { shares: 0, cost: 0, voo: 0 });
@@ -49,9 +55,9 @@
     // Benchmark: all the starting cash in VOO at the first trade, then left alone.
     const first = state.trades[0];
     const bench = first && vooQ && (!date || first.date <= date)
-      ? (state.startCash / first.voo) * vooQ.p : state.startCash;
+      ? (state.startCash / first.voo) * (vooQ.p + vooPerShare) : state.startCash;
     return {
-      cash, realized, sold, holdings, invested, total, bench,
+      cash, realized, sold, dividends, holdings, invested, total, bench,
       gain: total - state.startCash,
       unrealized: holdings.reduce((s, h) => s + h.gain, 0),
       pct: total / state.startCash - 1,
@@ -112,8 +118,40 @@
     return null;
   }
 
+  function checkDividend(state, t, today) {
+    const last = state.trades[state.trades.length - 1];
+    if (!last) return 'Record a trade first.';
+    if (!isTicker(t.ticker)) return 'Enter the ticker that paid.';
+    if (t.ticker !== 'VOO' && !replay(state).holdings.some((x) => x.ticker === t.ticker)) return 'You do not hold ' + t.ticker + '.';
+    if (!isPrice(t.perShare) || t.perShare >= 10000) return 'Enter the dividend paid per share.';
+    if (!isDate(t.date) || t.date > today) return 'The payment date must be today or earlier.';
+    if (t.date < last.date) return 'The date cannot be before your last entry (' + last.date + ').';
+    return null;
+  }
+
+  // ----- separate accounts (your own and practice clients) -----
+  // The open account lives in startCash/trades/quotes; the others wait in books.
+  function switchBook(state, id, startCash) {
+    const cur = state.active || 'me';
+    if (id === cur) return;
+    const books = state.books || (state.books = {});
+    books[cur] = { startCash: state.startCash, trades: state.trades, quotes: state.quotes };
+    const next = books[id] || { startCash, trades: [], quotes: newState().quotes };
+    delete books[id];
+    // Market prices carry across; prices that only came from a trade stay where they were.
+    for (const ticker in state.quotes) {
+      for (const d in state.quotes[ticker]) {
+        const q = state.quotes[ticker][d];
+        if (q.src === 'your trade' || q.src === 'split estimate') continue;
+        if (!(next.quotes[ticker] || (next.quotes[ticker] = {}))[d]) next.quotes[ticker][d] = q;
+      }
+    }
+    state.startCash = next.startCash; state.trades = next.trades; state.quotes = next.quotes;
+    state.active = id;
+  }
+
   // Rebuilds a saved backup, re-checking every trade. Returns null if anything is off.
-  function restore(text, today) {
+  function restore(text, today, nested) {
     try {
       const b = JSON.parse(text);
       if (!b || b.v !== 1 || !isPrice(b.startCash) || !Array.isArray(b.trades)) return null;
@@ -122,9 +160,9 @@
       b.trades.forEach((t, i) => {
         const base = { side: t.side, ticker: String(t.ticker), date: String(t.date), id: 'r' + i };
         if (typeof t.note === 'string') base.note = t.note.slice(0, 500);
-        const clean = t.side === 'split' ? { ...base, ratio: t.ratio } : { ...base, shares: t.shares, price: t.price, voo: t.voo };
-        if (!['buy', 'sell', 'split'].includes(t.side)) throw new Error('side');
-        if ((t.side === 'split' ? checkSplit : checkTrade)(s, clean, today)) throw new Error('trade');
+        const clean = t.side === 'split' ? { ...base, ratio: t.ratio } : t.side === 'div' ? { ...base, perShare: t.perShare } : { ...base, shares: t.shares, price: t.price, voo: t.voo };
+        if (!['buy', 'sell', 'split', 'div'].includes(t.side)) throw new Error('side');
+        if (({ split: checkSplit, div: checkDividend }[t.side] || checkTrade)(s, clean, today)) throw new Error('trade');
         addTrade(s, clean);
       });
       for (const ticker in b.quotes || {}) {
@@ -136,6 +174,16 @@
       for (const w of Array.isArray(b.watch) ? b.watch : []) addWatch(s, String(w.ticker), w.below);
       if (isPrice(b.goal)) s.goal = b.goal;
       if (Array.isArray(b.lessons)) s.lessons = [...new Set(b.lessons.filter((x) => typeof x === 'string'))].slice(0, 50);
+      const id = (x) => /^[a-z]{1,12}$/.test(x);
+      if (!nested && b.books) {
+        s.books = {};
+        for (const k in b.books) {
+          const book = restore(JSON.stringify({ ...b.books[k], v: 1 }), today, true);
+          if (!id(k) || !book) return null;
+          s.books[k] = { startCash: book.startCash, trades: book.trades, quotes: book.quotes };
+        }
+      }
+      if (!nested && id(b.active)) s.active = b.active;
       return s;
     } catch (e) {
       return null;
@@ -166,6 +214,7 @@
 
   function addTrade(state, t) {
     state.trades.push(t);
+    if (t.side === 'div') return;
     if (t.side === 'split') {
       // Without a price from the split date or later, estimate one from the old price.
       const q = quoteAt(state.quotes, t.ticker);
@@ -217,6 +266,6 @@
     }).slice(0, 5);
   }
 
-  const api = { newState, quoteAt, replay, series, worstDrop, checkTrade, checkSplit, addWatch, restore, addTrade, undo, cleanScan, setQuote, isTicker, isDate, isPrice };
+  const api = { newState, quoteAt, replay, series, worstDrop, checkTrade, checkSplit, checkDividend, switchBook, addWatch, restore, addTrade, undo, cleanScan, setQuote, isTicker, isDate, isPrice };
   if (typeof module !== 'undefined') module.exports = api; else root.PP = api;
 })(this);

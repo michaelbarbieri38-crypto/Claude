@@ -142,3 +142,42 @@ test('position size', () => {
   assert.strictEqual(z(10000, 1, 50, 55, 10000), null);
   assert.strictEqual(z(100, 1, 500, 400, 100).shares, 0);
 });
+
+test('dividends pay cash and lift the VOO benchmark', () => {
+  const s = P.newState();
+  assert.match(P.checkDividend(s, { ticker: 'VOO', perShare: 1, date: '2027-01-04' }, '2027-01-10'), /trade first/);
+  P.addTrade(s, buy());
+  const d = { side: 'div', ticker: 'AAA', perShare: 2, date: '2027-01-05' };
+  assert.strictEqual(P.checkDividend(s, d, '2027-01-10'), null);
+  P.addTrade(s, d);
+  P.addTrade(s, { side: 'div', ticker: 'VOO', perShare: 5, date: '2027-01-06' });
+  const r = P.replay(s);
+  near(r.dividends, 20); near(r.total, 10020); near(r.bench, 10000 / 500 * (P.quoteAt(s.quotes, 'VOO').p + 5));
+  near(P.replay(P.restore(JSON.stringify(s), '2027-01-10')).total, 10020);
+});
+
+test('client accounts stay separate', () => {
+  const s = P.newState();
+  P.addTrade(s, buy());
+  P.switchBook(s, 'rose', 50000);
+  assert.deepStrictEqual([s.trades.length, s.startCash, P.quoteAt(s.quotes, 'AAA')], [0, 50000, null]);
+  P.addTrade(s, buy({ ticker: 'BBB' }));
+  P.undo(s);
+  P.switchBook(s, 'me', 10000);
+  near(P.replay(s).total, 10000); assert.strictEqual(s.trades.length, 1);
+  const back = P.restore(JSON.stringify(s), '2027-01-10');
+  assert.strictEqual(back.books.rose.startCash, 50000);
+  assert.strictEqual(P.restore(JSON.stringify({ ...s, books: { rose: { startCash: -1, trades: [] } } }), '2027-01-10'), null);
+});
+
+test('client rules and history challenges', () => {
+  const L = require('./learn.js');
+  const s = P.newState();
+  P.addTrade(s, buy({ shares: 30 }));
+  assert.deepStrictEqual(L.mandate(L.CLIENTS[0], P.replay(s)).map((m) => m.ok), [false, false, true]);
+  const o = L.outcome(L.CHALLENGES[0]);
+  assert.strictEqual(Math.round(o.atLow), 4322);
+  assert.ok(o.buy > o.hold && o.hold > o.sell);
+  const bad = L.outcome(L.CHALLENGES.find((c) => c.madeUp));
+  assert.ok(bad.sell > bad.hold && bad.hold > bad.buy);
+});

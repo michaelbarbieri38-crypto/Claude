@@ -68,6 +68,8 @@ a{color:var(--s1)}
     <button type="button" data-go="learn">Learn</button>
   </nav>
 
+  <div class="note" id="client" hidden></div>
+
   <section data-tab="portfolio" aria-label="Account">
     <div class="muted">Account value</div>
     <div class="big" id="total"></div>
@@ -79,7 +81,7 @@ a{color:var(--s1)}
     <h2>You vs. VOO</h2>
     <div id="vs"></div>
     <div id="chart" style="margin-top:10px"></div>
-    <p class="muted">VOO line: the same starting cash put into VOO at your first trade and left alone. Prices only; dividends, fees and taxes are ignored on both sides.</p>
+    <p class="muted">VOO line: the same starting cash put into VOO at your first trade and left alone. Fees and taxes are ignored. Dividends count only if you record them, VOO’s included.</p>
   </section>
 
   <section data-tab="portfolio">
@@ -164,6 +166,19 @@ a{color:var(--s1)}
       <label style="flex:1">Starting practice cash ($)<input id="start" inputmode="decimal" autocomplete="off"></label>
     </div>
     <details>
+      <summary>Record a dividend</summary>
+      <form id="divForm" novalidate>
+        <div class="grid" style="margin-top:8px">
+          <label>Ticker<input id="divTicker" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+          <label>Paid per share ($)<input id="divAmount" inputmode="decimal" autocomplete="off"></label>
+          <label>Payment date<input id="divDate" type="date"></label>
+        </div>
+        <p class="muted">For a fair comparison, record VOO’s dividends too, even if you don’t hold it.</p>
+        <button id="divGo">Record dividend</button>
+        <div id="divErr" class="down" role="alert" style="font-size:13px"></div>
+      </form>
+    </details>
+    <details>
       <summary>Record a stock split</summary>
       <form id="splitForm" novalidate>
         <div class="grid" style="margin-top:8px">
@@ -212,6 +227,18 @@ a{color:var(--s1)}
     </div>
     <p id="szOut" style="font-size:14px" role="status"></p>
     <p class="muted">A price can jump past your exit, so the real loss can be larger.</p>
+  </section>
+
+  <section data-tab="learn">
+    <h2>Practice clients</h2>
+    <p class="muted">Role-play with made-up people and fake money. Each has a separate account and rules to keep.</p>
+    <div id="clients"></div>
+  </section>
+
+  <section data-tab="learn">
+    <h2>“What would you do?” from history</h2>
+    <p class="muted">You put $10,000 in before a fall. At the bottom you have $2,000 spare. S&amp;P 500 price levels; dividends and interest left out.</p>
+    <div id="challenges"></div>
   </section>
 
   <section data-tab="learn">
@@ -313,7 +340,8 @@ function render() {
   $('stats').replaceChildren(
     stat('Practice cash', money(r.cash)), stat('Invested', money(r.invested)),
     stat('Unrealized gain/loss', signed(r.unrealized), cls(r.unrealized / state.startCash)),
-    stat('Realized gain/loss', signed(r.realized), cls(r.realized / state.startCash)));
+    stat('Realized gain/loss', signed(r.realized), cls(r.realized / state.startCash)),
+    ...(r.dividends ? [stat('Dividends received', money(r.dividends))] : []));
 
   const diff = r.total - r.bench;
   $('vs').replaceChildren(...(state.trades.length ? [
@@ -336,13 +364,15 @@ function render() {
   renderLearn(r);
   markLessons();
   size();
+  renderClients(r);
   renderHistory();
   freshness(r);
   if (document.activeElement !== $('start')) $('start').value = state.startCash;
   $('start').disabled = !ready || state.trades.length > 0;
   $('undo').disabled = !ready || !state.trades.length;
   $('reset').disabled = $('restore').disabled = $('splitGo').disabled = !ready;
-  $('splitDate').max = today();
+  $('splitDate').max = $('divDate').max = today();
+  $('divGo').disabled = !ready;
   $('watchAdd').disabled = !ready;
   $('submit').disabled = !ready;
   $('lookAll').disabled = !ready;
@@ -397,7 +427,7 @@ function renderHistory() {
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   box.replaceChildren(...(state.trades.length ? state.trades.slice().reverse().map((t) => {
     const result = r.sold.find((x) => x.trade === t);
-    const isSplit = t.side === 'split';
+    const isSplit = t.side === 'split', isDiv = t.side === 'div';
     const input = el('input', {maxlength:'500', autocomplete:'off', 'aria-label':'Note for this trade'});
     const edit = el('form', {class:'row'}, el('div', {style:'flex:1'}, input), el('button', {class:'primary'}, 'Save'));
     edit.hidden = true;
@@ -413,8 +443,9 @@ function renderHistory() {
     };
     return el('div', {class:'item', style:'display:block'},
       el('div', {style:'display:flex;justify-content:space-between;gap:10px'},
-        el('div', null, el('b', null, (isSplit ? 'Split ' : t.side === 'buy' ? 'Buy ' : 'Sell ') + t.ticker), el('div', {class:'muted'}, nice(t.date))),
+        el('div', null, el('b', null, (isDiv ? 'Dividend ' : isSplit ? 'Split ' : t.side === 'buy' ? 'Buy ' : 'Sell ') + t.ticker), el('div', {class:'muted'}, nice(t.date))),
         isSplit ? el('div', {class:'right'}, t.ratio + ' for 1')
+          : isDiv ? el('div', {class:'right'}, money(t.perShare) + ' per share')
           : el('div', {class:'right'}, sh(t.shares) + ' × ' + money(t.price), el('div', {class:'muted'}, money(t.shares * t.price)),
             result ? el('div', {class: cls(result.pct)}, signed(result.gain) + ' (' + pct(result.pct) + ')') : null)),
       t.note ? el('div', {style:'font-size:14px;margin:4px 0;overflow-wrap:anywhere'}, t.note) : null,
@@ -555,17 +586,27 @@ $('no').onclick = () => { $('confirm').hidden = true; };
 $('yes').onclick = () => { $('confirm').hidden = true; if (ready && pendingYes) pendingYes(); };
 $('undo').onclick = () => {
   const t = state.trades[state.trades.length - 1];
-  ask(t.side === 'split' ? 'Remove the ' + t.ticker + ' split?' : 'Remove the ' + t.side + ' of ' + sh(t.shares) + ' ' + t.ticker + '?', () => { P.undo(state); touched = {}; save(); });
+  ask(t.side === 'split' || t.side === 'div' ? 'Remove the ' + t.ticker + (t.side === 'div' ? ' dividend?' : ' split?') : 'Remove the ' + t.side + ' of ' + sh(t.shares) + ' ' + t.ticker + '?', () => { P.undo(state); touched = {}; save(); });
 };
-$('reset').onclick = () => ask('Erase all practice trades and typed prices? Your watchlist, goal and lessons stay.', () => {
-  const { startCash, watch, goal, lessons } = state;
-  state = Object.assign(P.newState(), { startCash }, watch && { watch }, goal && { goal }, lessons && { lessons }); touched = {}; save();
+$('reset').onclick = () => ask('Erase this account’s trades and typed prices? Other accounts, watchlist, goal and lessons stay.', () => {
+  const { startCash, watch, goal, lessons, books, active } = state;
+  state = Object.assign(P.newState(), { startCash }, watch && { watch }, goal && { goal }, lessons && { lessons }, books && { books }, active && { active }); touched = {}; save();
 });
 $('start').onchange = () => {
   const v = num($('start').value);
   if (ready && !state.trades.length && P.isPrice(v)) { state.startCash = v; save(); } else render();
 };
 
+$('divForm').onsubmit = (e) => {
+  e.preventDefault();
+  if (!ready) return;
+  const t = { side:'div', ticker: $('divTicker').value.trim().toUpperCase(), perShare: num($('divAmount').value), date: $('divDate').value };
+  const error = P.checkDividend(state, t, today());
+  $('divErr').textContent = error || '';
+  if (error) return;
+  P.addTrade(state, { ...t, id: Date.now().toString(36) });
+  $('divForm').reset(); save();
+};
 $('splitForm').onsubmit = (e) => {
   e.preventDefault();
   if (!ready) return;
@@ -805,6 +846,49 @@ function size() {
 }
 for (const id of ['szEntry', 'szExit', 'szRisk']) $(id).oninput = size;
 
+// ---------- practice clients ----------
+function openBook(id) {
+  if (!ready) return;
+  const c = L.CLIENTS.find((x) => x.id === id);
+  P.switchBook(state, id, c ? c.cash : 10000);
+  touched = {}; $('form').reset(); setSide('buy'); $('confirm').hidden = true; $('found').replaceChildren(); $('lookmsg').textContent = '';
+  save(); go('portfolio');
+}
+function renderClients(r) {
+  const active = L.CLIENTS.find((c) => c.id === state.active);
+  $('client').hidden = !active;
+  if (active) {
+    const back = el('button', {type:'button', style:'margin-top:8px'}, 'Back to my account');
+    back.onclick = () => openBook('me');
+    $('client').replaceChildren(el('b', null, 'Client account: ' + active.name), el('div', null, active.brief),
+      ...L.mandate(active, r).map((m) => el('div', null, (m.ok ? '✓ ' : '✗ Not met: ') + m.text)), back);
+  }
+  $('clients').replaceChildren(...L.CLIENTS.map((c) => {
+    const open = el('button', {type:'button'}, state.active === c.id ? 'Open now' : 'Manage');
+    open.disabled = !ready || state.active === c.id;
+    open.onclick = () => openBook(c.id);
+    return el('div', {class:'item'}, el('div', null, el('b', null, c.name), el('div', {class:'muted'}, money(c.cash) + ' · ' + c.brief)), open);
+  }));
+}
+// ---------- history challenges ----------
+function buildChallenges() {
+  $('challenges').replaceChildren(...L.CHALLENGES.map((c) => {
+    const o = L.outcome(c), reply = el('div', {role:'status', style:'font-size:14px;margin-top:6px'});
+    const options = [['sell', 'Sell everything'], ['hold', 'Hold and keep the cash'], ['buy', 'Put the $2,000 in too']].map(([k, label]) => {
+      const b = el('button', {type:'button', style:'display:block;width:100%;text-align:left;margin-top:6px'}, label);
+      b.onclick = () => reply.replaceChildren(
+        el('div', null, el('b', null, 'By ' + c.to + ': ' + money(o[k])), ' from $12,000 put up.'),
+        el('div', {class:'muted'}, 'Sell ' + money(o.sell) + ' · Hold ' + money(o.hold) + ' · Buy more ' + money(o.buy)),
+        el('div', {class:'muted'}, c.madeUp ? 'This company never recovered. A broad index and a single stock are not the same bet.' : 'Looking back is easy. At the time nobody knew where the bottom was.'));
+      return b;
+    });
+    return el('details', {style:'border-top:1px solid var(--line)'},
+      el('summary', {style:'font-size:15px;color:var(--ink);padding:8px 0'}, c.title),
+      el('p', {style:'margin:4px 0;font-size:14px'}, 'You invested in ' + c.from + '. By ' + c.low + ' your $10,000 is worth ' + money(o.atLow) + '. What do you do?'),
+      ...options, reply);
+  }));
+}
+
 // ---------- tabs ----------
 const TABS = ['portfolio', 'trade', 'ideas', 'learn'];
 function showTab() {
@@ -831,6 +915,7 @@ function restore(d) {
 }
 
 buildLessons();
+buildChallenges();
 showTab();
 render();
 loadScan();
