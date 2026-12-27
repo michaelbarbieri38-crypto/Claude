@@ -133,10 +133,25 @@
           if (isTicker(ticker) && isDate(d) && d <= today && isPrice(q.p)) setQuote(s, ticker, d, q.p, String(q.src).slice(0, 80));
         }
       }
+      for (const w of Array.isArray(b.watch) ? b.watch : []) addWatch(s, String(w.ticker), w.below);
+      if (isPrice(b.goal)) s.goal = b.goal;
+      if (Array.isArray(b.lessons)) s.lessons = [...new Set(b.lessons.filter((x) => typeof x === 'string'))].slice(0, 50);
       return s;
     } catch (e) {
       return null;
     }
+  }
+
+  // Adds or updates a watchlist entry. Returns an error message, or null.
+  function addWatch(state, ticker, below) {
+    if (!isTicker(ticker)) return 'Enter a ticker such as AAPL.';
+    const list = state.watch || (state.watch = []);
+    const entry = { ticker, below: isPrice(below) ? below : null };
+    const i = list.findIndex((w) => w.ticker === ticker);
+    if (i >= 0) list[i] = entry;
+    else if (list.length >= 20) return 'The watchlist holds 20 tickers. Remove one first.';
+    else list.push(entry);
+    return null;
   }
 
   function setQuote(state, ticker, date, p, src) {
@@ -158,7 +173,9 @@
       return;
     }
     record(state, t.ticker, t.date, t.price);
-    if (t.ticker !== 'VOO') record(state, 'VOO', t.date, t.voo);
+    // An unchanged VOO price was carried over from an earlier day: do not re-date it.
+    const v = quoteAt(state.quotes, 'VOO', t.date);
+    if (t.ticker !== 'VOO' && (!v || v.p !== t.voo)) setQuote(state, 'VOO', t.date, t.voo, 'your trade');
   }
 
   // Removes the last trade and any price that only came from it (so a typo does not linger).
@@ -200,6 +217,6 @@
     }).slice(0, 5);
   }
 
-  const api = { newState, quoteAt, replay, series, worstDrop, checkTrade, checkSplit, restore, addTrade, undo, cleanScan, setQuote, isTicker, isDate, isPrice };
+  const api = { newState, quoteAt, replay, series, worstDrop, checkTrade, checkSplit, addWatch, restore, addTrade, undo, cleanScan, setQuote, isTicker, isDate, isPrice };
   if (typeof module !== 'undefined') module.exports = api; else root.PP = api;
 })(this);

@@ -109,3 +109,28 @@ test('backup round trip, and bad backups are refused', () => {
     assert.strictEqual(P.restore(bad, '2027-01-10'), null, bad);
   }
 });
+
+test('watchlist, achievements and lesson content', () => {
+  const L = require('./learn.js');
+  const s = P.newState();
+  assert.match(P.addWatch(s, '<x>'), /ticker/);
+  P.addWatch(s, 'AAA', 5); P.addWatch(s, 'AAA', NaN);
+  assert.deepStrictEqual(s.watch, [{ ticker: 'AAA', below: null }]);
+  for (let i = 0; i < 19; i++) assert.strictEqual(P.addWatch(s, 'T' + i), null);
+  assert.match(P.addWatch(s, 'ZZZ'), /20/);
+  assert.ok(L.LESSONS.every((l) => l.options[l.answer]) && new Set(L.LESSONS.map((l) => l.id)).size === L.LESSONS.length);
+  const earned = () => L.achievements(s, P.replay(s)).filter((b) => b.earned).map((b) => b.name);
+  assert.deepStrictEqual(earned(), ['Watcher']);
+  P.addTrade(s, buy({ note: 'x' }));
+  P.addTrade(s, buy({ side: 'sell', shares: 5, price: 90, note: 'y' }));
+  assert.deepStrictEqual(earned(), ['First step', 'Lesson in the loss', 'Watcher']);
+  s.goal = 12000; s.lessons = ['math'];
+  const back = P.restore(JSON.stringify(s), '2027-01-10');
+  assert.deepStrictEqual([back.goal, back.lessons, back.watch.length], [12000, ['math'], 20]);
+});
+
+test('a carried-over VOO price keeps its own date', () => {
+  const s = P.newState();
+  P.addTrade(s, buy({ voo: 680.68, date: '2026-12-27' }));
+  assert.strictEqual(P.quoteAt(s.quotes, 'VOO').date, '2026-12-24');
+});

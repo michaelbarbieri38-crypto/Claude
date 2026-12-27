@@ -38,6 +38,9 @@ button:disabled{opacity:.45;cursor:default}
 .right{text-align:right}
 .legend{display:flex;gap:16px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
 .key{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tabs{display:flex;gap:6px;position:sticky;top:0;background:var(--bg);padding:8px 0;margin-top:6px;z-index:2}
+.tabs button{flex:1;padding:6px 2px}
+.off{display:none!important}
 .track{height:8px;border-radius:4px;background:var(--line);position:relative;margin:4px 0 8px}
 .fill{position:absolute;top:0;bottom:0;border-radius:4px}
 svg{display:block;width:100%;height:auto;touch-action:pan-y}
@@ -58,32 +61,52 @@ a{color:var(--s1)}
   <span class="tag">Practice only · fake money · no real orders</span>
   <div class="note" id="fresh"></div>
   <div class="note" id="storage" hidden></div>
+  <nav class="tabs" aria-label="Sections">
+    <button type="button" data-go="portfolio">Portfolio</button>
+    <button type="button" data-go="trade">Trade</button>
+    <button type="button" data-go="ideas">Ideas</button>
+    <button type="button" data-go="learn">Learn</button>
+  </nav>
 
-  <section aria-label="Account">
+  <section data-tab="portfolio" aria-label="Account">
     <div class="muted">Account value</div>
     <div class="big" id="total"></div>
     <div id="gain"></div>
     <div class="stats" id="stats"></div>
   </section>
 
-  <section>
+  <section data-tab="portfolio">
     <h2>You vs. VOO</h2>
     <div id="vs"></div>
     <div id="chart" style="margin-top:10px"></div>
     <p class="muted">VOO line: the same starting cash put into VOO at your first trade and left alone. Prices only; dividends, fees and taxes are ignored on both sides.</p>
   </section>
 
-  <section>
+  <section data-tab="portfolio">
     <h2>Performance</h2>
     <div id="perf"></div>
   </section>
 
-  <section>
+  <section data-tab="portfolio">
     <h2>Holdings</h2>
     <div id="holdings"></div>
   </section>
 
-  <section>
+  <section data-tab="ideas">
+    <h2>Watchlist</h2>
+    <form id="watchForm" novalidate>
+      <div class="grid">
+        <label>Ticker<input id="watchTicker" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <label>Flag if at or below ($)<input id="watchBelow" inputmode="decimal" autocomplete="off" placeholder="optional"></label>
+      </div>
+      <div class="row"><button class="primary" id="watchAdd">Watch</button><button type="button" id="watchLook" hidden>Look up prices</button></div>
+      <div id="watchErr" class="down" role="alert" style="font-size:13px"></div>
+    </form>
+    <div id="watch" style="margin-top:8px"></div>
+    <p class="muted">Flags use the last price saved here, not a live one, and show only when you open this page.</p>
+  </section>
+
+  <section data-tab="ideas">
     <h2>AI stock scan</h2>
     <div id="scanOff" class="muted">The scan needs Claude web search. Open this page on claude.ai while signed in.</div>
     <div id="scanOn" hidden>
@@ -101,7 +124,7 @@ a{color:var(--s1)}
     <p class="muted">An AI opinion from a quick web search, not financial advice. It can be wrong or out of date, and nobody can know where a price will go. Check the sources before relying on it.</p>
   </section>
 
-  <section>
+  <section data-tab="trade">
     <h2>Practice trade</h2>
     <form id="form" novalidate>
       <div class="row" style="margin:0 0 10px">
@@ -125,7 +148,7 @@ a{color:var(--s1)}
     </form>
   </section>
 
-  <section>
+  <section data-tab="trade">
     <h2>Prices</h2>
     <div id="prices"></div>
     <div class="row"><button id="lookAll" type="button" hidden>Look up latest closes</button></div>
@@ -133,7 +156,7 @@ a{color:var(--s1)}
     <div id="found"></div>
   </section>
 
-  <section>
+  <section data-tab="trade">
     <h2>Trade journal</h2>
     <div class="muted" id="record"></div>
     <div id="history" style="margin-top:8px"></div>
@@ -169,8 +192,25 @@ a{color:var(--s1)}
       <button type="button" id="no">Cancel</button>
     </div>
   </section>
+  <section data-tab="learn">
+    <h2>Your goal</h2>
+    <label>Account value to reach ($)<input id="goal" inputmode="decimal" autocomplete="off" placeholder="11000"></label>
+    <div id="goalBar" style="margin-top:8px"></div>
+  </section>
+
+  <section data-tab="learn">
+    <h2>Achievements</h2>
+    <div id="badges"></div>
+  </section>
+
+  <section data-tab="learn">
+    <h2>Trading lessons</h2>
+    <div id="lessons"></div>
+    <p class="muted">General education, not financial advice.</p>
+  </section>
 </main>
 <script src="core.js"></script>
+<script src="learn.js"></script>
 <script>
 (function(){
 const P = window.PP, $ = (id) => document.getElementById(id);
@@ -249,6 +289,8 @@ async function connectLookup() {
   $('lookAll').hidden = $('lookOne').hidden = !canSearch;
   $('scanOn').hidden = !canSearch;
   $('scanOff').hidden = canSearch;
+  $('watchLook').hidden = !canSearch;
+  renderWatch();
 }
 
 // ---------- render ----------
@@ -279,6 +321,9 @@ function render() {
 
   renderPrices(r);
   renderPerf(r);
+  renderWatch();
+  renderLearn(r);
+  markLessons();
   renderHistory();
   freshness(r);
   if (document.activeElement !== $('start')) $('start').value = state.startCash;
@@ -286,6 +331,7 @@ function render() {
   $('undo').disabled = !ready || !state.trades.length;
   $('reset').disabled = $('restore').disabled = $('splitGo').disabled = !ready;
   $('splitDate').max = today();
+  $('watchAdd').disabled = !ready;
   $('submit').disabled = !ready;
   $('lookAll').disabled = !ready;
   fill();
@@ -499,8 +545,9 @@ $('undo').onclick = () => {
   const t = state.trades[state.trades.length - 1];
   ask(t.side === 'split' ? 'Remove the ' + t.ticker + ' split?' : 'Remove the ' + t.side + ' of ' + sh(t.shares) + ' ' + t.ticker + '?', () => { P.undo(state); touched = {}; save(); });
 };
-$('reset').onclick = () => ask('Erase all practice trades and typed prices?', () => {
-  const cash = state.startCash; state = P.newState(); state.startCash = cash; touched = {}; save();
+$('reset').onclick = () => ask('Erase all practice trades and typed prices? Your watchlist, goal and lessons stay.', () => {
+  const { startCash, watch, goal, lessons } = state;
+  state = Object.assign(P.newState(), { startCash }, watch && { watch }, goal && { goal }, lessons && { lessons }); touched = {}; save();
 });
 $('start').onchange = () => {
   const v = num($('start').value);
@@ -595,7 +642,7 @@ function showScan(saved) {
         $('price').value = s.price; $('date').value = s.date; touched.price = touched.date = true; fill();
         $('preview').textContent = 'Price filled in from the scan; check it before recording. ' + $('preview').textContent;
       }
-      $('form').scrollIntoView({behavior:'smooth', block:'start'});
+      go('trade'); $('form').scrollIntoView({block:'center'});
     };
     return el('div', {class:'item', style:'display:block'},
       el('div', {style:'display:flex;justify-content:space-between;gap:10px'},
@@ -660,6 +707,97 @@ function loadScan() {
   } catch (e) {}
 }
 
+// ---------- watchlist ----------
+function renderWatch() {
+  const list = state.watch || [];
+  $('watch').replaceChildren(...(list.length ? list.map((w) => {
+    const q = P.quoteAt(state.quotes, w.ticker);
+    const hit = q && w.below && q.p <= w.below;
+    const trade = el('button', {type:'button'}, 'Practice buy');
+    trade.onclick = () => { touched = {}; $('ticker').value = w.ticker; setSide('buy'); fill(); go('trade'); };
+    const scanIt = el('button', {type:'button'}, 'Scan');
+    scanIt.hidden = !canSearch;
+    scanIt.onclick = () => { $('scanInput').value = w.ticker; scan([w.ticker]); $('scanOn').scrollIntoView({behavior:'smooth'}); };
+    const remove = el('button', {type:'button', 'aria-label':'Remove ' + w.ticker}, 'Remove');
+    remove.disabled = !ready;
+    remove.onclick = () => { state.watch = state.watch.filter((x) => x.ticker !== w.ticker); save(); };
+    return el('div', {class:'item', style:'display:block'},
+      el('b', null, w.ticker + (q ? ' ' + money(q.p) : '')),
+      el('div', {class:'muted'}, (q ? nice(q.date) + ' · ' + q.src : 'No price yet') + (w.below ? ' · flag at ' + money(w.below) : '')),
+      hit ? el('div', {class:'note', style:'margin:4px 0'}, 'At or below your ' + money(w.below) + ' flag as of ' + nice(q.date) + '.') : null,
+      el('div', {class:'row', style:'margin-top:6px'}, trade, scanIt, remove));
+  }) : [el('div', {class:'muted'}, 'Add tickers you want to keep an eye on.')]));
+}
+$('watchForm').onsubmit = (e) => {
+  e.preventDefault();
+  if (!ready) return;
+  const error = P.addWatch(state, $('watchTicker').value.trim().toUpperCase(), num($('watchBelow').value));
+  $('watchErr').textContent = error || '';
+  if (error) return;
+  $('watchForm').reset(); save();
+};
+$('watchLook').onclick = () => {
+  const t = (state.watch || []).map((w) => w.ticker);
+  if (!t.length) { $('watchErr').textContent = 'Add a ticker first.'; return; }
+  go('trade'); runLookup(t.slice(0, 10), $('watchLook')); $('lookmsg').scrollIntoView({block:'center'});
+};
+
+// ---------- goal, achievements, lessons ----------
+const L = window.PPL;
+function renderLearn(r) {
+  if (document.activeElement !== $('goal')) $('goal').value = state.goal || '';
+  $('goal').disabled = !ready;
+  const done = state.goal ? Math.max(0, Math.min(100, (r.total - state.startCash) / Math.max(0.01, state.goal - state.startCash) * 100)) : 0;
+  $('goalBar').replaceChildren(!state.goal ? el('div', {class:'muted'}, 'Set a target to track your progress.')
+    : state.goal <= state.startCash ? el('div', {class:'muted'}, 'Set a target above your starting ' + money(state.startCash) + '.')
+    : bar(r.total >= state.goal ? 'Goal reached' : money(state.goal - r.total) + ' to go', Math.floor(done) + '%', 0, done, 'var(--s1)'));
+  const badges = L.achievements(state, r);
+  $('badges').replaceChildren(el('div', {class:'muted'}, badges.filter((b) => b.earned).length + ' of ' + badges.length + ' earned right now'),
+    ...badges.map((b) => el('div', {class:'item'},
+      el('div', null, el('b', null, b.name), el('div', {class:'muted'}, b.how)),
+      el('div', {class: b.earned ? 'up' : 'muted', style:'white-space:nowrap'}, b.earned ? '✓ Earned' : 'Not yet'))));
+}
+// Built once, so an open lesson stays open while the rest of the page redraws.
+function buildLessons() {
+  $('lessons').replaceChildren(...L.LESSONS.map((l) => {
+    const mark = el('span', {class:'up', 'data-done': l.id});
+    const reply = el('div', {class:'muted', role:'status'});
+    const options = l.options.map((o, i) => {
+      const b = el('button', {type:'button', style:'display:block;width:100%;text-align:left;margin-top:6px'}, o);
+      b.onclick = () => {
+        if (i !== l.answer) { reply.textContent = 'Not quite. Read it once more and try again.'; return; }
+        reply.textContent = 'Correct.';
+        if (ready && !(state.lessons || []).includes(l.id)) { state.lessons = [...(state.lessons || []), l.id]; save(); }
+      };
+      return b;
+    });
+    const sum = el('summary', {style:'font-size:15px;color:var(--ink);padding:8px 0'}, l.title + ' ', mark);
+    return el('details', {style:'border-top:1px solid var(--line)'}, sum, el('p', {style:'margin:4px 0;font-size:14px'}, l.text), el('b', {style:'font-size:14px'}, l.q), ...options, reply);
+  }));
+}
+function markLessons() {
+  for (const m of document.querySelectorAll('[data-done]')) m.textContent = (state.lessons || []).includes(m.dataset.done) ? '✓' : '';
+}
+$('goal').onchange = () => {
+  const v = num($('goal').value);
+  if (!ready) return;
+  state.goal = P.isPrice(v) ? v : null; save();
+};
+
+// ---------- tabs ----------
+const TABS = ['portfolio', 'trade', 'ideas', 'learn'];
+function showTab() {
+  const name = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'portfolio';
+  for (const s of document.querySelectorAll('[data-tab]')) s.classList.toggle('off', s.dataset.tab !== name);
+  for (const b of document.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', b.dataset.go === name);
+}
+function go(name) {
+  try { history.replaceState(null, '', '#' + name); } catch (e) { location.hash = name; }
+  showTab(); window.scrollTo(0, 0);
+}
+for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => go(b.dataset.go);
+addEventListener('hashchange', showTab);
+
 // Keep half-typed trade fields across a republish.
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({ side, touched, scan: $('scanInput').value, f: ['ticker','shares','price','date','voo','note'].map((i) => $(i).value) }));
@@ -671,6 +809,8 @@ function restore(d) {
   setSide(d.side || 'buy');
 }
 
+buildLessons();
+showTab();
 render();
 loadScan();
 if (hot && hot.ready) hot.ready(restore); else restore(hot && hot.data);
