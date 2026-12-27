@@ -265,6 +265,24 @@ def show_market(client, args):
             print(f"{field}: {market[field]}")
 
 
+def find_markets(client, args):
+    data = client.request(
+        "GET", "/markets",
+        {"series_ticker": args.series.upper(), "status": "open", "limit": 20},
+        auth=False,
+    )
+    markets = sorted(data.get("markets", []), key=lambda m: m["close_time"])
+    for m in markets:
+        print(
+            f"{m['ticker']}  closes {m['close_time']}  "
+            f"YES {m.get('yes_bid_dollars')}/{m.get('yes_ask_dollars')}  "
+            f"NO {m.get('no_bid_dollars')}/{m.get('no_ask_dollars')}  "
+            f"{m.get('yes_sub_title', '')}"
+        )
+    if not markets:
+        print("No open markets in that series right now.")
+
+
 def cancel_order(client, args):
     order_id = quote(args.order_id, safe="")
     result = client.request("DELETE", f"/portfolio/events/orders/{order_id}")
@@ -294,6 +312,9 @@ def build_parser():
     market = commands.add_parser("market", help="quotes and rules")
     market.add_argument("ticker")
     market.set_defaults(run=show_market)
+    find = commands.add_parser("find", help="open markets in a series (bid/ask shown)")
+    find.add_argument("series", nargs="?", default="KXBTC15M", help="default: 15-minute BTC")
+    find.set_defaults(run=find_markets)
     for name in ("buy", "sell"):
         order = commands.add_parser(name, help=f"{name} contracts")
         order.add_argument("ticker")

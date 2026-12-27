@@ -19,6 +19,7 @@ Never commit the key or paste it into a chat.
 ## Use
 
     python3 kalshi_trade.py balance
+    python3 kalshi_trade.py find                   # open 15-minute BTC market
     python3 kalshi_trade.py market TICKER          # quotes and settlement rules
     python3 kalshi_trade.py buy TICKER yes 2 0.40  # 2 YES at $0.40 or better
     python3 kalshi_trade.py buy TICKER no 2 0.55

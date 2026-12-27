@@ -102,3 +102,15 @@ def test_unknown_outcome_warns_against_resending():
     with pytest.raises(kt.KalshiError, match="MAY have been placed"):
         run(["buy", "T", "yes", "2", "0.5"], "yes", client)
     assert len(client.posts) == 1
+
+
+def test_find_lists_open_btc_markets(capsys):
+    class Markets:
+        def request(self, method, path, params=None, body=None, auth=True):
+            assert (method, path, auth) == ("GET", "/markets", False)
+            assert params["series_ticker"] == "KXBTC15M" and params["status"] == "open"
+            return {"markets": [{"ticker": "KXBTC15M-X", "close_time": "2030-01-01T00:15:00Z"}]}
+
+    args = kt.build_parser().parse_args(["find"])
+    args.run(Markets(), args)
+    assert "KXBTC15M-X" in capsys.readouterr().out
