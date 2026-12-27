@@ -83,12 +83,33 @@ The script also shows how often the side ahead goes on to win (for example,
 contract will usually be priced that high too. It could only pay if Kalshi
 offered that side for less than its win rate minus fees.
 
+Month-by-month check of the same data:
+
+- Betting against the last 15 minutes or last hour won about 52% overall, above
+  50% in nearly every month, but beat 52.7% in only 2 of 12 months.
+- Using each minute's closing price instead of its average gives similar numbers
+  for the rules (52.2% and 52.1% for the two "fade" rules).
+- With closing prices the control drops to 49.6%, so its earlier 53% came from
+  how the reference price was averaged, not from a usable signal.
+
 What this cannot tell you:
 
 - There is no history of Kalshi contract prices here, so real entry prices,
   spreads and fills are untested.
 - Kalshi settles on a different Bitcoin index (CF Benchmarks), and the
   one-minute averages only approximate it. Close windows may settle differently.
+
+## Recording real prices
+
+    python3 record.py record     # leave running; Ctrl+C to stop
+    python3 record.py report     # after some markets have settled
+
+This reads Kalshi's live public prices, so it needs no key and cannot place
+orders. Your computer must stay awake and online. It saves to
+`~/.kalshi/btc-prices.csv`. The report shows whether buying the favoured side
+won often enough to pay its price and fee. Expect to need a few weeks: there
+are about 96 markets a day, split across price ranges. It has only been tested
+with made-up data, so check the first few lines of the file after starting it.
 
 ## Tests
 

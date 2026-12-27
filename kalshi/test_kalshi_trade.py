@@ -1,7 +1,10 @@
 """Offline tests: nothing here contacts Kalshi."""
 
 import base64
+import io
 from decimal import Decimal
+from http.client import IncompleteRead
+from urllib.error import HTTPError
 
 import pytest
 from cryptography.hazmat.primitives import hashes
@@ -190,3 +193,28 @@ def test_sells_are_never_blocked_by_limits(monkeypatch):
     monkeypatch.setenv("KALSHI_MAX_DAILY_ORDERS", "1")
     run(BUY, "yes")
     assert len(run(["sell", "T", "yes", "2", "0.5"], "yes").posts) == 1
+
+
+def test_interrupt_while_sending_warns_and_counts():
+    with pytest.raises(kt.KalshiError, match="MAY have been placed"):
+        run(BUY, "yes", FakeClient(post_error=KeyboardInterrupt()))
+    assert used()[1] == 1
+
+
+@pytest.mark.parametrize(
+    "failure,unknown",
+    [(400, False), (429, False), (408, True), (409, True), (503, True),
+     (IncompleteRead(b""), True), (ConnectionResetError(), True)],
+)
+def test_which_failures_leave_the_order_in_doubt(failure, unknown):
+    class Opener:
+        def open(self, request, timeout):
+            if isinstance(failure, int):
+                raise HTTPError(request.full_url, failure, "x", {}, io.BytesIO(b"no"))
+            raise failure
+
+    client = kt.Client(kt.DEMO_URL)
+    client.opener = Opener()
+    with pytest.raises(kt.KalshiError) as caught:
+        client.request("GET", "/markets", auth=False)
+    assert isinstance(caught.value, kt.OutcomeUnknown) is unknown

@@ -12,6 +12,7 @@ import sys
 import time
 import uuid
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -93,10 +94,15 @@ class Client:
             with self.opener.open(request, timeout=20) as response:
                 return json.loads(response.read() or b"{}")
         except HTTPError as error:
-            detail = error.read().decode(errors="replace")[:500]
-            kind = OutcomeUnknown if error.code >= 500 else KalshiError
+            try:
+                detail = error.read().decode(errors="replace")[:500]
+            except (OSError, HTTPException):
+                detail = "(no details)"
+            # A timeout or conflict does not prove the order was refused.
+            unclear = error.code >= 500 or error.code in (408, 409)
+            kind = OutcomeUnknown if unclear else KalshiError
             raise kind(f"Kalshi returned HTTP {error.code}: {detail}") from None
-        except (URLError, TimeoutError, ConnectionError, ValueError) as error:
+        except (OSError, HTTPException, ValueError) as error:
             raise OutcomeUnknown(f"No usable reply from Kalshi: {error}") from None
 
 
@@ -230,17 +236,23 @@ def place_order(client, args, ask=input):
     try:
         result = client.request("POST", "/portfolio/events/orders", body=order)
     except OutcomeUnknown as error:
-        raise KalshiError(
-            f"{error}\nThe order MAY have been placed. Do not resend it until you have "
-            f"run 'orders' and 'positions'. client_order_id: {order['client_order_id']}"
-        ) from None
+        raise KalshiError(f"{error}\n{may_have_been_placed(order)}") from None
+    except KeyboardInterrupt:
+        raise KalshiError(f"Interrupted while sending.\n{may_have_been_placed(order)}") from None
     except KalshiError:
         if limit:
             limit.release(order["client_order_id"])
         raise
     print(
-        f"Accepted. Order {result['order_id']}: filled {result['fill_count']}, "
-        f"remaining {result['remaining_count']}."
+        f"Accepted. Order {result.get('order_id', '?')}: filled {result.get('fill_count', '?')}, "
+        f"remaining {result.get('remaining_count', '?')}."
+    )
+
+
+def may_have_been_placed(order):
+    return (
+        "The order MAY have been placed. Do not resend it until you have run "
+        f"'orders' and 'positions'. client_order_id: {order['client_order_id']}"
     )
 
 
@@ -374,8 +386,11 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
         args.run(load_client(args.live), args)
-    except (KalshiError, LimitError) as error:
+    except (KalshiError, LimitError, OSError) as error:
         print(f"Error: {error}", file=sys.stderr)
+        return 1
+    except KeyError as error:
+        print(f"Error: Kalshi's reply was missing {error}.", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
         print("\nStopped.", file=sys.stderr)
