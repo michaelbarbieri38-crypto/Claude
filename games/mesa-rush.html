@@ -152,7 +152,7 @@ const crystalMat = E.sss(new T.MeshStandardMaterial({ color: '#ffb13b', roughnes
 const VEHICLES = {
   buggy: { name: 'Scarab buggy', top: 30, acc: 17, grip: 4.2, turn: 2.1 },
   truck: { name: 'Mule truck', top: 26, acc: 13, grip: 6.5, turn: 1.7 },
-  quad: { name: 'Hornet quad', top: 34, acc: 22, grip: 3.0, turn: 2.6 },
+  quad: { name: 'Hornet quad', top: 31.5, acc: 19, grip: 3.0, turn: 2.5 },
 };
 const PAINTS = { ember: '#e04a1f', teal: '#128f8b', bone: '#eadfc4', plum: '#7a2f63', gold: '#e8a013' };
 const paint = E.mat(paintMaps, { metalness: 0.35, envMapIntensity: 1.1 });
@@ -182,7 +182,7 @@ function wheel(x, z, r, w, front) {
   wheels.push({ hub, spin, front, r });
 }
 function buildVehicle(id) {
-  body.clear(); wheels.forEach((w) => car.remove(w.hub)); wheels = [];
+  E.dispose(body); wheels.forEach((w) => { E.dispose(w.hub); car.remove(w.hub); }); wheels = [];
   const box = (w, h, d, x, y, z, m, r) => E.mesh(E.rbox(w, h, d, r), m, x, y, z, body);
   if (id === 'buggy') {
     box(1.7, 0.45, 3.1, 0, 0.85, 0, paint, 0.2);

@@ -159,7 +159,7 @@ function hullGeo(w, h, l) {
   return g;
 }
 function buildBoat(id) {
-  body.clear();
+  E.dispose(body);
   const add = (geo, m, x, y, z) => E.mesh(geo, m, x, y, z, body);
   const box = (w, h, d, x, y, z, m, r) => add(E.rbox(w, h, d, r), m, x, y, z);
   if (id === 'skiff') {

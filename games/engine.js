@@ -217,10 +217,11 @@
       scene.fog = new T.Fog(p.fog, p.fogNear, p.fogFar);
       renderer.toneMappingExposure = p.exposure || 1;
       G.setShadowArea(G.shadowR || 40);
-      const s2 = new T.Scene();
-      s2.add(new T.Mesh(new T.SphereGeometry(50, 32, 16), skyMat));
+      const s2 = new T.Scene(), dome = new T.SphereGeometry(50, 32, 16);
+      s2.add(new T.Mesh(dome, skyMat));
       if (envRT) envRT.dispose();
       envRT = pmrem.fromScene(s2, 0.02);
+      dome.dispose();
       scene.environment = envRT.texture;
     };
     /* keep the shadow map centred on the action, snapped to texels to stop shimmer */
@@ -270,6 +271,24 @@
       p.setXYZ(i, v.x, v.y, v.z);
     }
     return g;
+  };
+  /* empty a group and free its shapes; materials are shared, so they stay */
+  E.dispose = function (group) {
+    group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    group.clear();
+  };
+  /* bake several shapes into one, so they draw in a single call */
+  E.merge = function (parts) {
+    const flat = parts.map((g) => (g.index ? g.toNonIndexed() : g));
+    const out = new T.BufferGeometry();
+    ['position', 'normal', 'uv'].forEach((name) => {
+      const size = name === 'uv' ? 2 : 3;
+      const all = new Float32Array(flat.reduce((n, g) => n + g.attributes[name].array.length, 0));
+      let at = 0;
+      flat.forEach((g) => { all.set(g.attributes[name].array, at); at += g.attributes[name].array.length; });
+      out.setAttribute(name, new T.BufferAttribute(all, size));
+    });
+    return out;
   };
   /* noisy boulder / iceberg */
   E.rock = function (radius, detail, rough, seed, sy) {
