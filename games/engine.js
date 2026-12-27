@@ -365,34 +365,73 @@
   };
   E.save = function (key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* private mode */ } };
 
+  E.records = function (key, field) {
+    const data = E.load(key, { [field]: 0, easy: 0, hard: 0, by: {} });
+    const slot = (diff) => (diff === 'normal' ? field : diff);
+    return {
+      best: (diff) => data[slot(diff)] || 0,
+      vehicle: (diff, v) => data.by[diff + ':' + v] || 0,
+      /* returns true when this is a new best for the difficulty */
+      submit(score, diff, v) {
+        const top = score > (data[slot(diff)] || 0), k = diff + ':' + v;
+        if (top) data[slot(diff)] = score;
+        if (score > (data.by[k] || 0)) data.by[k] = score;
+        E.save(key, data);
+        return top;
+      },
+    };
+  };
+  E.difficulty = () => ({ id: 'diff', label: 'Difficulty', options: [{ id: 'normal', name: 'Normal' }, { id: 'easy', name: 'Relaxed' }, { id: 'hard', name: 'Hard' }] });
+
   /* ---------- sound ---------- */
-  let ac = null, drone = null, muted = false;
+  let ac = null, drone = null, muted = false, bus = null, amb = null, chirpT = 0;
   E.audio = {
     unlock() {
       try {
         if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+        if (!bus) { bus = ac.createGain(); bus.connect(ac.destination); E.audio.bus = bus; E.audio.context = ac; }
         if (ac.state === 'suspended') ac.resume();
       } catch (e) { ac = null; }
     },
-    setMuted(m) { muted = m; if (m) E.audio.hum(0, 0); },
+    setMuted(m) { muted = m; if (bus) bus.gain.setTargetAtTime(m ? 0 : 1, ac.currentTime, 0.02); },
+    /* looping filtered noise: 'wind', 'water' or 'forest'; null fades it out */
+    ambient(kind) {
+      if (!ac) return;
+      clearInterval(chirpT);
+      if (!amb) {
+        const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain();
+        src.buffer = buf; src.loop = true; g.gain.value = 0;
+        src.connect(f).connect(g).connect(bus);
+        lfo.connect(depth).connect(f.frequency);
+        src.start(); lfo.start();
+        amb = { f, g, lfo, depth };
+      }
+      const p = { wind: ['bandpass', 420, 0.13, 220, 0.09], water: ['lowpass', 620, 0.35, 320, 0.11], forest: ['bandpass', 3200, 0.08, 600, 0.018] }[kind];
+      if (p) { amb.f.type = p[0]; amb.f.frequency.value = p[1]; amb.lfo.frequency.value = p[2]; amb.depth.gain.value = p[3]; }
+      amb.g.gain.setTargetAtTime(p ? p[4] : 0, ac.currentTime, 0.3);
+      if (kind === 'forest') chirpT = setInterval(() => { if (Math.random() < 0.5) E.audio.beep(1800 + Math.random() * 1400, 0.09, 'sine', 0.025, 2600 + Math.random() * 900); }, 700);
+    },
+    tune(notes) { notes.forEach((f, i) => setTimeout(() => E.audio.beep(f, 0.28, 'triangle', 0.14), i * 130)); },
     beep(freq, dur, type, vol, slide) {
       if (!ac || muted) return;
       const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
       o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
       if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
       g.gain.setValueAtTime(vol || 0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+      o.connect(g).connect(bus); o.start(t); o.stop(t + dur);
     },
     hum(freq, vol, type) {
       if (!ac) return;
       if (!drone) {
         const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
         o.type = type || 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0;
-        o.connect(f).connect(g).connect(ac.destination); o.start();
+        o.connect(f).connect(g).connect(bus); o.start();
         drone = { o, g };
       }
       drone.o.frequency.setTargetAtTime(Math.max(freq, 1), ac.currentTime, 0.08);
-      drone.g.gain.setTargetAtTime(muted ? 0 : vol, ac.currentTime, 0.1);
+      drone.g.gain.setTargetAtTime(vol, ac.currentTime, 0.1);
     },
   };
 
@@ -432,7 +471,7 @@
       ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => n.addEventListener(t, set(false)));
       n.addEventListener('contextmenu', (e) => e.preventDefault());
     });
-    addEventListener('keydown', (e) => { keys[e.code] = true; if (/Arrow|Space/.test(e.code)) e.preventDefault(); });
+    addEventListener('keydown', (e) => { keys[e.code] = true; if (!pad.hidden && /Arrow|Space/.test(e.code)) e.preventDefault(); });
     addEventListener('keyup', (e) => { keys[e.code] = false; });
     addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in held) held[k] = false; end(); });
     state.poll = function () {
@@ -498,6 +537,8 @@
           E.save(cfg.key, sel);
           E.audio.unlock(); E.audio.setMuted(sel.sound === 'off'); E.audio.beep(520, 0.07, 'triangle', 0.08);
           cfg.onChange(sel, g.id);
+          best.textContent = cfg.bestText(sel);
+          if (mode === 'pause') resume.hidden = changed();
         };
       });
     });
@@ -512,24 +553,30 @@
     const again = el('button', 'go', card, 'Play again');
     const back = el('button', 'ghost', card, 'Change setup');
 
-    let mode = 'menu';
+    let mode = 'menu', live = false, runKey = '';
+    const key = () => sel[cfg.groups[0].id] + '|' + sel.diff;
+    const changed = () => key() !== runKey;
+    const bank = () => { if (live && cfg.onQuit) cfg.onQuit(); };
     function setMode(m) {
       mode = m;
       menu.hidden = !(m === 'menu' || m === 'pause');
-      resume.hidden = m !== 'pause';
+      resume.hidden = m !== 'pause' || changed();
+      E.audio.ambient(m === 'play' ? cfg.ambient : null);
+      if (m === 'pause') bank();
       go.textContent = m === 'pause' ? 'Restart' : cfg.startLabel;
       hud.hidden = m !== 'play';
       end.hidden = m !== 'over';
       input.show(m === 'play');
       if (m !== 'play') E.audio.hum(0, 0);
-      if (m === 'menu' || m === 'pause') best.textContent = cfg.bestText();
+      if (m === 'menu' || m === 'pause') best.textContent = cfg.bestText(sel);
     }
-    const start = () => { E.audio.unlock(); E.audio.setMuted(sel.sound === 'off'); cfg.onStart(sel); setMode('play'); };
+    const start = () => { bank(); E.audio.unlock(); E.audio.setMuted(sel.sound === 'off'); runKey = key(); live = true; cfg.onStart(sel); setMode('play'); };
     go.onclick = start; again.onclick = start;
     resume.onclick = () => setMode('play');
-    back.onclick = () => { cfg.onMenu(); setMode('menu'); };
+    back.onclick = () => { live = false; cfg.onMenu(); setMode('menu'); };
+    addEventListener('pagehide', bank);
     pauseBtn.onclick = () => setMode('pause');
-    addEventListener('keydown', (e) => { if (e.code === 'Escape' && (mode === 'play' || mode === 'pause')) setMode(mode === 'play' ? 'pause' : 'play'); });
+    addEventListener('keydown', (e) => { if (e.code !== 'Escape') return; if (mode === 'play') setMode('pause'); else if (mode === 'pause' && !changed()) setMode('play'); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') setMode('pause'); });
 
     let toastT = 0;
@@ -539,7 +586,10 @@
       get mode() { return mode; },
       stat(id, v) { if (stats[id].textContent !== String(v)) stats[id].textContent = v; },
       toast(msg) { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 1600); },
-      over(title, text) { eh.textContent = title; ep.textContent = text; setMode('over'); },
+      over(title, text, isBest) {
+        eh.textContent = title; ep.textContent = text; live = false; setMode('over');
+        E.audio.tune(isBest ? [523, 659, 784, 1046] : [392, 330, 262]);
+      },
     };
   };
 

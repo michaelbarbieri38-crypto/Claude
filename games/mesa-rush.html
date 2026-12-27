@@ -151,8 +151,9 @@ const crystalMat = E.sss(new T.MeshStandardMaterial({ color: '#ffb13b', roughnes
 /* ---------- vehicles ---------- */
 const VEHICLES = {
   buggy: { name: 'Scarab buggy', top: 30, acc: 17, grip: 4.2, turn: 2.1 },
-  truck: { name: 'Mule truck', top: 26, acc: 13, grip: 6.5, turn: 1.7 },
+  truck: { name: 'Mule truck', top: 27, acc: 13, grip: 6.5, turn: 1.7 },
   quad: { name: 'Hornet quad', top: 31.5, acc: 19, grip: 3.0, turn: 2.5 },
+  rover: { name: 'Beetle rover', top: 28, acc: 16, grip: 5.5, turn: 2.1 },
 };
 const PAINTS = { ember: '#e04a1f', teal: '#128f8b', bone: '#eadfc4', plum: '#7a2f63', gold: '#e8a013' };
 const paint = E.mat(paintMaps, { metalness: 0.35, envMapIntensity: 1.1 });
@@ -205,6 +206,15 @@ function buildVehicle(id) {
     [-0.6, -0.2, 0.2, 0.6].forEach((x) => E.mesh(new T.SphereGeometry(0.11, 12, 8), lamp, x, 2.55, 0.85, body));
     [-0.7, 0.7].forEach((x) => E.mesh(new T.SphereGeometry(0.16, 12, 8), lamp, x, 1.25, 2.02, body));
     [-1.15, 1.15].forEach((x) => { wheel(x, 1.35, 0.68, 0.52, true); wheel(x, -1.35, 0.68, 0.52, false); });
+  } else if (id === 'rover') {
+    box(1.8, 0.5, 3.6, 0, 1.0, 0, dark, 0.14);
+    box(1.7, 0.7, 2.0, 0, 1.55, -0.5, paint, 0.34);
+    E.mesh(new T.SphereGeometry(0.62, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), visor, 0, 1.3, 1.05, body);
+    box(1.5, 0.08, 1.2, 0, 1.98, -0.55, chrome, 0.03);
+    bar([0.6, 1.9, -1.3], [0.6, 2.9, -1.45], 0.04, chrome);
+    E.mesh(new T.SphereGeometry(0.11, 12, 8), lamp, 0.6, 2.95, -1.45, body);
+    [-0.6, 0.6].forEach((x) => E.mesh(new T.SphereGeometry(0.14, 12, 8), lamp, x, 1.1, 1.82, body));
+    [-1.1, 1.1].forEach((x) => { wheel(x, 1.4, 0.5, 0.42, true); wheel(x, 0, 0.5, 0.42, false); wheel(x, -1.4, 0.5, 0.42, false); });
   } else {
     box(0.8, 0.45, 2.0, 0, 0.95, 0, paint, 0.22);
     box(0.95, 0.35, 0.7, 0, 1.2, 0.65, paint, 0.16);
@@ -231,13 +241,16 @@ const dust = E.particles(scene, 260, 2.4, '#d9a070', false);
 /* ---------- moods ---------- */
 const MOODS = {
   dusk: { top: '#2c2a66', mid: '#c4576a', low: '#ffb070', sun: '#ffb478', sunPower: 3.3, elev: 0.3, azim: 0.9, hemiSky: '#8d86d6', hemiGround: '#9a4f36', hemi: 0.8, fog: '#d98470', fogNear: 90, fogFar: 380 },
+  storm: { top: '#8a5a3c', mid: '#c08455', low: '#d9a066', sun: '#ffd9a8', sunPower: 2.2, elev: 0.55, azim: 0.5, hemiSky: '#e0b080', hemiGround: '#7a4528', hemi: 1.1, fog: '#c98f5c', fogNear: 25, fogFar: 190 },
   noon: { top: '#2f74c9', mid: '#8fc4ee', low: '#f2dcc0', sun: '#fff0d8', sunPower: 3.2, elev: 1.0, azim: 0.7, hemiSky: '#a9d0ff', hemiGround: '#b0764a', hemi: 0.75, fog: '#e4cbb0', fogNear: 120, fogFar: 450, exposure: 0.95 },
   night: { top: '#050818', mid: '#16264a', low: '#3d4f74', sun: '#a8c4ff', sunPower: 1.9, elev: 0.6, azim: -0.8, hemiSky: '#46609e', hemiGround: '#38232a', hemi: 0.9, fog: '#25314f', fogNear: 70, fogFar: 330, stars: 1, exposure: 1.15 },
 };
 
 /* ---------- state ---------- */
 const S = { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, h: 0, steer: 0, gates: 0, time: 0, air: false };
-const records = E.load('mesa-rush-best', { gates: 0 });
+const records = E.records('mesa-rush-best', 'gates');
+const LEVELS = { easy: { start: 45, bonus: 1.35 }, normal: { start: 30, bonus: 1 }, hard: { start: 25, bonus: 0.85 } };
+let run = { diff: 'normal', car: 'buggy' }, wallT = 0;
 const arrow = document.getElementById('arrow');
 let gateRand = E.rng(5);
 function placeGate() {
@@ -253,7 +266,7 @@ function placeGate() {
   }
 }
 function reset() {
-  Object.assign(S, { x: 0, z: 0, y: heightAt(0, 0), vx: 0, vz: 0, vy: 0, h: 0, steer: 0, gates: 0, time: 30, air: false });
+  Object.assign(S, { x: 0, z: 0, y: heightAt(0, 0), vx: 0, vz: 0, vy: 0, h: 0, steer: 0, gates: 0, time: LEVELS[run.diff].start, air: false });
   gateRand = E.rng((Math.random() * 1e9) | 0);
   placeGate();
 }
@@ -261,15 +274,18 @@ function reset() {
 const ui = E.ui({
   key: 'mesa-rush', title: 'Mesa Rush', tagline: 'Race through the glowing gates before the clock runs out. Every gate buys you more time.', startLabel: 'Drive',
   groups: [
-    { id: 'car', label: 'Vehicle', options: [{ id: 'buggy', name: 'Scarab buggy', note: 'balanced' }, { id: 'truck', name: 'Mule truck', note: 'grippy, slower' }, { id: 'quad', name: 'Hornet quad', note: 'fast, slides' }] },
+    { id: 'car', label: 'Vehicle', options: [{ id: 'buggy', name: 'Scarab buggy', note: 'balanced' }, { id: 'truck', name: 'Mule truck', note: 'grippy, slower' }, { id: 'quad', name: 'Hornet quad', note: 'fast, slides' }, { id: 'rover', name: 'Beetle rover', note: 'six wheels, steady' }] },
     { id: 'paint', label: 'Paint', options: Object.keys(PAINTS).map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), swatch: PAINTS[id] })) },
-    { id: 'mood', label: 'Time of day', options: [{ id: 'dusk', name: 'Dusk' }, { id: 'noon', name: 'Noon' }, { id: 'night', name: 'Moonlit' }] },
+    { id: 'mood', label: 'Time of day', options: [{ id: 'dusk', name: 'Dusk' }, { id: 'noon', name: 'Noon' }, { id: 'night', name: 'Moonlit' }, { id: 'storm', name: 'Dust storm' }] },
+    E.difficulty(),
   ],
   hud: [{ id: 'time', label: 'Time' }, { id: 'gates', label: 'Gates' }, { id: 'speed', label: 'km/h' }],
   buttons: [{ id: 'brake', label: 'BRAKE', keys: ['ShiftLeft', 'ArrowDown', 'KeyS'] }, { id: 'gas', label: 'GAS', keys: ['ArrowUp', 'KeyW', 'Space'] }],
-  bestText: () => (records.gates ? 'Best: ' + records.gates + ' gates' : 'No runs yet'),
+  ambient: 'wind',
+  bestText: (sel) => (records.best(sel.diff) ? 'Best ' + records.best(sel.diff) + ' gates, ' + records.vehicle(sel.diff, sel.car) + ' in this one' : 'No runs yet'),
+  onQuit: () => records.submit(S.gates, run.diff, run.car),
   onChange: (sel, id) => apply(sel, id),
-  onStart: (sel) => { apply(sel); reset(); ui && ui.toast('Go!'); },
+  onStart: (sel) => { run = { diff: sel.diff, car: sel.car }; apply(sel); reset(); ui && ui.toast('Go!'); },
   onMenu: () => reset(),
 });
 function apply(sel, id) {
@@ -332,10 +348,12 @@ E.loop((dt, t) => {
   let fwd = 0;
   if (mode === 'play') {
     fwd = drive(dt);
+    wallT -= dt;
+    if (wallT <= 0 && Math.max(Math.abs(S.x), Math.abs(S.z)) > HALF - 32) { ui.toast('Canyon wall, turn back'); wallT = 3; }
     S.time -= dt;
     if (Math.hypot(S.x - gate.position.x, S.z - gate.position.z) < 5.5) {
       S.gates++;
-      const bonus = Math.max(4, 9 - S.gates * 0.25);
+      const bonus = Math.max(4, 9 - S.gates * 0.25) * LEVELS[run.diff].bonus;
       S.time += bonus;
       ui.toast('+' + bonus.toFixed(0) + ' seconds');
       E.audio.beep(520, 0.3, 'triangle', 0.18, 1040);
@@ -343,9 +361,8 @@ E.loop((dt, t) => {
     }
     if (S.time <= 0) {
       S.time = 0;
-      const newBest = S.gates > records.gates;
-      if (newBest) { records.gates = S.gates; E.save('mesa-rush-best', records); }
-      ui.over('Out of time', 'You cleared ' + S.gates + (S.gates === 1 ? ' gate' : ' gates') + ' in the ' + VEHICLES[ui.sel.car].name + '.' + (newBest ? ' That is your new best.' : ' Best: ' + records.gates + '.'));
+      const newBest = records.submit(S.gates, run.diff, run.car);
+      ui.over('Out of time', 'You cleared ' + S.gates + (S.gates === 1 ? ' gate' : ' gates') + ' in the ' + VEHICLES[ui.sel.car].name + '.' + (newBest ? ' That is your new best.' : ' Best: ' + records.best(run.diff) + '.'), newBest);
     }
     ui.stat('time', Math.ceil(S.time)); ui.stat('gates', S.gates); ui.stat('speed', Math.round(Math.hypot(S.vx, S.vz) * 3.6));
   }
