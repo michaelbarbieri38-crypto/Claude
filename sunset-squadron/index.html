@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#14102b">
+<title>Sunset Squadron</title>
+<meta name="claude:search" content="Sunset Squadron is an original arcade jet fighter game for phones, played in portrait. Drag to fly, dogfight bandits, lock missiles, drop flares, barrel roll, and land on an aircraft carrier. Synthwave sunset look.">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#14102b;overscroll-behavior:none}
+  canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Sunset Squadron, a jet combat game"></canvas>
+<div id="safe"></div>
+<script>
+'use strict';
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let W = 0, H = 0, safeT = 0, safeB = 0, F = 0;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const s = getComputedStyle(document.getElementById('safe'));
+  safeT = parseFloat(s.paddingTop) || 0; safeB = parseFloat(s.paddingBottom) || 0;
+  F = Math.min(W, H * 0.62) * 0.95;
+}
+addEventListener('resize', resize); resize();
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const TAU = Math.PI * 2;
+const store = {
+  get() { try { return +localStorage.getItem('sunsetSquadronBest') || 0; } catch { return 0; } },
+  set(v) { try { localStorage.setItem('sunsetSquadronBest', v); } catch {} }
+};
+
+/* ---------- audio: everything is synthesized ---------- */
+let ac = null, master, engineGain, engineFilter, noiseBuf, muted = false, musicStep = 0, musicNext = 0;
+function initAudio() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ac = new AC();
+  master = ac.createGain(); master.gain.value = muted ? 0 : 0.6; master.connect(ac.destination);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  engineFilter = ac.createBiquadFilter(); engineFilter.type = 'lowpass'; engineFilter.frequency.value = 300;
+  engineGain = ac.createGain(); engineGain.gain.value = 0;
+  src.connect(engineFilter); engineFilter.connect(engineGain); engineGain.connect(master); src.start();
+}
+function tone(freq, dur, type = 'square', vol = 0.15, slide = 0, when = 0) {
+  if (!ac) return;
+  const t = when || ac.currentTime, o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(a); a.connect(master); o.start(t); o.stop(t + dur);
+}
+function noise(dur, vol, freq, when = 0) {
+  if (!ac) return;
+  const t = when || ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain();
+  s.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = freq;
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(a); a.connect(master); s.start(t); s.stop(t + dur);
+}
+// Original 16-step synth-rock loop, one bass root per bar.
+const ROOTS = [40, 40, 43, 38, 40, 40, 45, 47];
+const LEAD = [64,0,67,0,71,0,69,67, 64,0,62,0,64,0,0,0, 67,0,71,0,74,0,72,71, 69,0,66,0,62,0,0,0];
+const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+function music() {
+  if (!ac || ac.state !== 'running') return;
+  const step = 0.125;
+  if (musicNext < ac.currentTime) musicNext = ac.currentTime + 0.05;
+  while (musicNext < ac.currentTime + 0.2) {
+    const i = musicStep % 16, bar = Math.floor(musicStep / 16) % ROOTS.length, t = musicNext;
+    if (i % 2 === 0) tone(midi(ROOTS[bar]), step * 1.6, 'sawtooth', 0.07, 0, t);
+    if (i % 4 === 0) tone(120, 0.12, 'sine', 0.25, -80, t);
+    if (i % 8 === 4) noise(0.12, 0.14, 4000, t);
+    const n = LEAD[musicStep % LEAD.length];
+    if (n && bar >= 2) tone(midi(n), step * 1.8, 'square', 0.035, 0, t);
+    musicNext += step; musicStep++;
+  }
+}
+const buzz = ms => { if (!muted && navigator.vibrate) try { navigator.vibrate(ms); } catch {} };
+
+/* ---------- missions ---------- */
+const MISSIONS = [
+  { name: 'FIRST LIGHT', brief: 'Intercept the scouts.', kills: 10, max: 3, fireEvery: 6.5, aceHp: 45,
+    sky: ['#1d2b64', '#b8588a', '#ffb46b'], sea: ['#7a4a78', '#141a3c'], sun: '#ffe2a8' },
+  { name: 'HIGH NOON', brief: 'Break up the strike group.', kills: 14, max: 4, fireEvery: 5, aceHp: 65,
+    sky: ['#0b4f9c', '#4aa3df', '#cdeeff'], sea: ['#2a7ea8', '#062a48'], sun: '#ffffff' },
+  { name: 'LAST LIGHT', brief: 'Their ace is waiting.', kills: 18, max: 4, fireEvery: 4, aceHp: 90,
+    sky: ['#14102b', '#7b2350', '#ff7a3d'], sea: ['#5a2340', '#0b0a1e'], sun: '#ff9d4d' }
+];
+
+/* ---------- state ---------- */
+let state = 'title', stateT = 0, time = 0, score = 0, best = store.get(), level = 0, paused = false;
+let player, enemies, shots, missiles, hostile, flares, parts, texts = [];
+let spawnT, kills, lockTarget, lockT, shake, flash, gunT, beepT, aceSpawned, land, sortie;
+const clouds = Array.from({ length: 16 }, () => ({ x: rand(-900, 900), y: rand(-420, 40), z: rand(100, 2000), r: rand(60, 150) }));
+
+function newGame() { score = 0; level = 0; startMission(); }
+function startMission() {
+  player = { x: 0, y: 20, tx: 0, ty: 20, bank: 0, hp: 100, msl: 6, flr: 4, roll: 0, rollCd: 0, mslT: 0, inv: 0 };
+  enemies = []; shots = []; missiles = []; hostile = []; flares = []; parts = []; texts = [];
+  spawnT = 1; kills = 0; lockTarget = null; lockT = 0; shake = 0; flash = 0; gunT = 0; beepT = 0; aceSpawned = false;
+  sortie = MISSIONS[level % MISSIONS.length];
+  setState('brief');
+}
+function setState(s) { state = s; stateT = 0; }
+function say(text, color = '#fff', dur = 1.6) {
+  // newer call-outs push older ones down
+  texts.forEach(t => t.slot++);
+  texts.push({ text, color, t: dur, slot: 0 });
+}
+
+/* ---------- projection ---------- */
+const horizon = () => H * 0.42 - (player ? player.y * 0.9 : 0);
+function project(x, y, z) {
+  const camx = player ? player.x * 0.6 : 0, camy = player ? player.y * 0.6 : 0;
+  const s = F / Math.max(z, 1);
+  return { x: W / 2 + (x - camx) * s, y: H * 0.44 + (y - camy) * s, s };
+}
+const PZ = 110; // the player's depth
+
+/* ---------- actions ---------- */
+function fireMissile() {
+  if (state !== 'fight' || player.msl <= 0 || player.mslT > 0) return;
+  if (!lockTarget || lockT < 1) { say('NO LOCK', '#ffd166', 0.8); tone(140, 0.15, 'square', 0.12); return; }
+  player.msl--; player.mslT = 0.6;
+  missiles.push({ x: player.x + (player.msl % 2 ? -14 : 14), y: player.y + 6, z: PZ, t: 0, target: lockTarget });
+  say('FOX TWO', '#8ff', 0.9);
+  noise(0.7, 0.3, 1800); tone(500, 0.5, 'sawtooth', 0.08, -350); buzz(30);
+}
+function dropFlares() {
+  if (state !== 'fight' || player.flr <= 0) return;
+  player.flr--;
+  for (let i = 0; i < 8; i++) flares.push({ x: player.x, y: player.y, z: PZ, vx: rand(-90, 90), vy: rand(-10, 70), t: 1.4 });
+  let fooled = 0;
+  for (const m of hostile) if (!m.decoyed && m.z < 900) { m.decoyed = true; m.vx = rand(-160, 160); m.vy = rand(60, 140); fooled++; }
+  if (fooled) say('DECOYED', '#9f9', 0.9);
+  noise(0.4, 0.2, 5000);
+}
+function barrelRoll() {
+  if ((state !== 'fight' && state !== 'clear') || player.rollCd > 0) return;
+  player.roll = 0.7; player.rollCd = 2.2; player.inv = Math.max(player.inv, 0.75);
+  noise(0.5, 0.22, 900); buzz(20);
+}
+
+/* ---------- input ---------- */
+const buttons = {};
+function layout() {
+  const r = clamp(W * 0.095, 30, 44), y = H - safeB - r - 16;
+  buttons.flare = { x: r + 16, y, r, label: 'FLARE' };
+  buttons.roll = { x: W / 2, y: y + r * 0.25, r: r * 0.75, label: 'ROLL' };
+  buttons.msl = { x: W - r - 16, y, r, label: 'MSL' };
+  buttons.pause = { x: W - 30, y: safeT + 74, r: 18 };
+  buttons.mute = { x: W - 76, y: safeT + 74, r: 18 };
+}
+const hit = (b, x, y) => Math.hypot(x - b.x, y - b.y) <= b.r * 1.15;
+let drag = null;
+function press(x, y, id) {
+  initAudio(); layout();
+  if (hit(buttons.mute, x, y)) { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.6; return; }
+  if (paused) { paused = false; return; }
+  if (state === 'title') { newGame(); return; }
+  if (state === 'brief') { if (stateT > 0.4) setState('launch'); return; }
+  if (state === 'debrief') { if (stateT > 1) { level++; startMission(); } return; }
+  if (state === 'over') { if (stateT > 1) newGame(); return; }
+  if (hit(buttons.pause, x, y)) { paused = true; return; }
+  if (state === 'fight' || state === 'clear') {
+    if (hit(buttons.msl, x, y)) return fireMissile();
+    if (hit(buttons.flare, x, y)) return dropFlares();
+    if (hit(buttons.roll, x, y)) return barrelRoll();
+  }
+  if (!drag) drag = { id, x, y };
+}
+cv.addEventListener('pointerdown', e => { e.preventDefault(); press(e.clientX, e.clientY, e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId || !player || paused) return;
+  // relative drag: the thumb never has to cover the jet
+  player.tx = clamp(player.tx + (e.clientX - drag.x) * 0.75, -110, 110);
+  player.ty = clamp(player.ty + (e.clientY - drag.y) * 0.75, -80, 85);
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+const release = e => { if (drag && drag.id === e.pointerId) drag = null; };
+addEventListener('pointerup', release); addEventListener('pointercancel', release);
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  if (e.repeat) return;
+  if (e.code === 'Space') { if (state === 'fight' && !paused) fireMissile(); else press(-99, -99, 'key'); drag = null; }
+  if (e.code === 'KeyF' && !paused) dropFlares();
+  if (e.code === 'KeyR' && !paused) barrelRoll();
+  if (e.code === 'KeyP') paused = !paused;
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (['launch','fight','clear','land'].includes(state)) paused = true; ac && ac.suspend(); }
+  else ac && ac.resume();
+});
+
+/* ---------- simulation ---------- */
+function spawnEnemy(ace) {
+  const e = {
+    ace, x: rand(-160, 160), y: rand(-110, 50), z: 2200, hp: ace ? sortie.aceHp : 5, t: rand(0, 9),
+    cx: rand(-80, 80), cy: rand(-60, 30), ax: rand(40, 110), ay: rand(20, 55),
+    hold: ace ? 480 : rand(300, 650), life: ace ? 1e9 : rand(9, 14), fire: rand(2.5, 5), bank: 0, flashT: 0
+  };
+  enemies.push(e);
+}
+function boom(x, y, z, n = 26, big = 1) {
+  for (let i = 0; i < n; i++) parts.push({ x, y, z, vx: rand(-90, 90) * big, vy: rand(-90, 90) * big, vz: rand(-70, 70),
+    t: rand(0.3, 0.9), max: 0.9, r: rand(3, 9) * big, smoke: Math.random() < 0.35 });
+  noise(0.8, 0.4 * big, 700);
+}
+function damageEnemy(e, d) {
+  e.hp -= d; e.flashT = 0.1;
+  if (e.hp > 0 || e.dead) return;
+  e.dead = true; kills++;
+  const pts = e.ace ? 2000 : 100; score += pts;
+  boom(e.x, e.y, e.z, e.ace ? 90 : 28, e.ace ? 2 : 1);
+  say(e.ace ? 'ACE DOWN!' : 'SPLASH ONE  +' + pts, e.ace ? '#ffd166' : '#fff', e.ace ? 2.5 : 1);
+  buzz(e.ace ? 200 : 40);
+  if (!e.ace && kills % 4 === 0) { player.msl = Math.min(8, player.msl + 2); player.flr = Math.min(6, player.flr + 1); say('REARMED', '#9f9'); }
+  if (e.ace) { setState('clear'); hostile = []; }
+}
+function hurt(d) {
+  if (player.inv > 0 || state !== 'fight') return;
+  player.hp -= d; player.inv = 0.8; shake = 16; flash = 0.5; buzz(150); noise(0.6, 0.5, 500);
+  if (player.hp <= 0) {
+    player.hp = 0; boom(player.x, player.y, PZ, 80, 1);
+    if (score > best) { best = score; store.set(best); }
+    setState('over');
+  }
+}
+
+function update(dt) {
+  time += dt; stateT += dt;
+  shake *= Math.pow(0.02, dt); flash = Math.max(0, flash - dt);
+  texts.forEach(t => t.t -= dt); texts = texts.filter(t => t.t > 0);
+  if (engineGain) {
+    const on = ['launch','fight','clear','land'].includes(state) && !paused;
+    engineGain.gain.value = on ? 0.16 : 0;
+    engineFilter.frequency.value = state === 'launch' && stateT > 1.4 ? 1400 : 380 + (player && player.roll > 0 ? 400 : 0);
+  }
+  if (player) updateEffects(dt);
+  if (state === 'launch') {
+    if (stateT > 1.4 && stateT - dt <= 1.4) { noise(1.6, 0.5, 1200); buzz(200); shake = 10; }
+    if (stateT > 3.2) { setState('fight'); player.inv = 1.5; say('CLEARED HOT', '#ffd166'); }
+    return;
+  }
+  if (state !== 'fight' && state !== 'clear' && state !== 'land') return;
+
+  // steering
+  const k = 190 * dt;
+  if (keys.ArrowLeft) player.tx -= k; if (keys.ArrowRight) player.tx += k;
+  if (keys.ArrowUp) player.ty -= k; if (keys.ArrowDown) player.ty += k;
+  player.tx = clamp(player.tx, -110, 110); player.ty = clamp(player.ty, -80, 85);
+  if (state === 'land') return updateLanding(dt);
+  const px = player.x;
+  player.x = lerp(player.x, player.tx, 1 - Math.pow(0.002, dt));
+  player.y = lerp(player.y, player.ty, 1 - Math.pow(0.002, dt));
+  player.bank = lerp(player.bank, clamp((player.x - px) / dt / 180, -0.8, 0.8), 1 - Math.pow(0.001, dt));
+  player.roll = Math.max(0, player.roll - dt); player.rollCd = Math.max(0, player.rollCd - dt);
+  player.inv = Math.max(0, player.inv - dt); player.mslT -= dt;
+
+  if (state === 'clear') { if (stateT > 3) startLanding(); return; }
+  if (state !== 'fight') return;
+
+  // spawning
+  spawnT -= dt;
+  const living = enemies.filter(e => !e.ace).length;
+  const goal = sortie.kills, loop = Math.floor(level / MISSIONS.length);
+  if (kills < goal && spawnT <= 0 && living < sortie.max + loop) { spawnEnemy(false); spawnT = rand(1.4, 3); }
+  if (kills >= goal && !aceSpawned) {
+    aceSpawned = true; spawnEnemy(true); say('WARNING: ENEMY ACE', '#ff5d5d', 2.5);
+    player.msl = Math.min(8, player.msl + 4); player.flr = Math.min(6, player.flr + 2);
+  }
+
+  for (const e of enemies) {
+    e.t += dt; e.life -= dt; e.flashT -= dt;
+    const leaving = e.life <= 0;
+    e.z += leaving ? -350 * dt : (e.hold - e.z) * (1 - Math.pow(0.45, dt));
+    const sp = e.ace ? 1.5 : 1;
+    const nx = e.cx + Math.sin(e.t * 0.9 * sp) * e.ax, ny = e.cy + Math.sin(e.t * 1.3 * sp) * e.ay;
+    const ex = lerp(e.x, nx, 1 - Math.pow(0.2, dt));
+    e.bank = lerp(e.bank, clamp((ex - e.x) / dt / 90, -1, 1), 0.1);
+    e.x = ex; e.y = lerp(e.y, ny, 1 - Math.pow(0.2, dt));
+    if (e.z < 130) e.dead = true; // flew past
+    e.fire -= dt;
+    if (e.fire <= 0 && e.z < 900 && !leaving) {
+      e.fire = (e.ace ? 2.6 : sortie.fireEvery) * rand(0.8, 1.4) / (1 + loop * 0.2);
+      if (hostile.length < (e.ace ? 2 : 2 + loop)) { hostile.push({ x: e.x, y: e.y, z: e.z, vx: 0, vy: 0, decoyed: false }); beepT = 0; }
+    }
+  }
+
+  // lock-on: keep a bandit near the reticle
+  const ret = reticle();
+  let near = null, nd = F * 0.27;
+  for (const e of enemies) {
+    if (e.z > 1500 || e.dead) continue;
+    const p = project(e.x, e.y, e.z), d = Math.hypot(p.x - ret.x, p.y - ret.y);
+    if (d < (e === lockTarget ? F * 0.36 : nd)) { near = e; nd = d; if (e === lockTarget) break; }
+  }
+  if (near !== lockTarget) { lockTarget = near; lockT = 0; }
+  else if (near) {
+    const was = lockT; lockT = Math.min(1, lockT + dt / 0.8);
+    if (lockT === 1 && was < 1) { tone(1150, 0.25, 'square', 0.1); buzz(25); }
+    else if (lockT < 1 && Math.floor(lockT * 5) !== Math.floor(was * 5)) tone(700, 0.05, 'square', 0.07);
+  }
+
+  // cannon: fires by itself when something is lined up
+  gunT -= dt;
+  if (near && gunT <= 0 && near.z < 1000) {
+    gunT = 0.11;
+    const p = project(near.x, near.y, near.z), lined = Math.hypot(p.x - ret.x, p.y - ret.y) < F * 0.12;
+    if (lined) {
+      for (const side of [-9, 9]) shots.push({ x: player.x + side, y: player.y, z: PZ, target: near, ox: player.x + side, oy: player.y, oz: PZ, t: 0 });
+      noise(0.06, 0.18, 2500);
+    }
+  }
+  for (const s of shots) {
+    s.t += dt / 0.22;
+    s.x = lerp(s.ox, s.target.x, s.t); s.y = lerp(s.oy, s.target.y, s.t); s.z = lerp(s.oz, s.target.z, s.t);
+    if (s.t >= 1 && !s.target.dead) { damageEnemy(s.target, 0.22); score += 1; parts.push({ x: s.x, y: s.y, z: s.z, vx: rand(-30, 30), vy: rand(-30, 30), vz: 0, t: 0.15, max: 0.3, r: 4, smoke: false }); }
+  }
+  shots = shots.filter(s => s.t < 1);
+
+  for (const m of missiles) {
+    m.t += dt;
+    if (m.target.dead) m.z += 900 * dt;
+    else {
+      const sp = 500 + m.t * 900, dx = m.target.x - m.x, dy = m.target.y - m.y, dz = m.target.z - m.z;
+      const d = Math.hypot(dx, dy, dz) || 1, step = Math.min(d, sp * dt);
+      m.x += dx / d * step; m.y += dy / d * step; m.z += dz / d * step;
+      if (d - step < 18) { m.done = true; damageEnemy(m.target, m.target.ace ? 5 : 3); if (!m.target.dead) boom(m.x, m.y, m.z, 14, 0.8); }
+    }
+    parts.push({ x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0, t: 0.4, max: 0.6, r: 3.5, smoke: true });
+  }
+  missiles = missiles.filter(m => !m.done && m.t < 3);
+
+  for (const m of hostile) {
+    m.z -= 330 * dt;
+    if (m.decoyed) { m.x += m.vx * dt; m.y += m.vy * dt; }
+    else {
+      const rate = m.z > 320 ? 1.6 : 0.5; // tracking weakens up close, so a hard break works
+      m.x += clamp(player.x - m.x, -130, 130) * rate * dt;
+      m.y += clamp(player.y - m.y, -130, 130) * rate * dt;
+    }
+    parts.push({ x: m.x, y: m.y, z: m.z + 10, vx: 0, vy: 0, vz: 0, t: 0.35, max: 0.6, r: 3.5, smoke: true });
+    if (m.z <= PZ) {
+      m.done = true;
+      if (!m.decoyed && Math.hypot(m.x - player.x, m.y - player.y) < 30) {
+        if (player.roll > 0) { score += 50; say('NICE BREAK  +50', '#9f9'); }
+        else { boom(player.x, player.y, PZ, 16, 0.6); hurt(25); }
+      }
+    }
+  }
+  hostile = hostile.filter(m => !m.done);
+  if (hostile.some(m => !m.decoyed)) {
+    beepT -= dt;
+    if (beepT <= 0) { const z = Math.min(...hostile.filter(m => !m.decoyed).map(m => m.z)); beepT = clamp(z / 1600, 0.09, 0.45); tone(880, 0.06, 'square', 0.12); }
+  }
+  enemies = enemies.filter(e => !e.dead);
+}
+
+function updateEffects(dt) {
+  for (const p of parts) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt - 40 * dt; }
+  parts = parts.filter(p => p.t > 0 && p.z > 40).slice(-500);
+  for (const f of flares) { f.t -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z -= 35 * dt; f.vy += 60 * dt; }
+  flares = flares.filter(f => f.t > 0);
+}
+
+/* ---------- carrier landing ---------- */
+function startLanding() {
+  setState('land');
+  player.tx = 0; player.ty = 0;
+  land = { x: rand(-55, 55), y: rand(-45, 45), dist: 1, grade: null, phase: rand(0, 9), err: 0 };
+  say('CALL THE BALL', '#ffd166', 2.5);
+}
+function updateLanding(dt) {
+  if (land.grade) { if (stateT > 2.6) finishMission(); return; }
+  // stick position sets the drift rate; crosswind pushes back
+  const windX = Math.sin(time * 0.9 + land.phase) * 9, windY = Math.sin(time * 1.3 + land.phase) * 7;
+  land.x += (player.tx * 0.45 + windX) * dt; land.y += (player.ty * 0.45 + windY) * dt;
+  player.bank = lerp(player.bank, player.tx / 220, 0.1);
+  land.dist -= dt / 10;
+  land.err = Math.hypot(land.x, land.y);
+  if (land.dist <= 0) {
+    stateT = 0; land.dist = 0;
+    const e = land.err;
+    const [name, pts, color] = e < 9 ? ['PERFECT TRAP', 1500, '#ffd166'] : e < 22 ? ['GOOD TRAP', 800, '#9f9'] :
+      e < 40 ? ['ROUGH LANDING', 300, '#fff'] : ['BOLTER', 0, '#ff5d5d'];
+    land.grade = { name, pts, color };
+    score += pts; shake = e < 40 ? 12 : 4; buzz(120); noise(0.5, 0.4, 900);
+  }
+}
+function finishMission() {
+  score += Math.round(player.hp) * 5;
+  if (score > best) { best = score; store.set(best); }
+  setState('debrief');
+}
+
+/* ---------- drawing ---------- */
+const reticle = () => { const p = project(player.x, player.y - 4, 420); return { x: p.x, y: p.y }; };
+function poly(pts, fill) {
+  g.beginPath(); g.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+  g.closePath(); g.fillStyle = fill; g.fill();
+}
+function text(str, x, y, size, color = '#fff', align = 'center', weight = 800) {
+  g.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  g.textAlign = align; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.fillText(str, x + 1.5, y + 1.5);
+  g.fillStyle = color; g.fillText(str, x, y);
+}
+const fit = (str, size) => { g.font = `800 ${size}px system-ui, sans-serif`; return Math.min(size, size * (W - 32) / g.measureText(str).width); };
+
+function drawWorld(m, dt) {
+  const hz = state === 'title' || !player ? H * 0.55 : horizon(), bank = player ? player.bank : Math.sin(time * 0.4) * 0.15;
+  const speed = state === 'launch' ? clamp((stateT - 1.4) * 2.5, 0.05, 1.5) : 1;
+  g.save();
+  g.translate(W / 2, hz); g.rotate(-bank * 0.18); g.translate(-W / 2, -hz);
+  const sky = g.createLinearGradient(0, hz - H * 0.65, 0, hz);
+  sky.addColorStop(0, m.sky[0]); sky.addColorStop(0.65, m.sky[1]); sky.addColorStop(1, m.sky[2]);
+  g.fillStyle = sky; g.fillRect(-W, -H, W * 3, hz + H);
+  // sun with retro stripes
+  const sx = W * 0.68 - (player ? player.x * 0.15 : 0), sr = W * 0.16;
+  g.save(); g.beginPath();
+  for (let y = hz - sr * 1.6, i = 0; y < hz; y += sr * 0.2, i++) g.rect(sx - sr, y, sr * 2, sr * 0.2 - Math.max(0, i - 3) * 1.6);
+  g.clip(); g.fillStyle = m.sun; g.beginPath(); g.arc(sx, hz - sr * 0.6, sr, 0, TAU); g.fill(); g.restore();
+  const sea = g.createLinearGradient(0, hz, 0, hz + H * 0.6);
+  sea.addColorStop(0, m.sea[0]); sea.addColorStop(1, m.sea[1]);
+  g.fillStyle = sea; g.fillRect(-W, hz, W * 3, H * 1.6);
+  g.strokeStyle = 'rgba(255,255,255,.13)';
+  for (let i = 0; i < 16; i++) {
+    const t = (i + (time * speed * 2.2 % 1)) / 16, y = hz + t * t * (H - hz + 80);
+    g.lineWidth = 0.5 + t * 2.5; g.setLineDash([4 + t * 40, 10 + t * 70]);
+    g.lineDashOffset = i * 67;
+    g.beginPath(); g.moveTo(-W * 0.3, y); g.lineTo(W * 1.3, y); g.stroke();
+  }
+  g.setLineDash([]);
+  g.restore();
+  for (const c of clouds) {
+    c.z -= 420 * speed * dt;
+    if (c.z < 90) { c.z = 2000; c.x = rand(-900, 900); c.y = rand(-420, 40); }
+    const p = project(c.x, c.y, c.z), r = c.r * p.s;
+    g.globalAlpha = clamp(Math.min((2000 - c.z) / 400, (c.z - 90) / 250), 0, 0.3);
+    g.fillStyle = '#fff'; g.beginPath();
+    g.ellipse(p.x, p.y, r, r * 0.26, 0, 0, TAU); g.ellipse(p.x + r * 0.3, p.y - r * 0.12, r * 0.55, r * 0.24, 0, 0, TAU);
+    g.fill();
+  }
+  g.globalAlpha = 1;
+}
+
+// Rear view of an original twin-tail jet, drawn in a 100-unit-wide space.
+function drawJet(x, y, size, roll, c, burn) {
+  g.save(); g.translate(x, y); g.rotate(roll); g.scale(size / 100, size / 100);
+  poly([-50,6, -10,-6, 10,-6, 50,6, 50,9, 8,7, -8,7, -50,9], c.wing);
+  poly([-26,11, -8,2, 8,2, 26,11, 26,14, -26,14], c.dark);
+  poly([-13,0, -21,-25, -16,-25, -6,0], c.body);
+  poly([13,0, 21,-25, 16,-25, 6,0], c.body);
+  poly([-12,8, -9,-5, 0,-10, 9,-5, 12,8, 6,12, -6,12], c.body);
+  g.fillStyle = c.glass; g.beginPath(); g.ellipse(0, -8, 4.5, 5, 0, 0, TAU); g.fill();
+  poly([-50,4, -46,4, -46,11, -50,11], c.trim); poly([46,4, 50,4, 50,11, 46,11], c.trim);
+  poly([-21,-25, -16,-25, -14.5,-20, -19.5,-20], c.trim); poly([21,-25, 16,-25, 14.5,-20, 19.5,-20], c.trim);
+  for (const ex of [-5.5, 5.5]) {
+    g.fillStyle = '#15151c'; g.beginPath(); g.arc(ex, 7, 4.8, 0, TAU); g.fill();
+    if (burn) {
+      const f = 3 + Math.random() * 1.5;
+      const gr = g.createRadialGradient(ex, 7, 0, ex, 7, f * burn * 1.6);
+      gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, '#ffb347'); gr.addColorStop(1, 'rgba(255,80,20,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(ex, 7, f * burn * 1.6, 0, TAU); g.fill();
+    }
+  }
+  g.restore();
+}
+const BLUE = { body: '#9aa8bc', wing: '#7d8ba1', dark: '#5d6a80', glass: '#ffd36b', trim: '#ff6a3d' };
+const RED = { body: '#4a4650', wing: '#37343e', dark: '#28262e', glass: '#7ff', trim: '#e8434f' };
+const ACE = { body: '#1d1b22', wing: '#121117', dark: '#0a0a0d', glass: '#ff4040', trim: '#ffd166' };
+const HIT = { body: '#fff', wing: '#fff', dark: '#ddd', glass: '#fff', trim: '#fff' };
+
+function drawMissile(m, color) {
+  const p = project(m.x, m.y, m.z), r = Math.max(2, 7 * p.s);
+  g.fillStyle = color; g.beginPath(); g.arc(p.x, p.y, r * (1 + Math.random() * 0.3), 0, TAU); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(p.x, p.y, r * 0.45, 0, TAU); g.fill();
+}
+
+function drawCombat() {
+  const items = [];
+  for (const e of enemies) items.push({ z: e.z, draw() {
+    const p = project(e.x, e.y, e.z);
+    drawJet(p.x, p.y, (e.ace ? 62 : 48) * p.s, e.bank * 0.9, e.flashT > 0 ? HIT : e.ace ? ACE : RED, 0.7);
+  } });
+  for (const q of parts) items.push({ z: q.z, draw() {
+    const p = project(q.x, q.y, q.z), k = clamp(q.t / q.max, 0, 1);
+    g.globalAlpha = q.smoke ? k * 0.5 : Math.min(1, k * 2);
+    g.fillStyle = q.smoke ? '#d8d2e0' : k > 0.6 ? '#fff3b0' : k > 0.3 ? '#ff9b3d' : '#d8432f';
+    g.beginPath(); g.arc(p.x, p.y, Math.min(q.smoke ? 18 : 30, q.r * p.s * (q.smoke ? 2 - k : 1)), 0, TAU); g.fill(); g.globalAlpha = 1;
+  } });
+  for (const m of hostile) items.push({ z: m.z, draw: () => drawMissile(m, '#ff4040') });
+  for (const m of missiles) items.push({ z: m.z, draw: () => drawMissile(m, '#ffb347') });
+  items.sort((a, b) => b.z - a.z).forEach(i => i.draw());
+  g.lineWidth = 2; g.strokeStyle = '#ffe66b';
+  for (const s of shots) {
+    const a = project(s.x, s.y, s.z), t = Math.max(0, s.t - 0.18);
+    const b = project(lerp(s.ox, s.target.x, t), lerp(s.oy, s.target.y, t), lerp(s.oz, s.target.z, t));
+    g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(a.x, a.y); g.stroke();
+  }
+  for (const f of flares) {
+    const p = project(f.x, f.y, f.z), r = (3 + Math.random() * 3) * p.s;
+    g.globalAlpha = Math.min(1, f.t); g.fillStyle = '#ffcf5a'; g.beginPath(); g.arc(p.x, p.y, r * 1.8, 0, TAU); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fill(); g.globalAlpha = 1;
+  }
+}
+
+function drawPlayer(x, y, burn) {
+  const roll = player.roll > 0 ? (1 - player.roll / 0.7) * TAU * (player.bank < 0 ? -1 : 1) : player.bank;
+  const p = project(player.x, player.y + 8, PZ);
+  if (player.inv > 0 && player.roll <= 0 && Math.floor(time * 14) % 2) return;
+  drawJet(x ?? p.x, y ?? p.y, Math.min(W * 0.36, 160), roll, BLUE, burn);
+}
+
+function brackets(x, y, s, color) {
+  g.strokeStyle = color; g.lineWidth = 2; const c = s * 0.35;
+  for (const [a, b] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
+    g.beginPath(); g.moveTo(x + a * s, y + b * (s - c)); g.lineTo(x + a * s, y + b * s); g.lineTo(x + a * (s - c), y + b * s); g.stroke();
+  }
+}
+
+function drawHUD() {
+  layout();
+  const r = reticle();
+  g.strokeStyle = 'rgba(150,255,190,.85)'; g.lineWidth = 1.5;
+  g.beginPath(); g.arc(r.x, r.y, 22, 0, TAU); g.stroke();
+  g.beginPath(); for (const [a, b] of [[1,0],[-1,0],[0,1],[0,-1]]) { g.moveTo(r.x + a * 16, r.y + b * 16); g.lineTo(r.x + a * 30, r.y + b * 30); } g.stroke();
+  for (const e of enemies) {
+    const p = project(e.x, e.y, e.z), s = Math.max(14, 32 * p.s);
+    if (e === lockTarget) {
+      const locked = lockT >= 1;
+      brackets(p.x, p.y, s * (2 - lockT), locked ? '#ff4040' : '#ffd166');
+      if (locked) text('LOCK', p.x, p.y - s - 12, 13, '#ff5d5d');
+    } else brackets(p.x, p.y, s, 'rgba(255,120,120,.55)');
+  }
+  if (hostile.some(m => !m.decoyed) && Math.floor(time * 6) % 2) text('▲ MISSILE ▲', W / 2, H * 0.2, 22, '#ff4040');
+
+  // hull and score
+  const y = safeT + 22, bw = W * 0.36;
+  text('HULL', 16, y - 6, 11, '#cfe', 'left');
+  g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(16, y + 4, bw, 9);
+  g.fillStyle = player.hp > 50 ? '#6fe39a' : player.hp > 25 ? '#ffd166' : '#ff5d5d'; g.fillRect(16, y + 4, bw * player.hp / 100, 9);
+  text(score.toLocaleString(), W - 16, y, 22, '#fff', 'right');
+  const boss = enemies.find(e => e.ace);
+  if (boss) {
+    text('ACE', W / 2, y + 30, 11, '#ffd166');
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(W * 0.25, y + 40, W * 0.5, 7);
+    g.fillStyle = '#ff5d5d'; g.fillRect(W * 0.25, y + 40, W * 0.5 * clamp(boss.hp / sortie.aceHp, 0, 1), 7);
+  } else text(`BANDITS ${Math.min(kills, sortie.kills)}/${sortie.kills}`, 16, y + 30, 13, '#fff', 'left');
+  for (const [b, label] of [[buttons.pause, 'II'], [buttons.mute, muted ? '♪̸' : '♪']]) {
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.fill();
+    text(label, b.x, b.y, 15);
+  }
+  const btn = (b, sub, ready, color) => {
+    g.globalAlpha = ready ? 1 : 0.4;
+    g.fillStyle = 'rgba(10,8,30,.45)'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.fill();
+    g.strokeStyle = color; g.lineWidth = 3; g.stroke();
+    text(b.label, b.x, b.y - (sub === null ? 0 : 7), b.r * 0.36);
+    if (sub !== null) text(sub, b.x, b.y + 12, b.r * 0.42, color);
+    g.globalAlpha = 1;
+  };
+  btn(buttons.flare, player.flr, player.flr > 0, '#ffd166');
+  btn(buttons.roll, null, player.rollCd <= 0, '#8ff');
+  btn(buttons.msl, player.msl, player.msl > 0, lockT >= 1 ? '#ff4040' : '#fff');
+}
+
+function drawLaunch() {
+  const k = clamp((stateT - 1.4) / 1.6, 0, 1), e = k * k;
+  // flight deck sliding away beneath the jet
+  const top = lerp(H * 0.5, H * 1.3, e), farW = W * 0.14, nearW = W * 0.9;
+  poly([W/2 - farW, top, W/2 + farW, top, W/2 + nearW, H + H * e, W/2 - nearW, H + H * e], '#3b3d47');
+  g.strokeStyle = '#eee'; g.lineWidth = 3; g.setLineDash([26, 22]); g.lineDashOffset = -e * 900;
+  g.beginPath(); g.moveTo(W / 2, top); g.lineTo(W / 2, H * 2); g.stroke(); g.setLineDash([]);
+  drawJet(W / 2, lerp(H * 0.72, H * 0.6, e), Math.min(W * 0.36, 160), 0, BLUE, stateT > 1.4 ? 2.4 : 0.8);
+  if (stateT < 1.4) text('CATAPULT ARMED', W / 2, H * 0.25, 22, '#ffd166');
+  else text('LAUNCH!', W / 2, H * 0.25, 40);
+}
+
+function drawLanding() {
+  const k = 1 - land.dist, scale = 0.12 + k * k * 1.5;
+  // the carrier moves opposite to your error
+  const cx = W / 2 - land.x * (1 + k * 2), cy = H * 0.5 - land.y * (1 + k * 2);
+  const dw = W * scale, dl = H * 0.22 * scale;
+  poly([cx - dw*0.55, cy + dl, cx + dw*0.55, cy + dl, cx + dw*0.45, cy + dl*1.45, cx - dw*0.45, cy + dl*1.45], '#22242c');
+  poly([cx - dw*0.28, cy - dl, cx + dw*0.28, cy - dl, cx + dw*0.55, cy + dl, cx - dw*0.55, cy + dl], '#4a4d59');
+  poly([cx + dw*0.3, cy - dl*0.2, cx + dw*0.44, cy - dl*0.2, cx + dw*0.44, cy - dl*1.3, cx + dw*0.3, cy - dl*1.3], '#6a6e7c');
+  g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, 3 * scale); g.setLineDash([12 * scale, 10 * scale]);
+  g.beginPath(); g.moveTo(cx, cy - dl); g.lineTo(cx, cy + dl); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#ffd166'; for (const t of [0.35, 0.55, 0.75]) { g.beginPath(); g.moveTo(cx - dw*0.4, cy + dl*t); g.lineTo(cx + dw*0.4, cy + dl*t); g.stroke(); }
+  drawJet(W / 2, H * 0.7, Math.min(W * 0.3, 130), player.bank, BLUE, 0.6);
+  // the ball: shows where you are relative to the glide path
+  const bx = W / 2, by = H * 0.24, ok = land.err < 22;
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(bx, by, 46, 0, TAU); g.fill();
+  g.strokeStyle = '#6fe39a'; g.lineWidth = 3; g.beginPath(); g.moveTo(bx - 44, by); g.lineTo(bx - 14, by); g.moveTo(bx + 14, by); g.lineTo(bx + 44, by); g.stroke();
+  g.fillStyle = ok ? '#ffd166' : '#ff5d5d';
+  g.beginPath(); g.arc(bx + clamp(land.x * 0.6, -36, 36), by + clamp(land.y * 0.6, -36, 36), 9, 0, TAU); g.fill();
+  if (!land.grade) {
+    const hints = [];
+    // x, y are the jet's offset from the glide path: positive y means too low
+    if (land.y > 9) hints.push('LOW ▲ PULL UP'); else if (land.y < -9) hints.push('HIGH ▼ EASE DOWN');
+    if (land.x < -9) hints.push('STEER RIGHT ▶'); else if (land.x > 9) hints.push('◀ STEER LEFT');
+    text(hints.join('   ') || 'ON GLIDE PATH', bx, by + 66, 15, ok ? '#fff' : '#ff9b9b');
+    text(`DECK IN ${Math.ceil(land.dist * 10)}`, bx, by - 66, 16);
+    text('Drag to bring the ball to center', W / 2, H - safeB - 40, 14);
+  } else {
+    text(land.grade.name, W / 2, H * 0.36, fit(land.grade.name, 36), land.grade.color);
+    text('+' + land.grade.pts, W / 2, H * 0.36 + 38, 22);
+  }
+  text(score.toLocaleString(), W - 16, safeT + 22, 22, '#fff', 'right');
+}
+
+function panel(lines) {
+  g.fillStyle = 'rgba(10,8,30,.55)'; g.fillRect(0, 0, W, H);
+  let y = H * 0.5 - lines.reduce((a, l) => a + l[1] * 1.7, 0) / 2;
+  for (const [str, size, color] of lines) { y += size * 0.85; if (str) text(str, W / 2, y, fit(str, size), color); y += size * 0.85; }
+}
+
+let last = 0;
+function frame(now) {
+  const dt = Math.min(0.033, (now - last) / 1000 || 0.016); last = now;
+  if (!paused) update(dt);
+  if (state !== 'title' && !paused) music();
+  const m = sortie || MISSIONS[2];
+  g.save();
+  if (shake > 0.5 && !paused) g.translate(rand(-shake, shake), rand(-shake, shake));
+  drawWorld(m, paused ? 0 : dt);
+  if (state === 'title') {
+    drawJet(W / 2 + Math.sin(time) * 18, H * 0.68 + Math.sin(time * 1.7) * 8, Math.min(W * 0.55, 240), Math.sin(time * 0.8) * 0.25, BLUE, 1.3);
+    text('SUNSET', W / 2, H * 0.17, fit('SUNSET', 58), '#fff');
+    text('SQUADRON', W / 2, H * 0.17 + 56, fit('SQUADRON', 46), '#ffd166');
+    text('Drag to fly · cannon fires on target', W / 2, H * 0.8, fit('Drag to fly · cannon fires on target', 15));
+    text('MSL on lock · FLARE or ROLL to evade', W / 2, H * 0.8 + 24, fit('MSL on lock · FLARE or ROLL to evade', 15));
+    if (Math.floor(time * 1.8) % 2) text('TAP TO FLY', W / 2, H * 0.9 - safeB, 24, '#fff');
+    if (best) text('BEST ' + best.toLocaleString(), W / 2, safeT + 24, 14);
+  } else if (state === 'launch') drawLaunch();
+  else if (state === 'land') drawLanding();
+  else if (state === 'fight' || state === 'clear') {
+    drawCombat(); drawPlayer(undefined, undefined, player.roll > 0 ? 2 : 1); drawHUD();
+    if (state === 'clear' && stateT > 1) text('AIRSPACE CLEAR', W / 2, H * 0.2, fit('AIRSPACE CLEAR', 32), '#9f9');
+  } else if (state === 'over') {
+    drawCombat();
+    panel([['SHOT DOWN', 40, '#ff5d5d'], [`Score ${score.toLocaleString()}`, 24], [`Best ${best.toLocaleString()}`, 16, '#ffd166'], ['', 20], [stateT > 1 ? 'Tap to fly again' : ' ', 18]]);
+  } else if (state === 'brief') {
+    panel([[`MISSION ${level + 1}`, 16, '#ffd166'], [sortie.name, 36], [sortie.brief, 17], ['', 16],
+      [`Down ${sortie.kills} bandits, then their ace.`, 15], ['Land on the carrier to finish.', 15], ['', 24], ['Tap to launch', 20, '#8ff']]);
+  } else if (state === 'debrief') {
+    panel([['MISSION COMPLETE', 30, '#9f9'], [land.grade.name, 20, land.grade.color], [`Hull bonus +${Math.round(player.hp) * 5}`, 16], [`Score ${score.toLocaleString()}`, 26], ['', 24], [stateT > 1 ? 'Tap for next mission' : ' ', 18, '#8ff']]);
+  }
+  texts.forEach(t => { g.globalAlpha = Math.min(1, t.t * 3); if (!paused) text(t.text, W / 2, H * 0.27 + t.slot * 26, fit(t.text, 21), t.color); g.globalAlpha = 1; });
+  g.restore();
+  if (flash > 0) { g.fillStyle = `rgba(255,40,40,${flash * 0.6})`; g.fillRect(0, 0, W, H); }
+  if (paused) panel([['PAUSED', 36], ['Tap to resume', 18, '#8ff']]);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// keep mission and score if the hosted page reloads to a new version
+const hot = window.claude?.hot;
+hot?.snapshot(() => ({ level, score: state === 'over' ? 0 : score, active: state !== 'title' && state !== 'over' }));
+const restore = d => { if (d && d.active) { level = d.level; score = d.score; startMission(); } };
+hot?.ready ? hot.ready(restore) : restore(hot?.data);
+</script>
+</body>
+</html>
