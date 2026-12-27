@@ -6,11 +6,14 @@ price, so real results would usually be somewhat worse.
 """
 
 import argparse
+import csv
 import json
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from urllib.parse import quote
 
 import kalshi_trade as kt
@@ -27,10 +30,11 @@ def account_path():
 def load():
     path = account_path()
     if not path.exists():
-        return {"cash": START_CASH, "positions": [], "closed": []}
+        return {"cash": START_CASH, "positions": [], "closed": [], "log": []}
     try:
         data = json.loads(path.read_text())
         data["cash"] = Decimal(data["cash"])
+        data.setdefault("log", [])
         for row in data["positions"] + data["closed"]:
             for field in ("count", "cost", "proceeds"):
                 if field in row:
@@ -69,6 +73,19 @@ def quoted(market, action, side):
     return price, size
 
 
+LOG_FIELDS = ["time", "action", "ticker", "side", "count", "price", "fee", "cash_after"]
+
+
+def note(account, action, ticker, side, count, price, fee):
+    account["log"].append(
+        {
+            "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "action": action, "ticker": ticker, "side": side, "count": f"{count:.2f}",
+            "price": str(price), "fee": str(fee), "cash_after": f"{account['cash']:.2f}",
+        }
+    )
+
+
 def trade(client, account, action, ticker, side, count_text):
     count = kt.parse_decimal(count_text, "Count", 2)
     market = get_market(client, ticker)
@@ -93,12 +110,14 @@ def trade(client, account, action, ticker, side, count_text):
             account["positions"].append(
                 {"ticker": ticker, "side": side, "count": count, "cost": cost}
             )
+        note(account, "buy", ticker, side, count, price, fee)
         return f"Bought {count} {side.upper()} at ${price}, ${cost:.2f} with fee."
     if not held or count > held["count"]:
         raise kt.KalshiError(f"You hold {held['count'] if held else 0} {side.upper()} here.")
     proceeds = count * price - fee
     account["cash"] += proceeds
     close(account, held, count, proceeds, "sold")
+    note(account, "sell", ticker, side, count, price, fee)
     return f"Sold {count} {side.upper()} at ${price}, ${proceeds:.2f} after fee."
 
 
@@ -129,8 +148,55 @@ def settle(client, account):
             f"{position['ticker']} settled {result.upper()}: paid ${payout:.2f} "
             f"for ${position['cost']:.2f} spent."
         )
-        close(account, position, position["count"], payout, "settled")
+        count = position["count"]
+        close(account, position, count, payout, "settled")
+        note(account, "settle", position["ticker"], position["side"], count,
+             Decimal(1) if payout else Decimal(0), Decimal(0))
     return messages
+
+
+def summarize(closed):
+    """Profit and loss figures for finished trades, after fees."""
+    results = [r["proceeds"] - r["cost"] for r in closed]
+    wins = [x for x in results if x > 0]
+    losses = [x for x in results if x < 0]
+    days = {}
+    for row, result in zip(closed, results):
+        day = datetime.fromtimestamp(row["time"], timezone.utc).date().isoformat()
+        days[day] = days.get(day, Decimal(0)) + result
+    zero = Decimal(0)
+    return {
+        "trades": len(results),
+        "wins": len(wins),
+        "losses": len(losses),
+        "total": sum(results, zero),
+        "average_win": (sum(wins, zero) / len(wins)).quantize(CENT) if wins else zero,
+        "average_loss": (sum(losses, zero) / len(losses)).quantize(CENT) if losses else zero,
+        "best": max(results, default=zero),
+        "worst": min(results, default=zero),
+        "days": dict(sorted(days.items())),
+    }
+
+
+def report(account):
+    s = summarize(account["closed"])
+    fees = sum((Decimal(r["fee"]) for r in account["log"]), Decimal(0))
+    print(f"Finished trades: {s['trades']} ({s['wins']} won, {s['losses']} lost)")
+    print(f"Profit or loss:  ${s['total']:+.2f} (fees paid so far ${fees:.2f})")
+    print(f"Average win:     ${s['average_win']:+.2f}   average loss ${s['average_loss']:+.2f}")
+    print(f"Best:            ${s['best']:+.2f}   worst ${s['worst']:+.2f}")
+    for day, total in s["days"].items():
+        print(f"  {day} (UTC)  ${total:+.2f}")
+    if s["trades"] < 100:
+        print("Too few trades to tell skill from luck.")
+
+
+def export(account, path):
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, LOG_FIELDS)
+        writer.writeheader()
+        writer.writerows(account["log"])
+    print(f"Wrote {len(account['log'])} rows to {path}")
 
 
 def show(account):
@@ -150,6 +216,9 @@ def build_parser():
         order.add_argument("side", choices=["yes", "no"])
         order.add_argument("count")
     commands.add_parser("status", help="settle finished markets and show the account")
+    commands.add_parser("report", help="profit and loss (works offline)")
+    log = commands.add_parser("export", help="save the trade log as CSV (works offline)")
+    log.add_argument("file", type=Path, nargs="?", default=Path("paper-trades.csv"))
     commands.add_parser("reset", help=f"start again with ${START_CASH}")
     return parser
 
@@ -160,6 +229,12 @@ def run(client, args):
         show(load())
         return
     account = load()
+    if args.command == "report":
+        report(account)
+        return
+    if args.command == "export":
+        export(account, args.file)
+        return
     # Settling first frees up cash from finished markets.
     for message in settle(client, account):
         print(message)

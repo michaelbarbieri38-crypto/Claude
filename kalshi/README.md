@@ -1,5 +1,7 @@
 # Kalshi order script
 
+New to these markets? Read [how to read a market](TUTORIAL.md) first.
+
 Sends one order at a time, shows it to you first, and waits for your answer.
 It uses Kalshi's **demo** exchange (play money) unless you add `--live`.
 It does not decide what to trade and does not run on its own.
@@ -146,6 +148,8 @@ with made-up data, so check the first few lines of the file after starting it.
     python3 simulate.py buy TICKER yes 5    # at the current ask, plus fee
     python3 simulate.py sell TICKER yes 5   # at the current bid, less fee
     python3 simulate.py status              # settle finished markets
+    python3 simulate.py report              # profit and loss, by day
+    python3 simulate.py export trades.csv   # every trade, for a spreadsheet
     python3 simulate.py reset               # back to $100
     python3 results_page.py                 # writes ~/.kalshi/results.html
 

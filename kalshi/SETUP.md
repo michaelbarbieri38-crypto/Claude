@@ -42,6 +42,7 @@ The file is `.kalshi/btc-prices.csv` in your home folder.
     python kalshi_trade.py --live find
     python simulate.py buy TICKER yes 5
     python simulate.py status
+    python simulate.py report
     python results_page.py
 
 `--live find` only reads public prices. The simulator uses pretend money and
