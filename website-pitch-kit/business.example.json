@@ -1,0 +1,17 @@
+{
+  "name": "Your Business Name",
+  "tagline": "One line about what you do and where",
+  "about": "A short description in the owner's own words goes here.",
+  "services_heading": "What we offer",
+  "services": [
+    {"title": "Service one", "detail": "Short description from the business."},
+    {"title": "Service two", "detail": "Short description from the business."},
+    {"title": "Service three", "detail": "Short description from the business."}
+  ],
+  "hours": [["Monday to Friday", "Add hours"], ["Saturday", "Add hours"], ["Sunday", "Add hours"]],
+  "phone": "",
+  "address": "",
+  "order_url": "",
+  "facebook_url": "",
+  "accent": "#1f5f8b"
+}
