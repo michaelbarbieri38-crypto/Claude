@@ -24,11 +24,11 @@ then visit `http://<your-computer's-IP>:8000` on the phone. "Add to Home Screen"
 
 ## A mission
 
-Pick a jet and loadout in the hangar, launch from the carrier, dogfight the bandits and their ace, then fly the approach and land. Red arrows and the radar show where enemies are. There are five missions, the last two with heavy bombers that have tail guns (attack from the side or above); after the fifth they repeat and get harder.
+Pick a jet and loadout in the hangar, launch from the carrier, dogfight the bandits and their ace, then fly the approach and land. Red arrows and the radar show where enemies are. There are six missions. Missions four and five have heavy bombers with tail guns (attack from the side or above), and mission six has a drone swarm. After the sixth they repeat and get harder.
 
 ## Jets and loadouts
 
-- **Jets:** Kestrel (all-rounder), Wasp (agile, fragile), Mammoth (tough, carries more), Stiletto (fastest).
+- **Jets:** Kestrel (all-rounder), Wasp (agile, fragile), Mammoth (tough, carries more), Stiletto (fastest), Nightjar (stealthy).
 - **Missiles:** Heatseeker, Longbow (long range), Swarm (three per shot).
 - **Guns:** Vulcan, 30mm cannon.
 - **Modules:** flare pod, armor plate, drop tank, jammer.

@@ -391,7 +391,8 @@ const GFX = (() => {
     { fat: 1,    wing: [.2, .5, -.17, -.29, -.27], tails: 2, cant: .08, engines: [-1, 1], tail: .25, canards: false, stab: true },
     { fat: .85,  wing: [.22, .43, -.2, -.3, -.24], tails: 1, cant: 0,   engines: [0],     tail: .27, canards: false, stab: true },
     { fat: 1.25, wing: [.13, .56, -.02, -.19, -.22], tails: 2, cant: .02, engines: [-1.35, 1.35], tail: .2, canards: false, stab: true },
-    { fat: .9,   wing: [.24, .46, -.36, -.43, -.4], tails: 1, cant: 0,   engines: [-.8, .8], tail: .26, canards: true, stab: false }
+    { fat: .9,   wing: [.24, .46, -.36, -.43, -.4], tails: 1, cant: 0,   engines: [-.8, .8], tail: .26, canards: true, stab: false },
+    { fat: 1.15, wing: [.3, .52, -.22, -.36, -.45], tails: 2, cant: .13, engines: [-.7, .7], tail: .17, canards: false, stab: false }
   ];
   function buildJet(a) {
     const b = new Builder(), F = a.fat, E = .064;
@@ -703,6 +704,8 @@ const GFX = (() => {
     olive: livery(['#8f9a7c', '#788366', '#353a30', '#8fe0ff', '#f2d14a', '#8d8580']),
     sand: livery(['#c9b08a', '#b09873', '#4c4335', '#9fd8ff', '#2aa6a0', '#8d8580']),
     white: livery(['#d8dce4', '#b9c0cc', '#3a4048', '#ff9a3d', '#d8323c', '#8d8580']),
+    night: livery(['#3f4a63', '#333d55', '#151a26', '#ff5ad0', '#35e0d0', '#6d6a72']),
+    drone: livery(['#c9902f', '#a87422', '#2a2418', '#ff2d2d', '#f4f4f4', '#6d665f']),
     bomber: livery(['#56604f', '#495243', '#1d211b', '#7ff0ff', '#e0742a', '#6d665f']),
     ship: livery(['#8b919c', '#767c88', '#3a3e46', '#8fd8ff', '#d9a23a', '#8a8480']),
     deck: livery(['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff'])

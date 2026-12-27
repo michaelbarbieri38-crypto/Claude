@@ -123,8 +123,9 @@ function steer(dir, want, max) {
 const JETS = [
   { name: 'KESTREL', blurb: 'Twin-tail all-rounder', speed: 1, turn: 1, hull: 1, stores: 1, livery: 'blue' },
   { name: 'WASP', blurb: 'Light single engine, turns tightest', speed: 0.95, turn: 1.28, hull: 0.9, stores: 0.75, livery: 'olive' },
-  { name: 'MAMMOTH', blurb: 'Heavy, tough, carries the most', speed: 0.875, turn: 0.84, hull: 1.48, stores: 1.5, livery: 'sand' },
-  { name: 'STILETTO', blurb: 'Delta interceptor, the fastest', speed: 1.2, turn: 1.29, hull: 1.04, stores: 1, livery: 'white' }
+  { name: 'MAMMOTH', blurb: 'Heavy, tough, carries the most', speed: 0.875, turn: 0.83, hull: 1.36, stores: 1.5, livery: 'sand' },
+  { name: 'STILETTO', blurb: 'Delta interceptor, the fastest', speed: 1.2, turn: 1.3, hull: 1.16, stores: 1, livery: 'white' },
+  { name: 'NIGHTJAR', blurb: 'Stealthy: enemies fire missiles less', speed: 0.98, turn: 1.08, hull: 0.95, stores: 0.8, stealth: 1.6, livery: 'night' }
 ];
 const MISSILES = [
   { name: 'HEATSEEKER', blurb: 'Quick lock, one hit per bandit', count: 8, lock: 0.8, range: 1400, dmg: 10, salvo: 1, speed: 520, turn: 2.6, size: 6 },
@@ -149,7 +150,8 @@ const MISSIONS = [
   { name: 'HIGH NOON', brief: 'Break up the strike group.', kills: 7, max: 3, fireEvery: 6, aceHp: 65, elevation: 38, azimuth: 60, mie: 4e-6, exposure: 0.65, cover: 0.46 },
   { name: 'LAST LIGHT', brief: 'Their ace is waiting.', kills: 9, max: 3, fireEvery: 5, aceHp: 90, elevation: 1.6, azimuth: 150, mie: 14e-6, exposure: 1.05, cover: 0.55 },
   { name: 'IRON TIDE', brief: 'Heavy bombers are heading for the fleet.', kills: 7, max: 3, bombers: 2, fireEvery: 6.5, aceHp: 70, elevation: 16, azimuth: -90, mie: 20e-6, exposure: 0.72, cover: 0.62 },
-  { name: 'LONG SHADOW', brief: 'One last raid at the edge of night.', kills: 8, max: 3, bombers: 3, fireEvery: 6.5, aceHp: 75, elevation: 0.3, azimuth: -20, mie: 6e-6, exposure: 1.5, cover: 0.46 }
+  { name: 'LONG SHADOW', brief: 'One last raid at the edge of night.', kills: 8, max: 3, bombers: 3, fireEvery: 6.5, aceHp: 75, elevation: 0.3, azimuth: -20, mie: 6e-6, exposure: 1.5, cover: 0.46 },
+  { name: "HORNET'S NEST", brief: 'A drone swarm guards their ace.', kills: 16, max: 5, drones: true, fireEvery: 5, aceHp: 90, elevation: 10, azimuth: 100, mie: 10e-6, exposure: 0.85, cover: 0.52 }
 ];
 
 /* ---------- world ---------- */
@@ -338,7 +340,7 @@ function trail(m, glow) {
 }
 function burners(o, burn, scale, dt) {
   const b = GFX.basis(o.yaw, o.pitch, o.roll);
-  const nozzles = o.type === 'jet1' ? [0] : o.type === 'jet2' ? [-.087, .087] : o.type === 'jet3' ? [-.052, .052] : [-.064, .064];
+  const nozzles = o.type === 'jet1' ? [0] : o.type === 'jet2' ? [-.087, .087] : o.type === 'jet3' ? [-.052, .052] : o.type === 'jet4' ? [-.045, .045] : [-.064, .064];
   for (const side of nozzles) for (let i = 0; i < 3; i++) {
     const q = V.mad(V.mad([o.x, o.y, o.z], b.r, side * scale), b.f, -0.6 * scale);
     const vel = V.mad(o.vel || [0, 0, 0], b.f, -rand(50, 100) * burn);
@@ -408,8 +410,9 @@ function spawnEnemy(ace) {
   // missions with bombers send one with every other wave until all have appeared
   const bomber = !ace && spawned % 2 === 0 && spawned / 2 < (sortie.bombers || 0);
   if (!ace) spawned++;
-  enemies.push({ ace, bomber, p, yaw: wrap(bearing + Math.PI + rand(-.5, .5)), pitch: 0, bank: 0, vel: [0, 0, 0],
-    hp: ace ? sortie.aceHp : bomber ? 22 : 10, fire: rand(3, 6), gun: 0, evade: 0, evadeCd: rand(1, 4), side: Math.random() < .5 ? -1 : 1, flashT: 0 });
+  const drone = !ace && !!sortie.drones && spawned % 3 !== 0;   // two drones to every fighter
+  enemies.push({ ace, bomber, drone, p, yaw: wrap(bearing + Math.PI + rand(-.5, .5)), pitch: 0, bank: 0, vel: [0, 0, 0],
+    hp: ace ? sortie.aceHp : bomber ? 22 : drone ? 4 : 10, fire: rand(3, 6), gun: 0, evade: 0, evadeCd: rand(1, 4), side: Math.random() < .5 ? -1 : 1, flashT: 0 });
 }
 // big and slow: holds its course, and defends itself with a tail gun
 function flyBomber(e, dt) {
@@ -445,21 +448,21 @@ function flyEnemy(e, dt, loop) {
   else if (dist > 2200) e.evadeCd = 3;
   pitch = clamp(pitch, -0.6, 0.6);
   if (e.p[1] < 130) pitch = 0.45; if (e.p[1] > 850) pitch = -0.3;
-  const rate = (e.ace ? 0.9 : 0.62) * (1 + loop * 0.12), diff = wrap(yaw - e.yaw);
+  const rate = (e.ace ? 0.9 : e.drone ? 0.8 : 0.62) * (1 + loop * 0.12), diff = wrap(yaw - e.yaw);
   e.yaw = wrap(e.yaw + clamp(diff, -rate * dt, rate * dt));
   e.pitch = approach(e.pitch, pitch, rate * dt);
   e.bank = lerp(e.bank, clamp(diff * 2, -1.2, 1.2), 1 - Math.pow(0.02, dt));
   // close the gap quickly when far behind, so fights don't drift apart
-  const speed = (e.ace ? 205 : 170) + (dist > 900 ? 90 : 0);
+  const speed = (e.ace ? 205 : e.drone ? 185 : 170) + (dist > 900 ? 90 : 0);
   e.vel = V.mul(forward(e), speed);       // always nose first
   e.p = V.mad(e.p, e.vel, dt);
 
   if (state !== 'fight') return;
-  if (dist < 17) { hurt(22); damageEnemy(e, 8); e.p = V.mad(e.p, [0, 1, 0], 25); }
+  if (dist < 17) { hurt(e.drone ? 13 : 22); damageEnemy(e, 8); e.p = V.mad(e.p, [0, 1, 0], 25); }
   const aim = angleBetween(forward(e), toDir);
   e.fire -= dt;
-  if (e.fire <= 0 && aim < 0.4 && dist > 250 && dist < 1500 && hostile.length < (e.ace ? 2 : 1 + loop)) {
-    e.fire = (e.ace ? 4 : sortie.fireEvery) * rand(0.8, 1.4) / (1 + loop * 0.2);
+  if (!e.drone && e.fire <= 0 && aim < 0.4 && dist > 250 && dist < 1500 && hostile.length < (e.ace ? 2 : 1 + loop)) {
+    e.fire = (e.ace ? 4 : sortie.fireEvery) * (player.jet.stealth || 1) * rand(0.8, 1.4) / (1 + loop * 0.2);
     const jammed = Math.random() < player.jam;
     hostile.push({ p: e.p.slice(), dir: forward(e), t: 0, decoyed: null, jammed }); beepT = 0;
   }
@@ -468,7 +471,7 @@ function flyEnemy(e, dt, loop) {
     e.gun = 0.16;
     const vel = V.mul(V.norm(V.add(toDir, [rand(-.03, .03), rand(-.03, .03), rand(-.03, .03)])), 1100);
     GFX.emit(5, ...e.p, ...vel, dist / 1100, 0.8, 0.8);
-    if (Math.random() < 0.3 && player.roll <= 0) hurt(1.5 + level % 3 * 0.75, 0);
+    if (Math.random() < 0.3 && player.roll <= 0) hurt(e.drone ? 1.8 : 1.5 + level % 3 * 0.75, 0);
   }
 }
 
@@ -739,11 +742,11 @@ function buildScene(dt, boosting) {
     jetObjects(objects, mine([0, 300, 0], time * 0.6, 0, 0), dt, 0, true, Math.min(6, player.maxMsl));
   } else if (player && state !== 'over') {
     for (const e of enemies) {
-      const o = { key: e, type: e.bomber ? 'bomber' : e.ace ? 'jet3' : 'jet' + (level % 3), x: e.p[0], y: e.p[1], z: e.p[2], yaw: e.yaw, pitch: e.pitch, roll: e.bank,
-        scale: e.bomber ? 46 : e.ace ? 27 : 22, livery: e.bomber ? 'bomber' : e.ace ? 'ace' : 'red', flash: e.flashT > 0 ? (e.bomber ? 0.12 : 0.6) : 0 };
+      const o = { key: e, type: e.bomber ? 'bomber' : e.ace ? 'jet3' : e.drone ? 'jet1' : 'jet' + (level % 3), x: e.p[0], y: e.p[1], z: e.p[2], yaw: e.yaw, pitch: e.pitch, roll: e.bank,
+        scale: e.bomber ? 46 : e.ace ? 27 : e.drone ? 13 : 22, livery: e.bomber ? 'bomber' : e.ace ? 'ace' : e.drone ? 'drone' : 'red', flash: e.flashT > 0 ? (e.bomber ? 0.12 : 0.6) : 0 };
       objects.push(o);
       if (dt <= 0) continue;
-      if (!e.bomber) { burners({ ...o, vel: e.vel }, 0.8, 22, dt); continue; }
+      if (!e.bomber) { burners({ ...o, vel: e.vel }, 0.8, o.scale, dt); continue; }
       const b = GFX.basis(e.yaw, e.pitch, e.bank);       // contrails from the four engines
       for (const [x, z] of [[-.46, -.2], [-.24, -.1], [.24, -.1], [.46, -.2]]) GFX.emit(1, ...V.mad(V.mad(e.p, b.r, x * 46), b.f, z * 46), 0, 0, 0, 0.7, 1.2, 5);
     }
