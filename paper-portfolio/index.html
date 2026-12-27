@@ -140,6 +140,25 @@ a{color:var(--s1)}
     <div class="row">
       <label style="flex:1">Starting practice cash ($)<input id="start" inputmode="decimal" autocomplete="off"></label>
     </div>
+    <details>
+      <summary>Record a stock split</summary>
+      <form id="splitForm" novalidate>
+        <div class="grid" style="margin-top:8px">
+          <label>Ticker<input id="splitTicker" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+          <label>New shares per old share<input id="splitRatio" inputmode="decimal" autocomplete="off" placeholder="4"></label>
+          <label>Split date<input id="splitDate" type="date"></label>
+        </div>
+        <div class="row"><button id="splitGo">Record split</button></div>
+        <div id="splitErr" class="down" role="alert" style="font-size:13px"></div>
+      </form>
+    </details>
+    <details>
+      <summary>Back up or restore</summary>
+      <p class="muted">Copy the backup and keep it somewhere safe. To restore, paste it here and tap Restore.</p>
+      <textarea id="backup" rows="4" aria-label="Backup text" style="width:100%;font:12px ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:9px"></textarea>
+      <div class="row"><button type="button" id="copy">Copy backup</button><button type="button" id="restore">Restore</button></div>
+      <div id="backupMsg" class="muted" role="status"></div>
+    </details>
     <div class="row">
       <button type="button" id="undo">Undo last trade</button>
       <button type="button" id="reset">Start over</button>
@@ -265,7 +284,8 @@ function render() {
   if (document.activeElement !== $('start')) $('start').value = state.startCash;
   $('start').disabled = !ready || state.trades.length > 0;
   $('undo').disabled = !ready || !state.trades.length;
-  $('reset').disabled = !ready;
+  $('reset').disabled = $('restore').disabled = $('splitGo').disabled = !ready;
+  $('splitDate').max = today();
   $('submit').disabled = !ready;
   $('lookAll').disabled = !ready;
   fill();
@@ -300,6 +320,7 @@ function renderPrices(r) {
       const price = num(p.value);
       if (!P.isPrice(price) || !P.isDate(d.value) || d.value > today()) { p.setCustomValidity('Enter a price and a date up to today'); p.reportValidity(); return; }
       P.setQuote(state, t, d.value, price, 'typed by you');
+      $('lookmsg').textContent = d.value < q.date ? 'Saved for ' + nice(d.value) + '. The newer price from ' + nice(q.date) + ' is still the one in use.' : '';
       document.activeElement.blur(); save();
     };
     p.oninput = () => p.setCustomValidity('');
@@ -318,6 +339,7 @@ function renderHistory() {
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   box.replaceChildren(...(state.trades.length ? state.trades.slice().reverse().map((t) => {
     const result = r.sold.find((x) => x.trade === t);
+    const isSplit = t.side === 'split';
     const input = el('input', {maxlength:'500', autocomplete:'off', 'aria-label':'Note for this trade'});
     const edit = el('form', {class:'row'}, el('div', {style:'flex:1'}, input), el('button', {class:'primary'}, 'Save'));
     edit.hidden = true;
@@ -333,9 +355,10 @@ function renderHistory() {
     };
     return el('div', {class:'item', style:'display:block'},
       el('div', {style:'display:flex;justify-content:space-between;gap:10px'},
-        el('div', null, el('b', null, (t.side === 'buy' ? 'Buy ' : 'Sell ') + t.ticker), el('div', {class:'muted'}, nice(t.date))),
-        el('div', {class:'right'}, sh(t.shares) + ' × ' + money(t.price), el('div', {class:'muted'}, money(t.shares * t.price)),
-          result ? el('div', {class: cls(result.pct)}, signed(result.gain) + ' (' + pct(result.pct) + ')') : null)),
+        el('div', null, el('b', null, (isSplit ? 'Split ' : t.side === 'buy' ? 'Buy ' : 'Sell ') + t.ticker), el('div', {class:'muted'}, nice(t.date))),
+        isSplit ? el('div', {class:'right'}, t.ratio + ' for 1')
+          : el('div', {class:'right'}, sh(t.shares) + ' × ' + money(t.price), el('div', {class:'muted'}, money(t.shares * t.price)),
+            result ? el('div', {class: cls(result.pct)}, signed(result.gain) + ' (' + pct(result.pct) + ')') : null)),
       t.note ? el('div', {style:'font-size:14px;margin:4px 0;overflow-wrap:anywhere'}, t.note) : null,
       btn, edit);
   }) : [el('div', {class:'muted'}, 'No trades yet.')]));
@@ -355,6 +378,10 @@ function renderPerf(r) {
   for (const [name, v] of [...r.holdings.map((x) => [x.ticker, x.value]), ['Cash', r.cash]]) {
     const share = r.total > 0 ? Math.max(0, v / r.total * 100) : 0;
     out.push(bar(name, share.toFixed(1) + '%', 0, share, 'var(--s1)'));
+  }
+  const big = r.holdings.filter((x) => x.ticker !== 'VOO').sort((a, b) => b.value - a.value)[0];
+  if (big && big.value / r.total > 0.25) {
+    out.push(el('div', {class:'note', style:'margin:0 0 8px'}, big.ticker + ' is ' + Math.round(big.value / r.total * 100) + '% of your account. That much in one stock makes your results swing more.'));
   }
   if (r.holdings.length) {
     out.push(head('Gain or loss by holding (bar starts at the middle)'));
@@ -420,7 +447,7 @@ function readTrade() {
 }
 // Prefills price, date and VOO from the latest stored quotes until the person edits them.
 function fill() {
-  const t = ticker(), q = t && P.quoteAt(state.quotes, t), v = P.quoteAt(state.quotes, 'VOO');
+  const t = ticker(), q = t && P.quoteAt(state.quotes, t, touched.date ? $('date').value : null), v = P.quoteAt(state.quotes, 'VOO');
   if (!touched.price) $('price').value = q ? q.p : '';
   if (!touched.date) $('date').value = q ? q.date : today();
   if (!touched.voo) { const at = P.quoteAt(state.quotes, 'VOO', $('date').value); $('voo').value = at ? at.p : ''; }
@@ -470,7 +497,7 @@ $('no').onclick = () => { $('confirm').hidden = true; };
 $('yes').onclick = () => { $('confirm').hidden = true; if (ready && pendingYes) pendingYes(); };
 $('undo').onclick = () => {
   const t = state.trades[state.trades.length - 1];
-  ask('Remove the ' + t.side + ' of ' + sh(t.shares) + ' ' + t.ticker + '?', () => { P.undo(state); touched = {}; save(); });
+  ask(t.side === 'split' ? 'Remove the ' + t.ticker + ' split?' : 'Remove the ' + t.side + ' of ' + sh(t.shares) + ' ' + t.ticker + '?', () => { P.undo(state); touched = {}; save(); });
 };
 $('reset').onclick = () => ask('Erase all practice trades and typed prices?', () => {
   const cash = state.startCash; state = P.newState(); state.startCash = cash; touched = {}; save();
@@ -478,6 +505,30 @@ $('reset').onclick = () => ask('Erase all practice trades and typed prices?', ()
 $('start').onchange = () => {
   const v = num($('start').value);
   if (ready && !state.trades.length && P.isPrice(v)) { state.startCash = v; save(); } else render();
+};
+
+$('splitForm').onsubmit = (e) => {
+  e.preventDefault();
+  if (!ready) return;
+  const t = { side:'split', ticker: $('splitTicker').value.trim().toUpperCase(), ratio: num($('splitRatio').value), date: $('splitDate').value };
+  const error = P.checkSplit(state, t, today());
+  $('splitErr').textContent = error || '';
+  if (error) return;
+  P.addTrade(state, { ...t, id: Date.now().toString(36) });
+  $('splitForm').reset(); touched = {}; save();
+};
+$('copy').onclick = async () => {
+  const box = $('backup');
+  box.value = JSON.stringify(state);
+  try { await navigator.clipboard.writeText(box.value); $('backupMsg').textContent = 'Copied.'; }
+  catch (e) { box.select(); $('backupMsg').textContent = 'Select all of the text above and copy it.'; }
+};
+$('restore').onclick = () => {
+  const next = P.restore($('backup').value, today());
+  if (!next) { $('backupMsg').textContent = 'That is not a complete backup, so nothing changed.'; return; }
+  $('backupMsg').textContent = '';
+  ask('Replace everything with this backup (' + next.trades.length + ' trades)?', () => { state = next; touched = {}; $('backup').value = ''; save(); });
+  $('confirm').scrollIntoView({block:'center'});
 };
 
 // ---------- optional price lookup (Claude web search) ----------
@@ -539,6 +590,11 @@ function showScan(saved) {
     const use = el('button', {type:'button'}, 'Practice ' + (s.call === 'Sell' ? 'sell' : 'buy'));
     use.onclick = () => {
       touched = {}; $('ticker').value = s.ticker; setSide(s.call === 'Sell' ? 'sell' : 'buy'); fill();
+      const known = P.quoteAt(state.quotes, s.ticker);
+      if (s.price && (!known || s.date > known.date)) {
+        $('price').value = s.price; $('date').value = s.date; touched.price = touched.date = true; fill();
+        $('preview').textContent = 'Price filled in from the scan; check it before recording. ' + $('preview').textContent;
+      }
       $('form').scrollIntoView({behavior:'smooth', block:'start'});
     };
     return el('div', {class:'item', style:'display:block'},

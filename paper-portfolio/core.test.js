@@ -82,3 +82,30 @@ test('sell results and worst drop', () => {
   P.undo(s);
   assert.strictEqual(s.trades[0].note, 'why');
 });
+
+test('stock split keeps value and undoes cleanly', () => {
+  const s = P.newState();
+  P.addTrade(s, buy());
+  const split = { side: 'split', ticker: 'AAA', ratio: 4, date: '2027-01-05' };
+  assert.strictEqual(P.checkSplit(s, split, '2027-01-10'), null);
+  assert.match(P.checkSplit(s, { ...split, date: '2027-01-04' }, '2027-01-10'), /after/);
+  assert.match(P.checkSplit(s, { ...split, ticker: 'VOO' }, '2027-01-10'), /VOO/);
+  P.addTrade(s, split);
+  const r = P.replay(s);
+  near(r.holdings[0].shares, 40); near(r.holdings[0].price, 25); near(r.total, 10000); near(r.holdings[0].avg, 25);
+  P.undo(s);
+  near(P.replay(s).holdings[0].shares, 10); near(P.replay(s).holdings[0].price, 100);
+});
+
+test('backup round trip, and bad backups are refused', () => {
+  const s = P.newState();
+  P.addTrade(s, buy({ note: 'n' }));
+  P.addTrade(s, { side: 'split', ticker: 'AAA', ratio: 2, date: '2027-01-05' });
+  P.setQuote(s, 'AAA', '2027-01-06', 60, 't');
+  const back = P.restore(JSON.stringify(s), '2027-01-10');
+  near(P.replay(back).total, P.replay(s).total);
+  assert.strictEqual(back.trades[0].note, 'n');
+  for (const bad of ['', 'null', '{}', JSON.stringify({ ...s, trades: [buy({ shares: 1e6 })] }), JSON.stringify({ ...s, trades: [buy({ side: 'x' })] })]) {
+    assert.strictEqual(P.restore(bad, '2027-01-10'), null, bad);
+  }
+});

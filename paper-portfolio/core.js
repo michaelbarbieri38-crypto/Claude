@@ -19,6 +19,7 @@
     const sold = []; // one entry per sell: what it made against average cost
     for (const t of state.trades) {
       if (date && t.date > date) continue;
+      if (t.side === 'split') { pos[t.ticker].shares *= t.ratio; continue; }
       const amt = t.shares * t.price;
       const h = pos[t.ticker] || (pos[t.ticker] = { shares: 0, cost: 0, voo: 0 });
       if (t.side === 'buy') {
@@ -99,6 +100,45 @@
     return null;
   }
 
+  function checkSplit(state, t, today) {
+    if (!isTicker(t.ticker)) return 'Enter the ticker that split.';
+    if (t.ticker === 'VOO') return 'VOO is the benchmark, so a VOO split is not supported.';
+    if (!replay(state).holdings.some((x) => x.ticker === t.ticker)) return 'You do not hold ' + t.ticker + '.';
+    if (!Number.isFinite(t.ratio) || t.ratio <= 0 || t.ratio > 1000 || t.ratio === 1) return 'Enter new shares for each old share, such as 4.';
+    if (!isDate(t.date) || t.date > today) return 'The split date must be today or earlier.';
+    const last = state.trades[state.trades.length - 1];
+    const own = state.trades.filter((x) => x.ticker === t.ticker).pop();
+    if (t.date < last.date || t.date <= own.date) return 'The split date must be after your last ' + t.ticker + ' trade, and not before your latest trade.';
+    return null;
+  }
+
+  // Rebuilds a saved backup, re-checking every trade. Returns null if anything is off.
+  function restore(text, today) {
+    try {
+      const b = JSON.parse(text);
+      if (!b || b.v !== 1 || !isPrice(b.startCash) || !Array.isArray(b.trades)) return null;
+      const s = newState();
+      s.startCash = b.startCash;
+      b.trades.forEach((t, i) => {
+        const base = { side: t.side, ticker: String(t.ticker), date: String(t.date), id: 'r' + i };
+        if (typeof t.note === 'string') base.note = t.note.slice(0, 500);
+        const clean = t.side === 'split' ? { ...base, ratio: t.ratio } : { ...base, shares: t.shares, price: t.price, voo: t.voo };
+        if (!['buy', 'sell', 'split'].includes(t.side)) throw new Error('side');
+        if ((t.side === 'split' ? checkSplit : checkTrade)(s, clean, today)) throw new Error('trade');
+        addTrade(s, clean);
+      });
+      for (const ticker in b.quotes || {}) {
+        for (const d in b.quotes[ticker]) {
+          const q = b.quotes[ticker][d];
+          if (isTicker(ticker) && isDate(d) && d <= today && isPrice(q.p)) setQuote(s, ticker, d, q.p, String(q.src).slice(0, 80));
+        }
+      }
+      return s;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function setQuote(state, ticker, date, p, src) {
     (state.quotes[ticker] || (state.quotes[ticker] = {}))[date] = { p, src };
   }
@@ -111,6 +151,12 @@
 
   function addTrade(state, t) {
     state.trades.push(t);
+    if (t.side === 'split') {
+      // Without a price from the split date or later, estimate one from the old price.
+      const q = quoteAt(state.quotes, t.ticker);
+      if (q.date < t.date) setQuote(state, t.ticker, t.date, q.p / t.ratio, 'split estimate');
+      return;
+    }
     record(state, t.ticker, t.date, t.price);
     if (t.ticker !== 'VOO') record(state, 'VOO', t.date, t.voo);
   }
@@ -119,7 +165,7 @@
   function undo(state) {
     state.trades.pop();
     for (const ticker in state.quotes) {
-      for (const d in state.quotes[ticker]) if (state.quotes[ticker][d].src === 'your trade') delete state.quotes[ticker][d];
+      for (const d in state.quotes[ticker]) if (['your trade', 'split estimate'].includes(state.quotes[ticker][d].src)) delete state.quotes[ticker][d];
       if (!Object.keys(state.quotes[ticker]).length) delete state.quotes[ticker];
     }
     const seed = newState().quotes.VOO;
@@ -154,6 +200,6 @@
     }).slice(0, 5);
   }
 
-  const api = { newState, quoteAt, replay, series, worstDrop, checkTrade, addTrade, undo, cleanScan, setQuote, isTicker, isDate, isPrice };
+  const api = { newState, quoteAt, replay, series, worstDrop, checkTrade, checkSplit, restore, addTrade, undo, cleanScan, setQuote, isTicker, isDate, isPrice };
   if (typeof module !== 'undefined') module.exports = api; else root.PP = api;
 })(this);
