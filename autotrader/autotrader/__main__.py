@@ -1,7 +1,6 @@
 """CLI: python -m autotrader {once,run,status,flatten,backtest}"""
 
 import argparse
-import dataclasses
 import logging
 import sys
 import time
@@ -12,7 +11,6 @@ from . import backtest
 from .analyst import Analyst
 from .broker import Alpaca, BrokerError
 from .config import load
-from .daytrader import DayTrader
 from .engine import Engine
 from .sec import Edgar
 
@@ -32,9 +30,6 @@ def main():
     once.add_argument("--dry-run", action="store_true", help="show orders without sending")
     loop = sub.add_parser("run", help="trade forever")
     loop.add_argument("--every", type=int, default=60, help="minutes between cycles")
-    day = sub.add_parser("daytrade", help="day trade stocks and ETFs; flat every night")
-    day.add_argument("--dry-run", action="store_true", help="show trades without sending")
-    sub.add_parser("daybacktest", help="replay the breakout rule on recent 5-minute bars")
     sub.add_parser("status", help="account and positions")
     sub.add_parser("flatten", help="close everything")
     bt = sub.add_parser("backtest", help="momentum strategy only")
@@ -59,10 +54,6 @@ def main():
                   f"  sharpe {s['sharpe']:.2f}  worst drop {s['max_drawdown']:.1%}")
         return
 
-    if args.command == "daybacktest":
-        backtest.print_day(cfg)
-        return
-
     broker = Alpaca()
     logging.info("%s account", "LIVE (real money)" if broker.live else "paper")
     if args.command == "status":
@@ -78,11 +69,6 @@ def main():
             engine.close(p, market_open)
         if not market_open:
             print("Market closed: only crypto was closed. Run again during market hours.")
-    elif args.command == "daytrade":
-        day_cfg = dataclasses.replace(cfg, state_file="day_state.json", verdict_days=1)
-        analyst = Analyst(broker, Edgar(), day_cfg, horizon="the rest of today's session") \
-            if cfg.day_ai else None
-        DayTrader(broker, day_cfg, analyst=analyst, dry_run=args.dry_run).run()
     elif args.command == "once":
         trader(broker, cfg, dry_run=args.dry_run).run()
     else:

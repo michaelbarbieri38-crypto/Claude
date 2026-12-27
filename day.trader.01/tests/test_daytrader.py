@@ -1,11 +1,10 @@
 from datetime import datetime, timedelta
 
 import pandas as pd
-from test_autotrader import Fake, asset
 
-from autotrader import backtest
-from autotrader.config import Config
-from autotrader.daytrader import NY, DayTrader, signal
+from daytrader01 import backtest
+from daytrader01.config import Config
+from daytrader01.daytrader import NY, DayTrader, signal
 
 OPEN = datetime(2027, 1, 6, 9, 30, tzinfo=NY)
 
@@ -23,6 +22,22 @@ def test_signal_long_short_and_no_chasing():
     assert signal(bars([98]), cfg) == ("sell", 98.0, 100.0, 94.0)
     assert signal(bars([100.5]), cfg) is None
     assert signal(bars([102, 103]), cfg) is None
+
+
+def asset(symbol):
+    return {"symbol": symbol, "class": "us_equity", "tradable": True, "shortable": True,
+            "easy_to_borrow": True}
+
+
+class Fake:
+    def __init__(self, equity=100_000, last=100_000, positions=()):
+        self.equity, self.last, self._positions = equity, last, list(positions)
+
+    def account(self):
+        return {"equity": str(self.equity), "last_equity": str(self.last)}
+
+    def positions(self):
+        return self._positions
 
 
 class Day(Fake):
@@ -64,7 +79,7 @@ def at(hour, minute):
 
 
 def trader(broker):
-    return DayTrader(broker, Config(stop_file="/nonexistent", day_ai=False))
+    return DayTrader(broker, Config(stop_file="/nonexistent", ai=False))
 
 
 def entry(status="filled", leg="new", when=None, day="20270106"):

@@ -2,4 +2,3 @@ __pycache__/
 .env
 STOP
 ai_state.json
-day_state.json

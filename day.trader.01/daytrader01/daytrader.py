@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from .broker import BrokerError
 from .config import Config
 
-log = logging.getLogger("autotrader")
+log = logging.getLogger("daytrader01")
 NY = ZoneInfo("America/New_York")
 PREFIX = "dt-"
 BAR = timedelta(minutes=5)
@@ -77,7 +77,7 @@ class DayTrader:
         for symbol, sides in watch.items():
             if symbol not in shortable:
                 sides = sides - {"sell"}
-            if sides and prices[symbol] >= cfg.day_min_price:
+            if sides and prices[symbol] >= cfg.min_price:
                 self.watch[symbol] = sides
         log.info("watching %d symbols: %s", len(self.watch), " ".join(sorted(self.watch)))
 
@@ -141,7 +141,7 @@ class DayTrader:
             if not found or found[0] not in self.watch[symbol]:
                 continue
             side, price, stop, target = found
-            limit = round(price * (1 + cfg.day_slippage * (1 if side == "buy" else -1)), 2)
+            limit = round(price * (1 + cfg.slippage * (1 if side == "buy" else -1)), 2)
             qty = math.floor(min(cfg.risk_per_trade * equity / abs(limit - stop),
                                  cfg.max_position * equity / limit))
             if qty < 1:

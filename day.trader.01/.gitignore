@@ -1,0 +1,4 @@
+__pycache__/
+.env
+STOP
+day_state.json

@@ -81,8 +81,8 @@ class Alpaca:
                 if a["tradable"]]
 
     # prices
-    def bars(self, symbols, days, crypto=False, timeframe="1Day", start=None, feed=None):
-        """{symbol: DataFrame[open, high, low, close, volume]}; daily unless told otherwise."""
+    def bars(self, symbols, days, crypto=False):
+        """{symbol: DataFrame[close, volume]} of daily bars."""
         now = datetime.now(timezone.utc)
         url = "/v1beta3/crypto/us/bars" if crypto else "/v2/stocks/bars"
         rows = {}
@@ -91,14 +91,11 @@ class Alpaca:
             batch = batches.pop()
             params = {
                 "symbols": ",".join(batch),
-                "timeframe": timeframe,
-                "start": (start or now - timedelta(days=days)).astimezone(
-                    timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "timeframe": "1Day",
+                "start": (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "limit": 10000,
             }
-            if not crypto and feed:
-                params.update(feed=feed, adjustment="all")
-            elif not crypto:
+            if not crypto:
                 # Full-market (SIP) history is free when it is at least 15 minutes old.
                 params.update(feed="sip", adjustment="all",
                               end=(now - timedelta(minutes=16)).strftime("%Y-%m-%dT%H:%M:%SZ"))
@@ -122,10 +119,7 @@ class Alpaca:
         for symbol, bars in rows.items():
             frame = pd.DataFrame(bars)
             frame.index = pd.to_datetime(frame["t"])
-            frame = frame.rename(columns={"o": "open", "h": "high", "l": "low",
-                                          "c": "close", "v": "volume"})
-            out[symbol] = frame[[c for c in ("open", "high", "low", "close", "volume")
-                                 if c in frame]]
+            out[symbol] = frame.rename(columns={"c": "close", "v": "volume"})[["close", "volume"]]
         return out
 
     def news(self, since, pages=20):
@@ -171,26 +165,3 @@ class Alpaca:
             "limit_price": str(limit_price), "time_in_force": tif,
             "client_order_id": client_order_id,
         })
-
-    # day trading
-    def clock(self):
-        return self._get("/v2/clock")
-
-    def orders(self, after):
-        return self._get("/v2/orders", status="all", nested="true", limit=500,
-                         after=after.strftime("%Y-%m-%dT%H:%M:%SZ"))
-
-    def submit_bracket(self, symbol, qty, side, limit_price, stop, target, client_order_id):
-        return self._call("POST", self.base + "/v2/orders", json={
-            "symbol": symbol, "qty": str(qty), "side": side, "type": "limit",
-            "limit_price": str(limit_price), "time_in_force": "day", "order_class": "bracket",
-            "take_profit": {"limit_price": str(target)}, "stop_loss": {"stop_price": str(stop)},
-            "client_order_id": client_order_id,
-        })
-
-    def cancel_symbol(self, symbol):
-        for order in self._get("/v2/orders", status="open", symbols=symbol, limit=500):
-            self._call("DELETE", f"{self.base}/v2/orders/{order['id']}")
-
-    def close_position(self, symbol):
-        return self._call("DELETE", f"{self.base}/v2/positions/{symbol}")
