@@ -25,7 +25,7 @@ const GFX = (() => {
   const SKY_FS = `#version 300 es
   precision highp float;
   in vec2 vUv; out vec4 o;
-  uniform vec3 uSun; uniform float uMie;
+  uniform vec3 uSun, uDim; uniform float uMie;
   ${COMMON}
   const float RE = 6371e3, RA = 6471e3;
   const vec3 BR = vec3(5.8e-6, 13.5e-6, 33.1e-6);
@@ -60,7 +60,7 @@ const GFX = (() => {
     vec3 c = scatter(normalize(vec3(d.x, max(d.y,.003), d.z)));
     // below the horizon the environment is dim ocean, for reflections and bounce light
     if(d.y<0.) c = mix(c, c*vec3(.08,.13,.2)+vec3(.004,.01,.02), smoothstep(0.,.12,-d.y));
-    o = vec4(c,1);
+    o = vec4(c*uDim,1);
   }`;
 
   // World-space ray through a screen pixel.
@@ -252,6 +252,7 @@ const GFX = (() => {
     if(t<0. || t>life){ gl_Position = vec4(2,2,2,1); vQ=vec2(0); vCol=vec4(0); vType=0; return; }
     float u = t/life;
     float drag = type==1 ? 1.6 : type==0 ? 2.4 : 0.;
+    // type 7 is rain: thin, faint streaks
     float grav = type==2 ? -90. : type==1 ? 7. : type==3 ? -30. : 0.;
     vec3 p = at(t,drag,grav), q = at(max(0.,t-.022),drag,grav);
     vec4 c = projectAt(p,uCam,uR,uU,uW,uC), c2 = projectAt(q,uBackCam,uR,uU,uW,uC);
@@ -273,6 +274,7 @@ const GFX = (() => {
     else if(type==3) vCol = vec4(vec3(8,5,2), min(1.,fade*2.));
     else if(type==4) vCol = vec4(vec3(2.2,4.5,11), fade*.8);   // afterburner core
     else if(type==5) vCol = vec4(vec3(9,7,2), 1.);             // tracer
+    else if(type==7) vCol = vec4(vec3(.35,.45,.65), .4);        // rain
     else vCol = vec4(vec3(9,.5,.3), fade);                     // hostile exhaust
     vCol.a *= smoothstep(4.,40.,c.w);
   }`;
@@ -706,6 +708,9 @@ const GFX = (() => {
     white: livery(['#d8dce4', '#b9c0cc', '#3a4048', '#ff9a3d', '#d8323c', '#8d8580']),
     night: livery(['#3f4a63', '#333d55', '#151a26', '#ff5ad0', '#35e0d0', '#6d6a72']),
     drone: livery(['#c9902f', '#a87422', '#2a2418', '#ff2d2d', '#f4f4f4', '#6d665f']),
+    crimson: livery(['#b0303a', '#8c2430', '#2a1216', '#ffd27a', '#f2f2f2', '#8d8580']),
+    arctic: livery(['#eef3f8', '#c9d6e4', '#5a6b80', '#7fe0ff', '#2f74c0', '#8d8580']),
+    neon: livery(['#2b1a4a', '#3a2464', '#140c26', '#3dffd0', '#ff3fd0', '#7a7090']),
     bomber: livery(['#56604f', '#495243', '#1d211b', '#7ff0ff', '#e0742a', '#6d665f']),
     ship: livery(['#8b919c', '#767c88', '#3a3e46', '#8fd8ff', '#d9a23a', '#8a8480']),
     deck: livery(['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff'])
@@ -738,10 +743,13 @@ const GFX = (() => {
     // sunlight reddens with the length of its path through the air
     const air = 1 / (Math.sin(el) + 0.15 * Math.pow(m.elevation + 3.885, -1.253));
     sunCol = [5.8, 13.5, 33.1].map(b => 3.2 * Math.exp(-(b * 1e-6 * 8000 + m.mie * 1200) * air * 0.85));
+    // at night the "sun" is a dim blue moon
+    const dim = m.night ? [0.05, 0.075, 0.15] : [1, 1, 1];
+    sunCol = sunCol.map((v, i) => v * dim[i]);
     exposure = m.exposure; cover = m.cover;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.env);
     gl.viewport(0, 0, 512, 256); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    use(prog.sky, { uSun: sunDir, uMie: m.mie });
+    use(prog.sky, { uSun: sunDir, uMie: m.mie, uDim: dim });
     gl.bindVertexArray(quadVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, tex.env); gl.generateMipmap(gl.TEXTURE_2D);
   }

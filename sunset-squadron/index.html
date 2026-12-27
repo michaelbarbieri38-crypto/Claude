@@ -19,6 +19,7 @@
 <canvas id="c" aria-label="Sunset Squadron, a jet combat game"></canvas>
 <div id="safe"></div>
 <script src="gfx.js"></script>
+<script src="meta.js"></script>
 <script>
 'use strict';
 const cv = document.getElementById('c'), g = cv.getContext('2d');
@@ -151,7 +152,8 @@ const MISSIONS = [
   { name: 'LAST LIGHT', brief: 'Their ace is waiting.', kills: 9, max: 3, fireEvery: 5, aceHp: 90, elevation: 1.6, azimuth: 150, mie: 14e-6, exposure: 1.05, cover: 0.55 },
   { name: 'IRON TIDE', brief: 'Heavy bombers are heading for the fleet.', kills: 7, max: 3, bombers: 2, fireEvery: 6.5, aceHp: 70, elevation: 16, azimuth: -90, mie: 20e-6, exposure: 0.72, cover: 0.62 },
   { name: 'LONG SHADOW', brief: 'One last raid at the edge of night.', kills: 8, max: 3, bombers: 3, fireEvery: 6.5, aceHp: 75, elevation: 0.3, azimuth: -20, mie: 6e-6, exposure: 1.5, cover: 0.46 },
-  { name: "HORNET'S NEST", brief: 'A drone swarm guards their ace.', kills: 16, max: 5, drones: true, fireEvery: 5, aceHp: 90, elevation: 10, azimuth: 100, mie: 10e-6, exposure: 0.85, cover: 0.52 }
+  { name: "HORNET'S NEST", brief: 'A drone swarm guards their ace.', kills: 16, max: 5, drones: true, fireEvery: 5, aceHp: 90, elevation: 10, azimuth: 100, mie: 10e-6, exposure: 0.85, cover: 0.52 },
+  { name: 'BLACK SQUALL', brief: 'A night strike through a storm.', kills: 10, max: 3, bombers: 2, fireEvery: 6, aceHp: 90, elevation: 26, azimuth: -25, mie: 6e-6, exposure: 1.5, cover: 0.72, night: true, storm: true }
 ];
 
 /* ---------- world ---------- */
@@ -160,9 +162,11 @@ const glideY = z => DECK + GEAR + Math.max(0, AIM_Z - z) * Math.tan(GLIDE);
 
 /* ---------- state ---------- */
 const saved = (() => { try { return JSON.parse(localStorage.getItem('sunsetSquadronSetup')) || {}; } catch { return {}; } })();
-const pick = { jet: 0, msl: 0, gun: 0, mod: 0, invert: false };
+const pick = { jet: 0, msl: 0, gun: 0, mod: 0, paint: 0, invert: false };
 for (const k in pick) if (typeof saved[k] === typeof pick[k]) pick[k] = saved[k];
 for (const [k, , list] of SLOTS) pick[k] = clamp(pick[k] | 0, 0, list.length - 1);
+pick.paint = clamp(pick.paint | 0, 0, PAINTS.length - 1);
+let mode = 'campaign', daily = null, lightning = 0;
 const savePick = () => { try { localStorage.setItem('sunsetSquadronSetup', JSON.stringify(pick)); } catch {} };
 
 let state = 'title', stateT = 0, time = 0, score = 0, best = store.get(), level = 0, paused = false;
@@ -179,9 +183,10 @@ function say(msg, color = '#fff', dur = 1.6) {
   if (texts.length > 3) texts.shift();
 }
 function loadout() {
-  const jet = JETS[pick.jet], weapon = MISSILES[pick.msl], gun = GUNS[pick.gun], m = MODULES[pick.mod], mod = m.name;
+  const P = mode === 'daily' ? daily.pick : pick;
+  const jet = JETS[P.jet], weapon = MISSILES[P.msl], gun = GUNS[P.gun], m = MODULES[P.mod], mod = m.name;
   return {
-    jet, weapon, gun, mod,
+    jet, weapon, gun, mod, jetId: P.jet, paint: paintFor(jet, pick.paint),
     maxHp: Math.round(100 * jet.hull * (m.hull || 1)),
     speed: 200 * jet.speed * (m.speed || 1),
     jam: m.jam || 0, turnMul: m.turn || 1, gunMul: m.gun || 1, recharge: m.recharge || 1,
@@ -193,7 +198,7 @@ function loadout() {
 function newPlayer() {
   const l = loadout();
   return { ...l, p: [0, DECK + GEAR, -90], yaw: 0, pitch: 0, bank: 0, v: 0, vel: [0, 0, 0],
-    hp: l.maxHp, msl: l.maxMsl, flr: l.maxFlr, boost: 1, roll: 0, rollCd: 0, inv: 0, mslT: 0, regen: 0, gear: true };
+    hp: l.maxHp, msl: l.maxMsl, flr: l.maxFlr, boost: 1, damaged: false, fired: 0, roll: 0, rollCd: 0, inv: 0, mslT: 0, regen: 0, gear: true };
 }
 function resetWorld() {
   enemies = []; shots = []; missiles = []; hostile = []; flares = []; texts = [];
@@ -201,11 +206,16 @@ function resetWorld() {
   pointers.clear(); held.boost = held.brake = false; stick.x = stick.y = 0;
   if (has3d) GFX.clearParticles();
 }
-function openHangar() { resetWorld(); paused = false; player = newPlayer(); sortie = MISSIONS[level % MISSIONS.length]; setState('hangar'); GFX.cut(); }
+function openHangar() { mode = 'campaign'; resetWorld(); paused = false; score = 0; player = newPlayer(); sortie = MISSIONS[level % MISSIONS.length]; setState('hangar'); GFX.cut(); }
 function startMission() {
-  resetWorld(); paused = false; player = newPlayer(); sortie = MISSIONS[level % MISSIONS.length];
+  if (mode === 'training') return startTraining();
+  resetWorld(); paused = false; score = 0; sortie = MISSIONS[level % MISSIONS.length];
+  if (mode === 'daily') { sortie = { ...MISSIONS[daily.mission] }; level = daily.mission; }
+  player = newPlayer();
+  if (mode === 'daily') TWISTS[daily.twist].apply(player, sortie);
   camYaw = 0; camPitch = 0; setState('launch'); GFX.cut();
 }
+function startDaily(plan) { mode = 'daily'; daily = plan; startMission(); }
 
 /* ---------- actions ---------- */
 const forward = o => GFX.basis(o.yaw, o.pitch).f;
@@ -222,7 +232,7 @@ function fireMissile() {
   if (!lockTarget || lockT < 1) { say('NO LOCK', '#ffd166', 0.8); tone(140, 0.15, 'square', 0.12); return; }
   const w = player.weapon, n = Math.min(w.salvo, player.msl);
   for (let i = 0; i < n; i++) {
-    player.msl--;
+    player.msl--; player.fired++;
     const f = forward(player), spread = n > 1 ? [rand(-.25, .25), rand(-.15, .25), rand(-.25, .25)] : [0, 0, 0];
     missiles.push({ p: hardpoint(player.msl), dir: V.norm(V.add(f, spread)), speed: player.v, t: 0, target: lockTarget, w });
   }
@@ -233,6 +243,7 @@ function fireMissile() {
 function dropFlares() {
   if (state !== 'fight' || player.flr <= 0) return;
   player.flr--;
+  if (lesson && mode === 'training' && hostile.length) lesson.flared = true;
   for (let i = 0; i < 8; i++) flares.push({ p: player.p.slice(), v: V.add(V.mul(player.vel, 0.4), [rand(-60, 60), rand(-50, 20), rand(-60, 60)]), t: 1.6 });
   let fooled = 0;
   for (const m of hostile) if (!m.decoyed && Math.random() < 0.9 && V.len(V.sub(m.p, player.p)) < 900) { m.decoyed = flares[flares.length - 1 - (fooled % 8)]; fooled++; }
@@ -263,9 +274,8 @@ function press(x, y, id) {
   initAudio();
   for (const h of hits) if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) { h.act(); return; }
   if (paused) return;
-  if (state === 'title') { openHangar(); return; }
-  if (state === 'debrief') { if (stateT > 1) { level++; openHangar(); } return; }
-  if (state === 'over') { if (stateT > 1) { score = 0; openHangar(); } return; }
+  if (state === 'title') { openMap(); return; }
+  if (state === 'debrief' || state === 'over') { if (stateT > 1) openMap(); return; }
   if (!flying()) return;
   for (const b of buttonSpots()) if (Math.hypot(x - b.x, y - b.y) <= b.r * 1.15) {
     if (b.hold) { held[b.id] = true; pointers.set(id, { kind: b.id }); } else b.act();
@@ -293,7 +303,8 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'Enter' || e.code === 'Space') {
     initAudio();
-    if (state === 'title') return openHangar();
+    if (state === 'title') return openMap();
+    if (state === 'map') { level = Math.max(0, MISSIONS.findIndex((_, i) => unlocked(i) && !career.medals[i])); return openHangar(); }
     if (state === 'hangar') return startMission();
     if (state === 'debrief' || state === 'over') return press(-99, -99, 'key');
     if (!paused) fireMissile();
@@ -354,6 +365,7 @@ function damageEnemy(e, d) {
   e.hp -= d; e.flashT = 0.1;
   if (e.hp > 0) return;
   e.dead = true; kills++;
+  if (mode !== 'training') { award('splash'); if (e.ace) award('ace'); if (e.bomber) award('bomber'); if (e.drone) award('drone'); }
   const pts = e.ace ? 2000 : e.bomber ? 500 : 150; score += pts;
   boom(e.p, e.ace || e.bomber ? 90 : 30, e.ace || e.bomber ? 2.4 : 1.4);
   say(e.ace ? 'ACE DOWN!' : (e.bomber ? 'BOMBER DOWN  +' : 'SPLASH ONE  +') + pts, e.ace ? '#ffd166' : '#fff', e.ace ? 2.5 : 1.2);
@@ -366,7 +378,8 @@ function damageEnemy(e, d) {
 }
 function hurt(d, inv = 0.8, force = false) {
   if (state !== 'fight' || (player.inv > 0 && !force)) return;
-  player.hp -= d; player.inv = Math.max(player.inv, inv);
+  player.hp -= d; player.damaged = true; player.inv = Math.max(player.inv, inv);
+  if (mode === 'training') player.hp = player.maxHp;
   shake = Math.min(14, 4 + d * 0.5); flash = Math.min(0.5, d / 45); buzz(d * 5); noise(0.4, 0.2 + d / 70, 500);
   if (player.hp <= 0) {
     player.hp = 0; boom(player.p, 90, 1.6); pointers.clear();
@@ -436,6 +449,9 @@ function flyBomber(e, dt) {
 }
 function flyEnemy(e, dt, loop) {
   if (e.bomber) return flyBomber(e, dt);
+  if (e.dummy) {   // training target: flies gently and never shoots
+    e.flashT -= dt; e.yaw = wrap(e.yaw + 0.08 * dt); e.vel = V.mul(forward(e), 120); e.p = V.mad(e.p, e.vel, dt); return;
+  }
   const to = V.sub(player.p, e.p), dist = V.len(to), toDir = V.mul(to, 1 / (dist || 1));
   const me = forward(player), hunted = angleBetween(me, V.mul(toDir, -1)) < 0.35 && dist < 750;
   e.flashT -= dt; e.evade -= dt; e.evadeCd -= dt;
@@ -636,10 +652,19 @@ function touchdown(x, z) {
   say(name + '  +' + pts, color, 2.4);
 }
 function finishMission() {
-  land.bonus = Math.round(player.hp / player.maxHp * 100) * 5;
+  const hull = player.hp / player.maxHp;
+  land.bonus = Math.round(hull * 100) * 5;
   score += land.bonus;
   if (score > best) { best = score; store.set(best); }
   setState('debrief');
+  if (land.grade.name === 'PERFECT TRAP') award('trap');
+  if (!player.damaged) award('flawless');
+  if (player.fired === 0) award('guns');
+  if (mode === 'daily') { land.medal = 0; finishDaily(daily, score); return; }
+  const i = level % MISSIONS.length;
+  land.medal = medalFor(hull, land.grade.name);
+  career.medals[i] = Math.max(career.medals[i] || 0, land.medal); saveCareer();
+  if (clearedCount() >= MISSIONS.length) award('campaign');
 }
 
 /* ---------- simulation ---------- */
@@ -664,7 +689,10 @@ function update(dt) {
   } else if (state === 'fight' || state === 'clear') {
     boosting = flyPlayer(dt).boosting;
     const loop = Math.floor(level / MISSIONS.length);
-    if (state === 'fight') {
+    if (state === 'fight' && mode === 'training') {
+      for (const e of enemies) flyEnemy(e, dt, 0);
+      updateLock(dt); updateGun(dt); updateTraining(dt);
+    } else if (state === 'fight') {
       spawnT -= dt;
       const living = enemies.filter(e => !e.ace).length;
       if (kills < sortie.kills && spawnT <= 0 && living < Math.min(sortie.max + loop, sortie.kills - kills)) { spawnEnemy(false); spawnT = rand(2, 4); }
@@ -674,7 +702,7 @@ function update(dt) {
       }
       for (const e of enemies) flyEnemy(e, dt, loop);
       if (state === 'fight') { updateLock(dt); updateGun(dt); }
-      if (player.msl === 0 && (player.regen += dt) > 8) { player.msl = 1; player.regen = 0; say('MISSILE RELOADED', '#9f9'); }
+      if (player.maxMsl && player.msl === 0 && (player.regen += dt) > 8) { player.msl = 1; player.regen = 0; say('MISSILE RELOADED', '#9f9'); }
     } else if (stateT > 3.5) startApproach(false);
     updateProjectiles(dt);
     enemies = enemies.filter(e => !e.dead);
@@ -683,6 +711,15 @@ function update(dt) {
     boosting = land && land.phase === 'bolter';
   }
 
+  lightning = Math.max(0, lightning - dt * 1.2);
+  if (sortie.storm && (flying() || state === 'launch')) {
+    const b = GFX.basis(camYaw, camPitch);
+    for (let i = 0; i < 14; i++) {
+      const q = V.mad(V.mad(V.mad(cam.pos, b.f, rand(25, 260)), b.r, rand(-150, 150)), b.u, rand(-70, 120));
+      GFX.emit(7, ...q, rand(-20, -10), -240, 0, 0.45, 0.22, 0.22);
+    }
+    if (Math.random() < dt / 8) { lightning = 0.28; noise(2.2, 0.55, 220); }
+  }
   for (const f of flares) {
     f.t -= dt; f.v = V.mul(f.v, 1 - 0.8 * dt); f.v[1] -= 40 * dt; f.p = V.mad(f.p, f.v, dt);
     GFX.emit(3, ...f.p, 0, 0, 0, 0.07, 3, 2);
@@ -705,6 +742,8 @@ function updateCamera(dt) {
     const p = [0, 210, 0], yaw = time * 0.12 + 0.6;
     const back = GFX.basis(yaw, -0.12).f, side = GFX.basis(yaw).r;
     lookAt(V.mad(V.mad(p, back, -48), side, Math.sin(time * 0.5) * 8), yaw, -0.08, 0, H * 0.52);
+  } else if (state === 'map' || state === 'awards' || state === 'daily') {
+    lookAt([Math.sin(time * 0.05) * 120, 420, -900], 0, -0.36, 0, H * 0.5);
   } else if (state === 'hangar') {
     const dist = JET * F / Math.min(W * 0.5, H * 0.29), f = GFX.basis(0, -0.42).f;
     lookAt(V.mad([0, 300, 0], f, -dist), 0, -0.42, 0, H * 0.2);
@@ -732,7 +771,7 @@ function jetObjects(objects, o, dt, burn, gear, stores) {
 function buildScene(dt, boosting) {
   const objects = [], sc = { dt, time, F, c: cam.c, cam, hit: flash, objects };
   objects.push({ key: keyOf.carrier, type: 'carrier', x: 0, y: DECK, z: 0, scale: 1.6 });
-  const mine = (p, yaw, pitch, roll) => ({ key: keyOf.jet, type: 'jet' + pick.jet, x: p[0], y: p[1], z: p[2], yaw, pitch, roll, scale: JET, livery: player.jet.livery, vel: player.vel });
+  const mine = (p, yaw, pitch, roll) => ({ key: keyOf.jet, type: 'jet' + player.jetId, x: p[0], y: p[1], z: p[2], yaw, pitch, roll, scale: JET, livery: state === 'hangar' ? (PAINTS[pick.paint].livery || player.jet.livery) : player.paint, vel: player.vel });
   if (state === 'title') {
     const yaw = time * 0.12 + 0.6;
     const o = { key: keyOf.jet, type: 'jet' + pick.jet, x: 0, y: 210 + Math.sin(time * 1.3) * 1.2, z: 0, yaw, pitch: 0, roll: Math.sin(time * 0.7) * 0.25, scale: JET, livery: JETS[pick.jet].livery };
@@ -740,7 +779,7 @@ function buildScene(dt, boosting) {
   } else if (state === 'hangar') {
     player = player || newPlayer();
     jetObjects(objects, mine([0, 300, 0], time * 0.6, 0, 0), dt, 0, true, Math.min(6, player.maxMsl));
-  } else if (player && state !== 'over') {
+  } else if (player && state !== 'over' && state !== 'map' && state !== 'awards' && state !== 'daily') {
     for (const e of enemies) {
       const o = { key: e, type: e.bomber ? 'bomber' : e.ace ? 'jet3' : e.drone ? 'jet1' : 'jet' + (level % 3), x: e.p[0], y: e.p[1], z: e.p[2], yaw: e.yaw, pitch: e.pitch, roll: e.bank,
         scale: e.bomber ? 46 : e.ace ? 27 : e.drone ? 13 : 22, livery: e.bomber ? 'bomber' : e.ace ? 'ace' : e.drone ? 'drone' : 'red', flash: e.flashT > 0 ? (e.bomber ? 0.12 : 0.6) : 0 };
@@ -879,9 +918,9 @@ function drawHUD() {
     text('ACE', W / 2, safeT + 16, 11, '#ffd166');
     g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(W * 0.4, safeT + 26, W * 0.3, 7);
     g.fillStyle = '#ff5d5d'; g.fillRect(W * 0.4, safeT + 26, W * 0.3 * clamp(boss.hp / sortie.aceHp, 0, 1), 7);
-  } else if (state === 'fight') text(`BANDITS ${Math.min(kills, sortie.kills)}/${sortie.kills}`, W * 0.57, safeT + 22, 13);
+  } else if (state === 'fight' && mode !== 'training') text(`BANDITS ${Math.min(kills, sortie.kills)}/${sortie.kills}`, W * 0.57, safeT + 22, 13);
   drawControls();
-  if (time && state === 'fight' && level === 0 && kills === 0 && stateT < 6) text('Hold and drag to steer', W / 2, H * 0.72, 15);
+  if (mode === 'campaign' && state === 'fight' && level === 0 && kills === 0 && stateT < 6) text('Hold and drag to steer', W / 2, H * 0.72, 15);
 }
 function drawLandingHUD() {
   const [x, y, z] = player.p;
@@ -909,9 +948,10 @@ function drawLandingHUD() {
 }
 
 function drawHangar() {
-  const pad = 14, w = W - pad * 2, rowH = clamp((H - safeT - safeB) * 0.068, 40, 52);
+  const pad = 14, w = W - pad * 2, rowH = clamp((H - safeT - safeB) * 0.064, 38, 50);
   const bottom = H - safeB - 12;
-  let y = bottom - 46 - 8 - rowH * 4 - 52;
+  let y = bottom - 46 - 8 - rowH * 5 - 52;
+  uiButton(10, safeT + 10, 62, 28, '◀ MAP', openMap, '#8ff', 12);
   text('HANGAR', W / 2, safeT + 24, 24, '#ffd166');
   text(`MISSION ${level + 1} · ${sortie.name}`, W / 2, safeT + 50, 14);
   text(`Down ${sortie.kills} ${sortie.bombers ? "bandits and bombers" : "bandits"} and their ace, then land.`, W / 2, safeT + 69, fit(`Down ${sortie.kills} ${sortie.bombers ? "bandits and bombers" : "bandits"} and their ace, then land.`, 12), '#dde');
@@ -924,7 +964,7 @@ function drawHangar() {
     g.fillStyle = '#8ff'; g.fillRect(cx + 58, cy - 4, (w / 2 - 80) * clamp(v, 0, 1), 7);
   });
   y += 54;
-  for (const [key, label, list] of SLOTS) {
+  for (const [key, label, list] of [...SLOTS, ['paint', 'PAINT', PAINTS]]) {
     const item = list[pick[key]], h = rowH - 6;
     box(pad, y, w, h);
     const change = d => () => { pick[key] = (pick[key] + d + list.length) % list.length; savePick(); player = newPlayer(); GFX.cut(); tone(600, 0.07, 'square', 0.08); };
@@ -932,7 +972,8 @@ function drawHangar() {
     uiButton(pad + w - 42, y, 42, h, '▶', change(1), '#8ff', 15);
     text(label, pad + 52, y + h * 0.3, 9, '#ffd166', 'left');
     text(item.name, W / 2 + 22, y + h * 0.33, fit(item.name, 15, w - 170));
-    text(item.blurb, W / 2, y + h * 0.74, fit(item.blurb, 11, w - 100), '#cdd');
+    const blurb = key === 'paint' ? (item.open() ? item.how : 'Locked: ' + item.how) : item.blurb;
+    text(blurb, W / 2, y + h * 0.74, fit(blurb, 11, w - 100), key === 'paint' && !item.open() ? '#ff9b9b' : '#cdd');
     y += rowH;
   }
   uiButton(pad, y + 4, w, 46, 'LAUNCH', startMission, '#ffd166', 22);
@@ -946,8 +987,8 @@ function drawPause() {
     ['RESUME', () => { paused = false; }, '#8ff'],
     [pick.invert ? 'DRAG UP: DIVE' : 'DRAG UP: CLIMB', () => { pick.invert = !pick.invert; savePick(); }, '#fff'],
     [muted ? 'SOUND: OFF' : 'SOUND: ON', () => { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.6; }, '#fff'],
-    ['RESTART MISSION', () => { score = 0; startMission(); }, '#ffd166'],
-    ['BACK TO HANGAR', () => { score = 0; openHangar(); }, '#ffd166']
+    ['RESTART', startMission, '#ffd166'],
+    ['BACK TO MAP', openMap, '#ffd166']
   ];
   items.forEach(([label, act, color], i) => uiButton(x, H * 0.32 + i * 58, w, 46, label, act, color, 17));
 }
@@ -983,18 +1024,24 @@ function frame(now) {
     if (Math.floor(time * 1.8) % 2) text('TAP TO START', W / 2, H * 0.86 - safeB, 24, '#fff');
     if (best) text('BEST ' + best.toLocaleString(), W / 2, safeT + 24, 14);
   } else if (state === 'hangar') drawHangar();
+  else if (state === 'map') drawMap();
+  else if (state === 'daily') drawDaily();
+  else if (state === 'awards') drawAwards();
   else if (state === 'launch') {
     text(stateT < 0.8 ? 'CATAPULT ARMED' : 'LAUNCH!', W / 2, H * 0.22, stateT < 0.8 ? 22 : 38, '#ffd166');
   } else if (state === 'fight' || state === 'clear') {
     drawHUD();
+    if (mode === 'training') drawLesson();
     if (state === 'clear' && stateT > 1) { text('AIRSPACE CLEAR', W / 2, H * 0.3, fit('AIRSPACE CLEAR', 32), '#9f9'); text('Returning to carrier', W / 2, H * 0.3 + 30, 15); }
   } else if (state === 'land') drawLandingHUD();
   else if (state === 'over') {
-    panel([['SHOT DOWN', 40, '#ff5d5d'], [`Score ${score.toLocaleString()}`, 24], [`Best ${best.toLocaleString()}`, 16, '#ffd166'], ['', 20], [stateT > 1 ? 'Tap for the hangar' : ' ', 18]]);
+    panel([['SHOT DOWN', 40, '#ff5d5d'], [`Score ${score.toLocaleString()}`, 24], [`Best ${best.toLocaleString()}`, 16, '#ffd166'], ['', 20], [stateT > 1 ? 'Tap for the map' : ' ', 18]]);
   } else if (state === 'debrief') {
-    panel([['MISSION COMPLETE', 30, '#9f9'], [land.grade.name, 20, land.grade.color], [`Hull bonus +${land.bonus}`, 16], [`Score ${score.toLocaleString()}`, 26], ['', 24], [stateT > 1 ? 'Tap for the hangar' : ' ', 18, '#8ff']]);
+    panel([['MISSION COMPLETE', 30, '#9f9'], [land.medal ? MEDALS[land.medal] + ' MEDAL' : 'DAILY DONE', 22, MEDAL_COLOR[land.medal || 3]],
+      [land.grade.name, 18, land.grade.color], [`Hull bonus +${land.bonus}`, 16], [`Score ${score.toLocaleString()}`, 26], ['', 24], [stateT > 1 ? 'Tap for the map' : ' ', 18, '#8ff']]);
   }
   texts.forEach(t => { g.globalAlpha = Math.min(1, t.t * 3); if (!paused) text(t.text, W / 2, H * (state === 'land' ? 0.34 : 0.27) + t.slot * 26, fit(t.text, 21), t.color); g.globalAlpha = 1; });
+  if (lightning > 0 && !paused) { g.fillStyle = `rgba(200,215,255,${lightning})`; g.fillRect(0, 0, W, H); }
   if (paused) drawPause();
   requestAnimationFrame(frame);
 }
@@ -1005,7 +1052,7 @@ glCanvas.addEventListener('webglcontextrestored', () => location.reload());
 // keep mission and score if the hosted page reloads to a new version
 const hot = window.claude?.hot;
 hot?.snapshot(() => ({ level, score: state === 'over' ? 0 : score }));
-const restore = d => { if (d && (d.level || d.score)) { level = d.level | 0; score = d.score | 0; openHangar(); } };
+const restore = d => { if (d && d.level) { level = d.level | 0; openHangar(); } };
 hot?.ready ? hot.ready(restore) : restore(hot?.data);
 </script>
 </body>

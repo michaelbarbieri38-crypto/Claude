@@ -24,7 +24,16 @@ then visit `http://<your-computer's-IP>:8000` on the phone. "Add to Home Screen"
 
 ## A mission
 
-Pick a jet and loadout in the hangar, launch from the carrier, dogfight the bandits and their ace, then fly the approach and land. Red arrows and the radar show where enemies are. There are six missions. Missions four and five have heavy bombers with tail guns (attack from the side or above), and mission six has a drone swarm. After the sixth they repeat and get harder.
+Pick a jet and loadout in the hangar, launch from the carrier, dogfight the bandits and their ace, then fly the approach and land. Red arrows and the radar show where enemies are. There are seven missions, ending in a night storm. Missions four and five have heavy bombers with tail guns (attack from the side or above), and mission six has a drone swarm. After the seventh they repeat and get harder.
+
+## Career
+
+- **Campaign map:** missions unlock in order. Each awards a medal: bronze to finish, silver with half your hull, gold with three quarters and a good landing. Finish them all to unlock veteran difficulty.
+- **Flight training:** eight short lessons, from the map.
+- **Daily challenge:** a new mission, loadout and twist each day, with a streak.
+- **Awards and paint:** ten achievements; they and your medals unlock paint schemes.
+
+Progress is saved in the browser.
 
 ## Jets and loadouts
 
