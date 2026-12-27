@@ -60,7 +60,7 @@ if(box){
   var now=+parts.hour*60 + +parts.minute, open=false;
   week[today].forEach(function(r){ if(now>=r[0] && (r[1]>r[0] ? now<r[1] : true)) open=true; });
   week[(today+6)%7].forEach(function(r){ if(r[1]<=r[0] && now<r[1]) open=true; });
-  box.textContent=(open?'Open now':'Closed now')+' (by listed hours; holidays may differ)';
+  box.textContent=(open?box.dataset.open:box.dataset.closed)+' '+box.dataset.note;
   box.hidden=false;
 }
 document.querySelectorAll('[data-theme-pick]').forEach(function(b){

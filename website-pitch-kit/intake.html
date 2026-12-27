@@ -27,6 +27,7 @@ Nothing is uploaded: the button saves a file on this device.</p>
 <label>Type of business<select name="industry">
 <option value="general">General</option><option value="restaurant">Restaurant</option><option value="auto">Auto shop</option>
 <option value="salon">Salon or barber</option><option value="retail">Shop</option><option value="contractor">Contractor</option></select></label>
+<label>Page language<select name="lang"><option value="">English</option><option value="es">Spanish</option></select></label>
 <label>One-line tagline<input name="tagline"></label>
 <label>About (the owner's words)<textarea name="about" rows="3"></textarea></label>
 <label>Phone<input name="phone" type="tel"></label>
@@ -51,7 +52,7 @@ document.getElementById('days').innerHTML=DAYS.map(function(d){
 function lines(text){return text.split('\n').map(function(l){return l.trim()}).filter(Boolean)}
 function collect(f){
   var out={}, v=function(n){return f.elements[n].value.trim()};
-  ['name','industry','tagline','about','phone','address','email','order_url','booking_url','facebook_url','instagram_url'].forEach(function(n){if(v(n))out[n]=v(n)});
+  ['name','industry','lang','tagline','about','phone','address','email','order_url','booking_url','facebook_url','instagram_url'].forEach(function(n){if(v(n))out[n]=v(n)});
   var services=lines(v('services')).map(function(l){
     var i=l.indexOf(':');return i<0?{title:l}:{title:l.slice(0,i).trim(),detail:l.slice(i+1).trim()}});
   if(services.length)out.services=services;

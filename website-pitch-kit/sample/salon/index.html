@@ -46,7 +46,7 @@ footer{text-align:center;padding:20px 20px 96px;font-size:14px}
 <a class="skip" href="#main">Skip to content</a>
 <div class="notice">Unofficial mock-up. This sample was not made or approved by Sample Studio. Details may be wrong.</div>
 <header><h1>Sample Studio</h1><p>Demo salon or barber page</p><div class="buttons"><span class="btn">Call button goes here</span></div></header>
-<main id="main"><section id="menu"><h2>Price list</h2><h3>Cuts</h3><ul class="menu"><li><div class="row"><span>Sample cut</span><span class="price">$0.00</span></div></li><li><div class="row"><span>Sample trim</span><span class="price">$0.00</span></div></li></ul></section><section id="about"><h2>About</h2><p>Demo content for an invented business.</p></section><section id="hours"><h2>Hours</h2><p id="open-now" class="status" hidden data-tz="America/New_York" data-week="[[[600, 1140]], [[600, 1140]], [[600, 1140]], [[600, 1140]], [[600, 1140]], [[600, 1140]], []]"></p><table><tr><th>Monday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Tuesday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Wednesday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Thursday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Friday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Saturday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Sunday</th><td>Closed</td></tr></table></section></main>
+<main id="main"><section id="menu"><h2>Price list</h2><h3>Cuts</h3><ul class="menu"><li><div class="row"><span>Sample cut</span><span class="price">$0.00</span></div></li><li><div class="row"><span>Sample trim</span><span class="price">$0.00</span></div></li></ul></section><section id="about"><h2>About</h2><p>Demo content for an invented business.</p></section><section id="hours"><h2>Hours</h2><p id="open-now" class="status" hidden data-tz="America/New_York" data-week="[[[600, 1140]], [[600, 1140]], [[600, 1140]], [[600, 1140]], [[600, 1140]], [[600, 1140]], []]" data-open="Open now" data-closed="Closed now" data-note="(by listed hours; holidays may differ)"></p><table><tr><th>Monday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Tuesday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Wednesday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Thursday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Friday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Saturday</th><td>10:00 AM to 7:00 PM</td></tr><tr><th>Sunday</th><td>Closed</td></tr></table></section></main>
 <footer><p>Unofficial mock-up. This sample was not made or approved by Sample Studio. Details may be wrong.</p><p class="picker">Preview colours: <button type="button" data-theme-pick="harbor">Harbor</button><button type="button" data-theme-pick="salsa">Salsa</button><button type="button" data-theme-pick="garage">Garage</button><button type="button" data-theme-pick="forest">Forest</button><button type="button" data-theme-pick="plum">Plum</button><button type="button" data-theme-pick="slate">Slate</button></p></footer>
 
 <script>
@@ -60,7 +60,7 @@ if(box){
   var now=+parts.hour*60 + +parts.minute, open=false;
   week[today].forEach(function(r){ if(now>=r[0] && (r[1]>r[0] ? now<r[1] : true)) open=true; });
   week[(today+6)%7].forEach(function(r){ if(r[1]<=r[0] && now<r[1]) open=true; });
-  box.textContent=(open?'Open now':'Closed now')+' (by listed hours; holidays may differ)';
+  box.textContent=(open?box.dataset.open:box.dataset.closed)+' '+box.dataset.note;
   box.hidden=false;
 }
 document.querySelectorAll('[data-theme-pick]').forEach(function(b){

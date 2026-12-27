@@ -2,3 +2,5 @@ client*.json
 out/
 __pycache__/
 prospects.csv
+me.json
+flyer.html

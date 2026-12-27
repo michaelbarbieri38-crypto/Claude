@@ -37,7 +37,28 @@ KNOWN = {
     "name", "industry", "theme", "tagline", "announcement", "about", "phone", "email", "address",
     "order_url", "booking_url", "facebook_url", "instagram_url", "services", "services_heading",
     "highlights", "highlights_heading", "menu", "menu_heading", "photos", "hours", "timezone",
-    "faq", "approval",
+    "faq", "approval", "lang",
+}
+
+STRINGS = {
+    "en": {},
+    "es": {
+        "What we offer": "Lo que ofrecemos", "Good to know": "Información útil", "Services": "Servicios",
+        "What we carry": "Lo que vendemos", "What we do": "Lo que hacemos", "About": "Acerca de",
+        "Highlights": "Destacados", "Menu": "Menú", "Photos": "Fotos", "Hours": "Horario",
+        "Questions": "Preguntas", "Find us": "Cómo llegar", "Closed": "Cerrado", "to": "a",
+        "Call": "Llamar", "Order": "Pedir", "Order online": "Pedir en línea", "Book": "Reservar",
+        "Book a time": "Reservar una cita", "Directions": "Ubicación", "Email": "Correo",
+        "Open now": "Abierto ahora", "Closed now": "Cerrado ahora",
+        "(by listed hours; holidays may differ)": "(según el horario; puede cambiar en días festivos)",
+        "Skip to content": "Ir al contenido", "Preview colours": "Probar colores",
+        "Quick actions": "Acciones rápidas", "Call button goes here": "Aquí va el botón para llamar",
+        "Monday": "Lunes", "Tuesday": "Martes", "Wednesday": "Miércoles", "Thursday": "Jueves",
+        "Friday": "Viernes", "Saturday": "Sábado", "Sunday": "Domingo",
+        "Unofficial mock-up. This sample was not made or approved by {name}. Details may be wrong.":
+            "Muestra no oficial. {name} no ha hecho ni aprobado esta muestra. Los datos pueden tener errores.",
+        "(unofficial mock-up)": "(muestra no oficial)",
+    },
 }
 
 SCRIPT = """
@@ -51,7 +72,7 @@ if(box){
   var now=+parts.hour*60 + +parts.minute, open=false;
   week[today].forEach(function(r){ if(now>=r[0] && (r[1]>r[0] ? now<r[1] : true)) open=true; });
   week[(today+6)%7].forEach(function(r){ if(r[1]<=r[0] && now<r[1]) open=true; });
-  box.textContent=(open?'Open now':'Closed now')+' (by listed hours; holidays may differ)';
+  box.textContent=(open?box.dataset.open:box.dataset.closed)+' '+box.dataset.note;
   box.hidden=false;
 }
 document.querySelectorAll('[data-theme-pick]').forEach(function(b){
@@ -131,6 +152,8 @@ def check(b):
         raise BuildError(f"'industry' must be one of: {', '.join(INDUSTRIES)}")
     if b.get("theme") and b["theme"] not in THEMES:
         raise BuildError(f"'theme' must be one of: {', '.join(THEMES)}")
+    if b.get("lang", "en") not in STRINGS:
+        raise BuildError(f"'lang' must be one of: {', '.join(STRINGS)}")
     check_shapes(b)
 
 
@@ -145,7 +168,13 @@ def week_of(hours):
     return week if all(day in hours for day in DAYS) else None
 
 
+def words(b):
+    table = STRINGS[b.get("lang", "en")]
+    return lambda text: table.get(text, text)
+
+
 def hours_section(b):
+    t = words(b)
     hours = b.get("hours")
     if not hours:
         return ""
@@ -156,15 +185,16 @@ def hours_section(b):
         for day, label in zip(DAYS, DAY_NAMES):
             if day not in hours:
                 continue
-            text = ", ".join(f"{clock(minutes(a))} to {clock(minutes(z))}" for a, z in hours[day]) or "Closed"
-            rows.append((label, text))
+            text = ", ".join(f"{clock(minutes(a))} {t('to')} {clock(minutes(z))}" for a, z in hours[day]) or t("Closed")
+            rows.append((t(label), text))
         if week:
             status = (f'<p id="open-now" class="status" hidden data-tz="{esc(b.get("timezone", "America/New_York"))}" '
-                      f'data-week="{esc(json.dumps(week))}"></p>')
+                      f'data-week="{esc(json.dumps(week))}" data-open="{esc(t("Open now"))}" '
+                      f'data-closed="{esc(t("Closed now"))}" data-note="{esc(t("(by listed hours; holidays may differ)"))}"></p>')
     else:
         rows = hours
-    body = "".join(f"<tr><th>{esc(d)}</th><td>{esc(t)}</td></tr>" for d, t in rows)
-    return f'<section id="hours"><h2>Hours</h2>{status}<table>{body}</table></section>'
+    body = "".join(f"<tr><th>{esc(d)}</th><td>{esc(text)}</td></tr>" for d, text in rows)
+    return f'<section id="hours"><h2>{esc(t("Hours"))}</h2>{status}<table>{body}</table></section>'
 
 
 def section(anchor, title, inner):
@@ -180,7 +210,7 @@ def menu_section(b):
                 f'<p class="note">{esc(item["note"])}</p>' if item.get("note") else "")
             for item in group.get("items", []))
         groups.append(f'<h3>{esc(group["section"])}</h3><ul class="menu">{items}</ul>')
-    return section("menu", b.get("menu_heading", "Menu"), "".join(groups)) if groups else ""
+    return section("menu", b.get("menu_heading", words(b)("Menu")), "".join(groups)) if groups else ""
 
 
 def photo_section(b):
@@ -189,7 +219,7 @@ def photo_section(b):
         if not str(photo.get("alt", "")).strip():
             raise BuildError("Every photo needs 'alt' text describing it")
         figures.append(f'<img src="photos/{number}{Path(photo["file"]).suffix.lower()}" alt="{esc(photo["alt"])}" loading="lazy">')
-    return section("photos", "Photos", f'<div class="gallery">{"".join(figures)}</div>') if figures else ""
+    return section("photos", words(b)("Photos"), f'<div class="gallery">{"".join(figures)}</div>') if figures else ""
 
 
 def copy_photos(b, source_dir, out_dir):
@@ -213,19 +243,20 @@ def copy_photos(b, source_dir, out_dir):
 
 def actions(b):
     """(url, label, short label) for each way to reach the business."""
+    t = words(b)
     found = []
     phone = str(b.get("phone", "")).strip()
     digits = re.sub(r"[^\d+]", "", phone)
     if digits:
-        found.append((f"tel:{digits}", f"Call {phone}", "Call"))
+        found.append((f"tel:{digits}", f"{t('Call')} {phone}", "Call"))
     if web_url(b.get("order_url"), "order_url"):
-        found.append((b["order_url"], "Order online", "Order"))
+        found.append((b["order_url"], t("Order online"), "Order"))
     if web_url(b.get("booking_url"), "booking_url"):
-        found.append((b["booking_url"], "Book a time", "Book"))
+        found.append((b["booking_url"], t("Book a time"), "Book"))
     if b.get("address"):
-        found.append(("https://www.google.com/maps/search/?api=1&query=" + quote(b["address"]), "Directions", "Directions"))
+        found.append(("https://www.google.com/maps/search/?api=1&query=" + quote(b["address"]), t("Directions"), "Directions"))
     if b.get("email"):
-        found.append(("mailto:" + quote(b["email"], safe="@"), "Email", "Email"))
+        found.append(("mailto:" + quote(b["email"], safe="@"), t("Email"), "Email"))
     for field, label in (("facebook_url", "Facebook"), ("instagram_url", "Instagram")):
         if web_url(b.get(field), field):
             found.append((b[field], label, label))
@@ -255,30 +286,31 @@ def build(b, approved=False):
         except ValueError:
             raise BuildError("'approval.date' must look like 2027-01-15")
 
+    t = words(b)
     reach = actions(b)
     buttons = "".join(f'<a class="btn" href="{esc(u)}">{esc(label)}</a>' for u, label, _ in reach)
     if not reach and not approved:
-        buttons = '<span class="btn">Call button goes here</span>'
+        buttons = f'<span class="btn">{esc(t("Call button goes here"))}</span>'
     quick = [r for r in reach if r[2] in ("Call", "Order", "Book", "Directions")][:3]
-    bar = ('<nav class="bar" aria-label="Quick actions">' +
-           "".join(f'<a href="{esc(u)}">{esc(short)}</a>' for u, _, short in quick) + "</nav>") if quick else ""
+    bar = (f'<nav class="bar" aria-label="{esc(t("Quick actions"))}">' +
+           "".join(f'<a href="{esc(u)}">{esc(t(short))}</a>' for u, _, short in quick) + "</nav>") if quick else ""
 
     built = {
-        "about": section("about", "About", f"<p>{esc(b['about'])}</p>") if b.get("about") else "",
-        "services": section("services", b.get("services_heading", services_title), '<ul class="cards">' + "".join(
+        "about": section("about", t("About"), f"<p>{esc(b['about'])}</p>") if b.get("about") else "",
+        "services": section("services", b.get("services_heading", t(services_title)), '<ul class="cards">' + "".join(
             f"<li><h3>{esc(s['title'])}</h3><p>{esc(s.get('detail', ''))}</p></li>" for s in b["services"]) + "</ul>")
         if b.get("services") else "",
-        "highlights": section("highlights", b.get("highlights_heading", "Highlights"), '<ul class="chips">' + "".join(
+        "highlights": section("highlights", b.get("highlights_heading", t("Highlights")), '<ul class="chips">' + "".join(
             f"<li>{esc(h)}</li>" for h in b["highlights"]) + "</ul>") if b.get("highlights") else "",
         "menu": menu_section(b),
         "photos": photo_section(b),
         "hours": hours_section(b),
-        "faq": section("faq", "Questions", "".join(
+        "faq": section("faq", t("Questions"), "".join(
             f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in b["faq"])) if b.get("faq") else "",
-        "find": section("find", "Find us", f"<p>{esc(b['address'])}</p>") if b.get("address") else "",
+        "find": section("find", t("Find us"), f"<p>{esc(b['address'])}</p>") if b.get("address") else "",
     }
 
-    notice = f"Unofficial mock-up. This sample was not made or approved by {name}. Details may be wrong."
+    notice = t("Unofficial mock-up. This sample was not made or approved by {name}. Details may be wrong.").replace("{name}", name)
     description = b.get("tagline") or name
     if approved:
         head = (f'<title>{esc(name)}</title><meta name="description" content="{esc(description)}">'
@@ -286,17 +318,17 @@ def build(b, approved=False):
                 + structured_data(b))
         banner = foot = picker = ""
     else:
-        head = f'<meta name="robots" content="noindex, nofollow"><title>{esc(name)} (unofficial mock-up)</title>'
+        head = f'<meta name="robots" content="noindex, nofollow"><title>{esc(name)} {esc(t("(unofficial mock-up)"))}</title>'
         banner = f'<div class="notice">{esc(notice)}</div>'
         foot = f"<p>{esc(notice)}</p>"
-        picker = '<p class="picker">Preview colours: ' + "".join(
+        picker = f'<p class="picker">{esc(t("Preview colours"))}: ' + "".join(
             f'<button type="button" data-theme-pick="{key}">{esc(value["label"])}</button>' for key, value in THEMES.items()) + "</p>"
 
     announcement = f'<p class="announce">{esc(b["announcement"])}</p>' if b.get("announcement") else ""
     tagline = f"<p>{esc(b['tagline'])}</p>" if b.get("tagline") else ""
     body = "".join(built[key] for key in order)
     return f"""<!DOCTYPE html>
-<html lang="en" data-theme="{theme}">
+<html lang="{b.get("lang", "en")}" data-theme="{theme}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -304,7 +336,7 @@ def build(b, approved=False):
 <style>{CSS}</style>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{esc(t("Skip to content"))}</a>
 {banner}
 <header><h1>{esc(name)}</h1>{tagline}<div class="buttons">{buttons}</div></header>
 <main id="main">{announcement}{body}</main>

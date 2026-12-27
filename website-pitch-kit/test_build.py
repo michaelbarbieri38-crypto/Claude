@@ -106,6 +106,13 @@ class BuildTests(unittest.TestCase):
         self.assertIsNone(next_due({"first_contact": "2026-01-01", "reply": "no thanks"}))
         self.assertIsNone(next_due({"first_contact": "2026-01-01", "final_note": "2026-01-20"}))
 
+    def test_spanish_page(self):
+        page = build({"name": "A", "lang": "es", "phone": "555 010 0100", "hours": {"mon": []}})
+        for text in ('lang="es"', "Muestra no oficial", "Llamar 555 010 0100", "Horario", "Lunes", "Cerrado"):
+            self.assertIn(text, page)
+        with self.assertRaises(BuildError):
+            build({"name": "A", "lang": "fr"})
+
     def test_themes_are_readable(self):
         for name, t in THEMES.items():
             with self.subTest(theme=name):
@@ -118,7 +125,7 @@ class BuildTests(unittest.TestCase):
             with self.subTest(sample=source.stem):
                 page = (HERE / "sample" / source.stem / "index.html").read_text(encoding="utf-8")
                 self.assertEqual(page, build(json.loads(source.read_text(encoding="utf-8"))))
-                self.assertIn("Unofficial mock-up", page)
+                self.assertRegex(page, "Unofficial mock-up|Muestra no oficial")
 
 
 if __name__ == "__main__":

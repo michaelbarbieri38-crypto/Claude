@@ -1,0 +1,58 @@
+{
+  "name": "Cocina de Muestra",
+  "industry": "restaurant",
+  "lang": "es",
+  "theme": "salsa",
+  "tagline": "Página de demostración de un negocio inventado",
+  "hours": {
+    "mon": [],
+    "tue": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "wed": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "thu": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "fri": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "sat": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "sun": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ]
+  },
+  "menu": [
+    {
+      "section": "Entradas",
+      "items": [
+        {
+          "name": "Entrada de muestra",
+          "price": "$0.00",
+          "note": "Descripción corta"
+        }
+      ]
+    }
+  ]
+}
