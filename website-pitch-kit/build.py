@@ -89,6 +89,36 @@ def clock(total):
     return f"{hour % 12 or 12}:{minute:02d} {'AM' if hour < 12 else 'PM'}"
 
 
+# field: list of dicts with these required keys (lists of plain text use None)
+LISTS = {"services": ("title",), "menu": ("section",), "photos": ("file",), "highlights": None}
+
+
+def check_shapes(b):
+    for field, keys in LISTS.items():
+        value = b.get(field)
+        if value is None:
+            continue
+        if not isinstance(value, list):
+            raise BuildError(f"'{field}' must be a list")
+        for entry in value:
+            if keys is None and not isinstance(entry, str):
+                raise BuildError(f"Each entry in '{field}' must be text")
+            if keys and not (isinstance(entry, dict) and all(k in entry for k in keys)):
+                raise BuildError(f"Each entry in '{field}' needs: {', '.join(keys)}")
+    for group in b.get("menu") or []:
+        if not all(isinstance(i, dict) and "name" in i for i in group.get("items", [])):
+            raise BuildError("Each menu item needs a 'name'")
+    for field, value in (("faq", b.get("faq")), ("hours", b.get("hours"))):
+        if value is None or (field == "hours" and isinstance(value, dict)):
+            continue
+        if not (isinstance(value, list) and all(isinstance(p, list) and len(p) == 2 for p in value)):
+            raise BuildError(f"'{field}' must be a list of pairs")
+    if isinstance(b.get("hours"), dict):
+        for day, ranges in b["hours"].items():
+            if not (isinstance(ranges, list) and all(isinstance(r, list) and len(r) == 2 for r in ranges)):
+                raise BuildError(f"'hours.{day}' must look like [[\"09:00\", \"17:00\"]] or []")
+
+
 def check(b):
     if not isinstance(b, dict):
         raise BuildError("The file must hold one JSON object")
@@ -101,6 +131,7 @@ def check(b):
         raise BuildError(f"'industry' must be one of: {', '.join(INDUSTRIES)}")
     if b.get("theme") and b["theme"] not in THEMES:
         raise BuildError(f"'theme' must be one of: {', '.join(THEMES)}")
+    check_shapes(b)
 
 
 def week_of(hours):
@@ -162,6 +193,13 @@ def photo_section(b):
 
 
 def copy_photos(b, source_dir, out_dir):
+    folder = Path(out_dir, "photos")
+    if any(Path(source_dir, p["file"]).resolve().parent == folder.resolve() for p in b.get("photos") or []):
+        raise BuildError("Keep source photos outside the output 'photos' folder")
+    # Drop copies from an earlier build so a removed photo is not published.
+    for old in folder.glob("*"):
+        if re.fullmatch(r"\d+\.(jpg|jpeg|png|webp)", old.name):
+            old.unlink()
     for number, photo in enumerate(b.get("photos") or [], 1):
         source = Path(source_dir, photo["file"])
         suffix = source.suffix.lower()

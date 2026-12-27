@@ -3,7 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import datetime
+
 from build import BuildError, build, build_file
+from check import report
+from followups import next_due
 from styles import THEMES
 
 HERE = Path(__file__).parent
@@ -69,6 +73,38 @@ class BuildTests(unittest.TestCase):
             Path(folder, "c.json").write_text(json.dumps({"name": "A", "photos": [{"file": "p.JPG", "alt": "Front"}]}))
             build_file(Path(folder, "c.json"), Path(folder, "out", "index.html"))
             self.assertTrue(Path(folder, "out", "photos", "1.jpg").is_file())
+
+    def test_wrong_shapes_give_a_clear_error(self):
+        for data in ({"highlights": "Parking"}, {"services": ["Tires"]}, {"menu": [{"section": "A", "items": ["x"]}]},
+                     {"photos": ["a.jpg"]}, {"faq": [["only a question"]]}, {"hours": ["Mon 9-5"]},
+                     {"hours": {"mon": "9-5"}}):
+            with self.subTest(data=data), self.assertRaises(BuildError):
+                build({"name": "A", **data})
+
+    def test_removed_photo_is_not_left_behind(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, out = Path(folder, "c.json"), Path(folder, "out", "index.html")
+            Path(folder, "p.jpg").write_bytes(b"x")
+            source.write_text(json.dumps({"name": "A", "photos": [{"file": "p.jpg", "alt": "Front"}]}))
+            build_file(source, out)
+            source.write_text(json.dumps({"name": "A"}))
+            build_file(source, out)
+            self.assertFalse(Path(folder, "out", "photos", "1.jpg").exists())
+
+    def test_readiness_report(self):
+        must, _ = report({"name": "A", "tagline": "Lorem"})
+        self.assertTrue(any("placeholder" in m for m in must))
+        self.assertTrue(any("phone" in m for m in must))
+        full = {"name": "Acme", "phone": "(555) 010-0100", "approval": {"by": "O", "date": "2027-01-01"}}
+        self.assertEqual(report(full)[0], [])
+
+    def test_follow_up_schedule(self):
+        day = datetime.date.fromisoformat
+        self.assertEqual(next_due({"first_contact": "2026-01-01"}), (day("2026-01-08"), "follow-up"))
+        self.assertEqual(next_due({"first_contact": "2026-01-01", "follow_up_1": "2026-01-09"}),
+                         (day("2026-01-16"), "final note"))
+        self.assertIsNone(next_due({"first_contact": "2026-01-01", "reply": "no thanks"}))
+        self.assertIsNone(next_due({"first_contact": "2026-01-01", "final_note": "2026-01-20"}))
 
     def test_themes_are_readable(self):
         for name, t in THEMES.items():

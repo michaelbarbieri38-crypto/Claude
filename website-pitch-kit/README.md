@@ -7,6 +7,9 @@ Make a phone-friendly sample page for a local business, pitch it, and launch it.
 2. `python3 build.py client.json out/index.html`
 3. Open `out/index.html` on a phone.
 
+`python3 check.py client.json` lists what is missing. `node shots.js out/index.html out`
+saves phone and desktop pictures.
+
 After the owner approves in writing, add `approval` to the file and rebuild with `--approved`.
 
 ## What's here
@@ -15,6 +18,7 @@ After the owner approves in writing, add `approval` to the file and rebuild with
 | `build.py`, `styles.py` | Page builder and six colour themes |
 | `examples/` | Demo client files: restaurant, auto, hobby shop, salon, contractor |
 | `sample/index.html` | Gallery of the demo pages (rebuild with `python3 gallery.py`) |
+| `followups.py` | Who is due a follow-up, from a private `prospects.csv`. Sends nothing |
 | `intake.html` | Offline form that writes a client file |
 | `docs/` | Questions, pitch, proposal, approval, launch checklist, replies, prospect list |
 | `price-sheet.template.md` | Fill in your own prices |
