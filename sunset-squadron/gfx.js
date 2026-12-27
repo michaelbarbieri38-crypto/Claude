@@ -424,6 +424,27 @@ const GFX = (() => {
     }
     return b.upload();
   }
+  // Four-engine heavy bomber, in the same units (wingspan about 1.5).
+  function buildBomber() {
+    const b = new Builder();
+    b.loft([[.62,.004,.004,0], [.54,.045,.045,0], [.38,.075,.072,0], [-.2,.075,.072,0], [-.48,.045,.045,.012], [-.66,.012,.012,.03]], 0, 18, .9, 2);
+    b.loft([[.5,.003,.003,.04], [.44,.042,.026,.05], [.36,.045,.024,.058], [.3,.004,.004,.066]], 3, 14, 1);
+    for (const s of [-1, 1]) {
+      const P = (x, y, z) => [x * s, y, z];
+      b.prism([P(.06,.05,.17), P(.75,.03,-.13), P(.75,.03,-.24), P(.06,.05,-.12)], [P(.06,.022,.17), P(.75,.022,-.13), P(.75,.022,-.24), P(.06,.022,-.12)], 1);
+      b.prism([P(.04,.03,-.45), P(.3,.03,-.6), P(.3,.03,-.67), P(.04,.03,-.6)], [P(.04,.016,-.45), P(.3,.022,-.6), P(.3,.022,-.67), P(.04,.016,-.6)], 1);
+      for (const [x, z] of [[.24, .08], [.46, -.01]]) {
+        b.loft([[z+.1,.03,.03,0,x*s], [z+.06,.038,.038,0,x*s], [z-.14,.032,.032,0,x*s], [z-.18,.022,.022,0,x*s]], 0, 12, 1);
+        b.loft([[z+.101,.026,.026,0,x*s], [z+.104,.025,.025,0,x*s]], 2, 12, 1, 2);
+        b.loft([[z-.181,.019,.019,0,x*s], [z-.184,.018,.018,0,x*s]], 2, 12, 1, 2);
+      }
+      b.prism([P(.72,.034,-.13), P(.76,.034,-.14), P(.76,.034,-.24), P(.72,.034,-.23)], [P(.72,.02,-.13), P(.76,.02,-.14), P(.76,.02,-.24), P(.72,.02,-.23)], 4);
+    }
+    const fin = x => [[x,.06,-.4], [x,.3,-.6], [x,.3,-.68], [x,.05,-.62]];
+    b.prism(fin(-.012), fin(.012), 0);
+    return b.upload();
+  }
+
   // Wheels touch y = -GEAR in model units.
   const GEAR = .15;
   function buildGear() {
@@ -682,6 +703,7 @@ const GFX = (() => {
     olive: livery(['#8f9a7c', '#788366', '#353a30', '#8fe0ff', '#f2d14a', '#8d8580']),
     sand: livery(['#c9b08a', '#b09873', '#4c4335', '#9fd8ff', '#2aa6a0', '#8d8580']),
     white: livery(['#d8dce4', '#b9c0cc', '#3a4048', '#ff9a3d', '#d8323c', '#8d8580']),
+    bomber: livery(['#56604f', '#495243', '#1d211b', '#7ff0ff', '#e0742a', '#6d665f']),
     ship: livery(['#8b919c', '#767c88', '#3a3e46', '#8fd8ff', '#d9a23a', '#8a8480']),
     deck: livery(['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff'])
   };
@@ -694,7 +716,7 @@ const GFX = (() => {
     prog.sky = program(FULL_VS, SKY_FS); prog.cloud = program(FULL_VS, CLOUD_FS); prog.bg = program(FULL_VS, BG_FS);
     prog.mesh = program(MESH_VS, MESH_FS); prog.part = program(PART_VS, PART_FS); prog.post = program(FULL_VS, POST_FS);
     quadVao = gl.createVertexArray();
-    AIRFRAMES.forEach((a, i) => { mesh['jet' + i] = buildJet(a); }); mesh.gear = buildGear(); mesh.missile = buildMissile(); Object.assign(mesh, buildCarrier());
+    AIRFRAMES.forEach((a, i) => { mesh['jet' + i] = buildJet(a); }); mesh.gear = buildGear(); mesh.bomber = buildBomber(); mesh.missile = buildMissile(); Object.assign(mesh, buildCarrier());
     tex.air = airframe(); tex.deck = flightDeck(); tex.noise = cloudNoise();
     tex.env = target(512, 256, true);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);

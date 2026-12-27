@@ -24,7 +24,7 @@ then visit `http://<your-computer's-IP>:8000` on the phone. "Add to Home Screen"
 
 ## A mission
 
-Pick a jet and loadout in the hangar, launch from the carrier, dogfight the bandits and their ace, then fly the approach and land. Red arrows and the radar show where enemies are. There are three missions; after the third they repeat and get harder.
+Pick a jet and loadout in the hangar, launch from the carrier, dogfight the bandits and their ace, then fly the approach and land. Red arrows and the radar show where enemies are. There are five missions, the last two with heavy bombers that have tail guns (attack from the side or above); after the fifth they repeat and get harder.
 
 ## Jets and loadouts
 

@@ -147,7 +147,9 @@ const SLOTS = [['jet', 'JET', JETS], ['msl', 'MISSILES', MISSILES], ['gun', 'GUN
 const MISSIONS = [
   { name: 'FIRST LIGHT', brief: 'Intercept the scouts.', kills: 5, max: 2, fireEvery: 7, aceHp: 45, elevation: 5, azimuth: -30, mie: 8e-6, exposure: 0.8, cover: 0.5 },
   { name: 'HIGH NOON', brief: 'Break up the strike group.', kills: 7, max: 3, fireEvery: 6, aceHp: 65, elevation: 38, azimuth: 60, mie: 4e-6, exposure: 0.65, cover: 0.46 },
-  { name: 'LAST LIGHT', brief: 'Their ace is waiting.', kills: 9, max: 3, fireEvery: 5, aceHp: 90, elevation: 1.6, azimuth: 150, mie: 14e-6, exposure: 1.05, cover: 0.55 }
+  { name: 'LAST LIGHT', brief: 'Their ace is waiting.', kills: 9, max: 3, fireEvery: 5, aceHp: 90, elevation: 1.6, azimuth: 150, mie: 14e-6, exposure: 1.05, cover: 0.55 },
+  { name: 'IRON TIDE', brief: 'Heavy bombers are heading for the fleet.', kills: 7, max: 3, bombers: 2, fireEvery: 6.5, aceHp: 70, elevation: 16, azimuth: -90, mie: 20e-6, exposure: 0.72, cover: 0.62 },
+  { name: 'LONG SHADOW', brief: 'One last raid at the edge of night.', kills: 8, max: 3, bombers: 3, fireEvery: 6.5, aceHp: 75, elevation: 0.3, azimuth: -20, mie: 6e-6, exposure: 1.5, cover: 0.46 }
 ];
 
 /* ---------- world ---------- */
@@ -163,7 +165,7 @@ const savePick = () => { try { localStorage.setItem('sunsetSquadronSetup', JSON.
 
 let state = 'title', stateT = 0, time = 0, score = 0, best = store.get(), level = 0, paused = false;
 let player = null, enemies = [], shots = [], missiles = [], hostile = [], flares = [], texts = [];
-let spawnT = 0, kills = 0, lockTarget = null, lockT = 0, shake = 0, flash = 0, gunT = 0, beepT = 0, aceSpawned = false, land = null;
+let spawnT = 0, spawned = 0, kills = 0, lockTarget = null, lockT = 0, shake = 0, flash = 0, gunT = 0, beepT = 0, aceSpawned = false, land = null;
 let sortie = MISSIONS[0], cam = { pos: [0, 200, 0], ...GFX.basis(0), c: [0, 0] }, camYaw = 0, camPitch = 0;
 const keys = {}, pointers = new Map(), held = { boost: false, brake: false }, stick = { x: 0, y: 0 };
 let hits = [];   // tappable areas drawn this frame
@@ -193,7 +195,7 @@ function newPlayer() {
 }
 function resetWorld() {
   enemies = []; shots = []; missiles = []; hostile = []; flares = []; texts = [];
-  spawnT = 1; kills = 0; lockTarget = null; lockT = 0; shake = 0; flash = 0; gunT = 0; beepT = 0; aceSpawned = false; land = null;
+  spawnT = 1; kills = 0; spawned = 0; lockTarget = null; lockT = 0; shake = 0; flash = 0; gunT = 0; beepT = 0; aceSpawned = false; land = null;
   pointers.clear(); held.boost = held.brake = false; stick.x = stick.y = 0;
   if (has3d) GFX.clearParticles();
 }
@@ -350,9 +352,9 @@ function damageEnemy(e, d) {
   e.hp -= d; e.flashT = 0.1;
   if (e.hp > 0) return;
   e.dead = true; kills++;
-  const pts = e.ace ? 2000 : 150; score += pts;
-  boom(e.p, e.ace ? 90 : 30, e.ace ? 2.4 : 1.4);
-  say(e.ace ? 'ACE DOWN!' : 'SPLASH ONE  +' + pts, e.ace ? '#ffd166' : '#fff', e.ace ? 2.5 : 1.2);
+  const pts = e.ace ? 2000 : e.bomber ? 500 : 150; score += pts;
+  boom(e.p, e.ace || e.bomber ? 90 : 30, e.ace || e.bomber ? 2.4 : 1.4);
+  say(e.ace ? 'ACE DOWN!' : (e.bomber ? 'BOMBER DOWN  +' : 'SPLASH ONE  +') + pts, e.ace ? '#ffd166' : '#fff', e.ace ? 2.5 : 1.2);
   buzz(e.ace ? 200 : 40);
   if (!e.ace && kills % 2 === 0) {
     player.msl = Math.min(player.maxMsl, player.msl + Math.ceil(player.maxMsl * 0.25));
@@ -403,10 +405,34 @@ function flyPlayer(dt) {
 function spawnEnemy(ace) {
   const bearing = player.yaw + rand(-2.2, 2.2), d = rand(900, 1400);
   const p = [player.p[0] + Math.sin(bearing) * d, clamp(player.p[1] + rand(-90, 110), 140, 750), player.p[2] + Math.cos(bearing) * d];
-  enemies.push({ ace, p, yaw: wrap(bearing + Math.PI + rand(-.5, .5)), pitch: 0, bank: 0, vel: [0, 0, 0],
-    hp: ace ? sortie.aceHp : 10, fire: rand(3, 6), gun: 0, evade: 0, evadeCd: rand(1, 4), side: Math.random() < .5 ? -1 : 1, flashT: 0 });
+  // missions with bombers send one with every other wave until all have appeared
+  const bomber = !ace && spawned % 2 === 0 && spawned / 2 < (sortie.bombers || 0);
+  if (!ace) spawned++;
+  enemies.push({ ace, bomber, p, yaw: wrap(bearing + Math.PI + rand(-.5, .5)), pitch: 0, bank: 0, vel: [0, 0, 0],
+    hp: ace ? sortie.aceHp : bomber ? 22 : 10, fire: rand(3, 6), gun: 0, evade: 0, evadeCd: rand(1, 4), side: Math.random() < .5 ? -1 : 1, flashT: 0 });
+}
+// big and slow: holds its course, and defends itself with a tail gun
+function flyBomber(e, dt) {
+  const to = V.sub(player.p, e.p), dist = V.len(to), toDir = V.mul(to, 1 / (dist || 1));
+  e.flashT -= dt; e.gun -= dt;
+  const want = dist > 1500 ? Math.atan2(to[0], to[2]) : e.yaw + Math.sin(time * 0.3 + e.side) * 0.3;
+  const diff = wrap(want - e.yaw);
+  e.yaw = wrap(e.yaw + clamp(diff, -0.22 * dt, 0.22 * dt));
+  e.pitch = approach(e.pitch, e.p[1] < 180 ? 0.2 : e.p[1] > 600 ? -0.1 : 0, 0.2 * dt);
+  e.bank = lerp(e.bank, clamp(diff, -0.4, 0.4), 1 - Math.pow(0.1, dt));
+  e.vel = V.mul(forward(e), 125 + (dist > 1500 ? 80 : 0));
+  e.p = V.mad(e.p, e.vel, dt);
+  if (state !== 'fight') return;
+  if (dist < 26) { hurt(16); damageEnemy(e, 8); player.p = V.mad(player.p, [0, 1, 0], 30); }
+  if (e.gun <= 0 && dist < 380 && angleBetween(V.mul(forward(e), -1), toDir) < 0.6) {
+    e.gun = 0.2;
+    const vel = V.mul(V.norm(V.add(toDir, [rand(-.04, .04), rand(-.04, .04), rand(-.04, .04)])), 1000);
+    GFX.emit(5, ...e.p, ...vel, dist / 1000, 0.8, 0.8);
+    if (Math.random() < 0.25 && player.roll <= 0) hurt(1, 0);
+  }
 }
 function flyEnemy(e, dt, loop) {
+  if (e.bomber) return flyBomber(e, dt);
   const to = V.sub(player.p, e.p), dist = V.len(to), toDir = V.mul(to, 1 / (dist || 1));
   const me = forward(player), hunted = angleBetween(me, V.mul(toDir, -1)) < 0.35 && dist < 750;
   e.flashT -= dt; e.evade -= dt; e.evadeCd -= dt;
@@ -712,9 +738,15 @@ function buildScene(dt, boosting) {
     player = player || newPlayer();
     jetObjects(objects, mine([0, 300, 0], time * 0.6, 0, 0), dt, 0, true, Math.min(6, player.maxMsl));
   } else if (player && state !== 'over') {
-    for (const e of enemies) objects.push({ key: e, type: e.ace ? 'jet3' : 'jet' + (level % 3), x: e.p[0], y: e.p[1], z: e.p[2], yaw: e.yaw, pitch: e.pitch, roll: e.bank,
-      scale: e.ace ? 27 : 22, livery: e.ace ? 'ace' : 'red', flash: e.flashT > 0 ? 0.6 : 0 });
-    if (dt > 0) for (const e of enemies) burners({ ...objects.find(o => o.key === e), vel: e.vel }, 0.8, 22, dt);
+    for (const e of enemies) {
+      const o = { key: e, type: e.bomber ? 'bomber' : e.ace ? 'jet3' : 'jet' + (level % 3), x: e.p[0], y: e.p[1], z: e.p[2], yaw: e.yaw, pitch: e.pitch, roll: e.bank,
+        scale: e.bomber ? 46 : e.ace ? 27 : 22, livery: e.bomber ? 'bomber' : e.ace ? 'ace' : 'red', flash: e.flashT > 0 ? (e.bomber ? 0.12 : 0.6) : 0 };
+      objects.push(o);
+      if (dt <= 0) continue;
+      if (!e.bomber) { burners({ ...o, vel: e.vel }, 0.8, 22, dt); continue; }
+      const b = GFX.basis(e.yaw, e.pitch, e.bank);       // contrails from the four engines
+      for (const [x, z] of [[-.46, -.2], [-.24, -.1], [.24, -.1], [.46, -.2]]) GFX.emit(1, ...V.mad(V.mad(e.p, b.r, x * 46), b.f, z * 46), 0, 0, 0, 0.7, 1.2, 5);
+    }
     for (const [list, livery, size] of [[missiles, 'white', 9], [hostile, 'red', 10]]) for (const m of list) {
       objects.push({ key: m, type: 'missile', x: m.p[0], y: m.p[1], z: m.p[2], yaw: Math.atan2(m.dir[0], m.dir[2]), pitch: Math.asin(clamp(m.dir[1], -1, 1)), scale: size, livery });
     }
@@ -779,7 +811,7 @@ function drawRadar() {
     g.fillStyle = color; g.beginPath(); g.arc(x + rx * (R - 4), y - fz * (R - 4), r, 0, TAU); g.fill();
   };
   dot([0, 0, 0], '#8ff', 3);
-  for (const e of enemies) dot(e.p, e.ace ? '#ffd166' : '#ff5d5d', e.ace ? 4.5 : 3.5);
+  for (const e of enemies) dot(e.p, e.ace ? '#ffd166' : e.bomber ? '#ff9b3d' : '#ff5d5d', e.ace || e.bomber ? 4.5 : 3.5);
   for (const m of hostile) if (Math.floor(time * 8) % 2) dot(m.p, '#fff', 2);
   poly([x, y - 6, x - 4, y + 4, x + 4, y + 4], '#fff');
 }
@@ -821,14 +853,15 @@ function drawHUD() {
   g.beginPath(); g.arc(r.x, r.y, 20, 0, TAU); g.stroke();
   g.beginPath(); for (const [a, b] of [[1,0],[-1,0],[0,1],[0,-1]]) { g.moveTo(r.x + a * 14, r.y + b * 14); g.lineTo(r.x + a * 28, r.y + b * 28); } g.stroke(); g.shadowBlur = 0;
   for (const e of enemies) {
-    const s = toScreen(e.p), d = V.len(V.sub(e.p, player.p)), color = e.ace ? '#ffd166' : '#ff5d5d';
+    const s = toScreen(e.p), d = V.len(V.sub(e.p, player.p)), color = e.ace ? '#ffd166' : e.bomber ? '#ff9b3d' : '#ff5d5d';
     if (!onScreen(s)) { edgeArrow(s, color, e.ace ? 15 : 12, Math.round(d)); continue; }
-    const size = clamp(F * 13 / s.z, 13, 60);
+    const size = clamp(F * (e.bomber ? 22 : 13) / s.z, 13, 56);
     if (e === lockTarget) {
       const locked = lockT >= 1;
       brackets(s.x, s.y, size * (2 - lockT), locked ? '#ff2a2a' : '#ffd166');
       if (locked) text('LOCK', s.x, s.y - size - 12, 13, '#ff5d5d');
-    } else brackets(s.x, s.y, size, e.ace ? '#ffd166' : 'rgba(255,90,90,.85)');
+    } else brackets(s.x, s.y, size, e.ace || e.bomber ? color : 'rgba(255,90,90,.85)');
+    if (e.bomber) text('BOMBER', s.x, s.y - size * (e === lockTarget ? 2 - lockT : 1) - (e === lockTarget && lockT >= 1 ? 26 : 10), 10, color);
     text(Math.round(d), s.x, s.y + size * (e === lockTarget ? 2 - lockT : 1) + 10, 11, color);
   }
   const live = hostile.filter(m => !m.decoyed);
@@ -878,7 +911,7 @@ function drawHangar() {
   let y = bottom - 46 - 8 - rowH * 4 - 52;
   text('HANGAR', W / 2, safeT + 24, 24, '#ffd166');
   text(`MISSION ${level + 1} · ${sortie.name}`, W / 2, safeT + 50, 14);
-  text(`Down ${sortie.kills} bandits and their ace, then land.`, W / 2, safeT + 69, fit(`Down ${sortie.kills} bandits and their ace, then land.`, 12), '#dde');
+  text(`Down ${sortie.kills} ${sortie.bombers ? "bandits and bombers" : "bandits"} and their ace, then land.`, W / 2, safeT + 69, fit(`Down ${sortie.kills} ${sortie.bombers ? "bandits and bombers" : "bandits"} and their ace, then land.`, 12), '#dde');
   const jet = JETS[pick.jet], l = loadout();
   box(pad, y - 8, w, 56);
   [['SPEED', l.speed / 240], ['AGILITY', jet.turn / 1.35], ['HULL', l.maxHp / 210], ['MISSILES', l.maxMsl / 23]].forEach(([label, v], i) => {
