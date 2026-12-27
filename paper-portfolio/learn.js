@@ -36,6 +36,15 @@
     ].map(([name, how, earned]) => ({ name, how, earned: !!earned }));
   }
 
-  const api = { LESSONS, achievements };
+  // Whole shares such that selling at the exit price loses no more than riskPct of the account.
+  function positionSize(account, riskPct, entry, exit, cash) {
+    if (!(account > 0 && riskPct > 0 && riskPct <= 100 && entry > 0 && exit >= 0 && exit < entry)) return null;
+    const byRisk = Math.floor(account * riskPct / 100 / (entry - exit) + 1e-9);
+    const byCash = Math.floor(cash / entry + 1e-9);
+    const shares = Math.max(0, Math.min(byRisk, byCash));
+    return { shares, cost: shares * entry, loss: shares * (entry - exit), cashLimited: byCash < byRisk };
+  }
+
+  const api = { LESSONS, achievements, positionSize };
   if (typeof module !== 'undefined') module.exports = api; else root.PPL = api;
 })(this);

@@ -204,6 +204,17 @@ a{color:var(--s1)}
   </section>
 
   <section data-tab="learn">
+    <h2>How many shares?</h2>
+    <div class="grid">
+      <label>Price to buy at ($)<input id="szEntry" inputmode="decimal" autocomplete="off"></label>
+      <label>Price you would get out at ($)<input id="szExit" inputmode="decimal" autocomplete="off"></label>
+      <label>Most to lose (% of account)<input id="szRisk" inputmode="decimal" autocomplete="off" value="1"></label>
+    </div>
+    <p id="szOut" style="font-size:14px" role="status"></p>
+    <p class="muted">A price can jump past your exit, so the real loss can be larger.</p>
+  </section>
+
+  <section data-tab="learn">
     <h2>Trading lessons</h2>
     <div id="lessons"></div>
     <p class="muted">General education, not financial advice.</p>
@@ -324,6 +335,7 @@ function render() {
   renderWatch();
   renderLearn(r);
   markLessons();
+  size();
   renderHistory();
   freshness(r);
   if (document.activeElement !== $('start')) $('start').value = state.startCash;
@@ -783,6 +795,15 @@ $('goal').onchange = () => {
   if (!ready) return;
   state.goal = P.isPrice(v) ? v : null; save();
 };
+
+function size() {
+  const r = P.replay(state);
+  const s = L.positionSize(r.total, num($('szRisk').value), num($('szEntry').value), num($('szExit').value), r.cash);
+  $('szOut').textContent = !s ? 'Fill in both prices. The exit must be below the buy price.'
+    : s.shares ? s.shares + ' shares, costing ' + money(s.cost) + '. Getting out at your exit price would lose ' + money(s.loss) + '.' + (s.cashLimited ? ' Limited by your practice cash.' : '')
+    : 'Not even one share fits within that limit.';
+}
+for (const id of ['szEntry', 'szExit', 'szRisk']) $(id).oninput = size;
 
 // ---------- tabs ----------
 const TABS = ['portfolio', 'trade', 'ideas', 'learn'];

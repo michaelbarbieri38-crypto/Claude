@@ -134,3 +134,11 @@ test('a carried-over VOO price keeps its own date', () => {
   P.addTrade(s, buy({ voo: 680.68, date: '2026-12-27' }));
   assert.strictEqual(P.quoteAt(s.quotes, 'VOO').date, '2026-12-24');
 });
+
+test('position size', () => {
+  const { positionSize: z } = require('./learn.js');
+  assert.deepStrictEqual(z(10000, 1, 50, 45, 10000), { shares: 20, cost: 1000, loss: 100, cashLimited: false });
+  assert.strictEqual(z(10000, 5, 100, 99, 1000).shares, 10);
+  assert.strictEqual(z(10000, 1, 50, 55, 10000), null);
+  assert.strictEqual(z(100, 1, 500, 400, 100).shares, 0);
+});
