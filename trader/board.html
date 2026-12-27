@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tech Stock Board</title>
+<meta name="claude:search" content="A board of large tech stocks rated Buy, Hold or Sell by fixed chart rules. Each row shows a bar for typical downside risk and a bar for the distance to the one-year high.">
+<style>
+:root{--bg:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--line:#e4e3df;--risk:#e34948;--up:#2a78d6}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1a19;--ink:#fff;--ink2:#c3c2b7;--line:#383835;--risk:#e66767;--up:#3987e5}}
+:root[data-theme="light"]{--bg:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--line:#e4e3df;--risk:#e34948;--up:#2a78d6}
+:root[data-theme="dark"]{--bg:#1a1a19;--ink:#fff;--ink2:#c3c2b7;--line:#383835;--risk:#e66767;--up:#3987e5}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:20px 14px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:26px 0 4px}
+p,small{color:var(--ink2)}p{margin:6px 0}
+.row{display:grid;grid-template-columns:104px 1fr 1fr;column-gap:2px;align-items:center;border-top:1px solid var(--line);padding:7px 0}
+.row small{display:block;font-size:12px;font-variant-numeric:tabular-nums}
+.side{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.l{justify-content:flex-end;border-right:1px solid var(--ink2);padding-right:0}
+.bar{height:12px;flex:none}
+.l .bar{background:var(--risk);border-radius:4px 0 0 4px}
+.r .bar{background:var(--up);border-radius:0 4px 4px 0}
+.key{display:grid;grid-template-columns:104px 1fr 1fr;column-gap:2px;font-size:12px;color:var(--ink2)}
+.key span:nth-child(2){text-align:right;padding-right:6px}.key span:nth-child(3){padding-left:6px}
+</style></head><body><main>
+<h1>Tech Stock Board</h1>
+<p><b>Sun Dec 27, 3:54 AM ET</b> &middot; Market closed, latest prices &middot; 30 of 30 stocks</p>
+<p>Ratings come from fixed chart rules. They are not forecasts or financial advice.</p>
+<h2>&#9650; Buy (17)</h2>
+<div class="key"><span></span><span>Risk</span><span>Room to 1-year high</span></div>
+<div class="row" title="SNOW: score +5 of 5, RSI 55, reward to risk 3.0"><div><b>SNOW</b><small>$298.45 +1.9%</small><small>High risk</small></div><div class="side l"><span>-10%</span><div class="bar" style="width:15.6%"></div></div><div class="side r"><div class="bar" style="width:46.2%"></div><span>+29%</span></div></div>
+<div class="row" title="TSLA: score +5 of 5, RSI 55, reward to risk 2.8"><div><b>TSLA</b><small>$393.52 -0.1%</small><small>Medium risk</small></div><div class="side l"><span>-9%</span><div class="bar" style="width:14.0%"></div></div><div class="side r"><div class="bar" style="width:38.9%"></div><span>+24%</span></div></div>
+<div class="row" title="IBM: score +5 of 5, RSI 66, reward to risk 2.5"><div><b>IBM</b><small>$284.53 +1.6%</small><small>Medium risk</small></div><div class="side l"><span>-7%</span><div class="bar" style="width:11.0%"></div></div><div class="side r"><div class="bar" style="width:27.0%"></div><span>+17%</span></div></div>
+<div class="row" title="TXN: score +5 of 5, RSI 54, reward to risk 1.7"><div><b>TXN</b><small>$293.69 -0.0%</small><small>Medium risk</small></div><div class="side l"><span>-8%</span><div class="bar" style="width:12.6%"></div></div><div class="side r"><div class="bar" style="width:22.0%"></div><span>+14%</span></div></div>
+<div class="row" title="AMZN: score +5 of 5, RSI 64, reward to risk 1.1"><div><b>AMZN</b><small>$274.21 +0.4%</small><small>Low risk</small></div><div class="side l"><span>-4%</span><div class="bar" style="width:7.2%"></div></div><div class="side r"><div class="bar" style="width:7.6%"></div><span>+5%</span></div></div>
+<div class="row" title="CRWD: score +5 of 5, RSI 59, reward to risk 1.0"><div><b>CRWD</b><small>$259.64 +1.0%</small><small>High risk</small></div><div class="side l"><span>-10%</span><div class="bar" style="width:16.2%"></div></div><div class="side r"><div class="bar" style="width:16.9%"></div><span>+11%</span></div></div>
+<div class="row" title="META: score +5 of 5, RSI 69, reward to risk 0.9"><div><b>META</b><small>$736.89 +0.9%</small><small>Medium risk</small></div><div class="side l"><span>-7%</span><div class="bar" style="width:10.5%"></div></div><div class="side r"><div class="bar" style="width:9.3%"></div><span>+6%</span></div></div>
+<div class="row" title="PLTR: score +5 of 5, RSI 69, reward to risk 0.3"><div><b>PLTR</b><small>$208.16 +0.2%</small><small>Medium risk</small></div><div class="side l"><span>-7%</span><div class="bar" style="width:12.0%"></div></div><div class="side r"><div class="bar" style="width:3.7%"></div><span>+2%</span></div></div>
+<div class="row" title="SHOP: score +5 of 5, RSI 70, reward to risk 0.2"><div><b>SHOP</b><small>$179.99 +0.8%</small><small>High risk</small></div><div class="side l"><span>-10%</span><div class="bar" style="width:16.2%"></div></div><div class="side r"><div class="bar" style="width:4.0%"></div><span>+3%</span></div></div>
+<div class="row" title="PANW: score +5 of 5, RSI 72, reward to risk 0.1"><div><b>PANW</b><small>$500.95 +0.9%</small><small>Medium risk</small></div><div class="side l"><span>-9%</span><div class="bar" style="width:14.1%"></div></div><div class="side r"><div class="bar" style="width:1.9%"></div><span>+1%</span></div></div>
+<div class="row" title="CSCO: score +4 of 5, RSI 76, reward to risk 0.1"><div><b>CSCO</b><small>$133.23 +1.6%</small><small>Medium risk</small></div><div class="side l"><span>-8%</span><div class="bar" style="width:12.1%"></div></div><div class="side r"><div class="bar" style="width:0.9%"></div><span>+1%</span></div></div>
+<div class="row" title="ORCL: score +3 of 5, RSI 58, reward to risk 11.5"><div><b>ORCL</b><small>$120.04 +1.9%</small><small>High risk</small></div><div class="side l"><span>-9%</span><div class="bar" style="width:15.0%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+108% &raquo;</span></div></div>
+<div class="row" title="NFLX: score +3 of 5, RSI 64, reward to risk 11.4"><div><b>NFLX</b><small>$65.59 +1.3%</small><small>Medium risk</small></div><div class="side l"><span>-6%</span><div class="bar" style="width:9.3%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+66% &raquo;</span></div></div>
+<div class="row" title="GOOGL: score +3 of 5, RSI 56, reward to risk 7.1"><div><b>GOOGL</b><small>$292.91 +1.2%</small><small>Medium risk</small></div><div class="side l"><span>-6%</span><div class="bar" style="width:8.8%"></div></div><div class="side r"><div class="bar" style="width:63.2%"></div><span>+40%</span></div></div>
+<div class="row" title="AMD: score +3 of 5, RSI 52, reward to risk 3.0"><div><b>AMD</b><small>$481.10 -1.3%</small><small>High risk</small></div><div class="side l"><span>-12%</span><div class="bar" style="width:19.8%"></div></div><div class="side r"><div class="bar" style="width:59.0%"></div><span>+37%</span></div></div>
+<div class="row" title="AVGO: score +3 of 5, RSI 66, reward to risk 2.8"><div><b>AVGO</b><small>$398.38 -0.3%</small><small>Medium risk</small></div><div class="side l"><span>-9%</span><div class="bar" style="width:13.9%"></div></div><div class="side r"><div class="bar" style="width:38.8%"></div><span>+24%</span></div></div>
+<div class="row" title="AAPL: score +3 of 5, RSI 53, reward to risk 1.2"><div><b>AAPL</b><small>$345.67 +0.9%</small><small>Low risk</small></div><div class="side l"><span>-4%</span><div class="bar" style="width:6.0%"></div></div><div class="side r"><div class="bar" style="width:7.0%"></div><span>+4%</span></div></div>
+<h2>&#9632; Hold (7)</h2>
+<div class="key"><span></span><span>Risk</span><span>Room to 1-year high</span></div>
+<div class="row" title="ARM: score +1 of 5, RSI 52, reward to risk 12.2"><div><b>ARM</b><small>$184.79 -1.5%</small><small>High risk</small></div><div class="side l"><span>-12%</span><div class="bar" style="width:19.0%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+145% &raquo;</span></div></div>
+<div class="row" title="QCOM: score +1 of 5, RSI 51, reward to risk 6.7"><div><b>QCOM</b><small>$164.86 +0.4%</small><small>Medium risk</small></div><div class="side l"><span>-9%</span><div class="bar" style="width:13.7%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+58% &raquo;</span></div></div>
+<div class="row" title="MSFT: score +1 of 5, RSI 50, reward to risk 3.4"><div><b>MSFT</b><small>$466.63 +1.4%</small><small>Medium risk</small></div><div class="side l"><span>-6%</span><div class="bar" style="width:9.2%"></div></div><div class="side r"><div class="bar" style="width:31.7%"></div><span>+20%</span></div></div>
+<div class="row" title="CRM: score -1 of 5, RSI 27, reward to risk 10.1"><div><b>CRM</b><small>$156.67 +1.9%</small><small>Medium risk</small></div><div class="side l"><span>-7%</span><div class="bar" style="width:11.4%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+72% &raquo;</span></div></div>
+<div class="row" title="MRVL: score -1 of 5, RSI 50, reward to risk 8.5"><div><b>MRVL</b><small>$160.61 -2.4%</small><small>High risk</small></div><div class="side l"><span>-12%</span><div class="bar" style="width:19.9%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+105% &raquo;</span></div></div>
+<div class="row" title="NVDA: score -1 of 5, RSI 47, reward to risk 7.2"><div><b>NVDA</b><small>$141.83 +0.7%</small><small>High risk</small></div><div class="side l"><span>-10%</span><div class="bar" style="width:15.9%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+72% &raquo;</span></div></div>
+<div class="row" title="MU: score -1 of 5, RSI 50, reward to risk 4.4"><div><b>MU</b><small>$760.19 -1.4%</small><small>High risk</small></div><div class="side l"><span>-15%</span><div class="bar" style="width:23.4%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+65% &raquo;</span></div></div>
+<h2>&#9660; Sell (6)</h2>
+<div class="key"><span></span><span>Risk</span><span>Room to 1-year high</span></div>
+<div class="row" title="INTC: score -3 of 5, RSI 46, reward to risk 13.3"><div><b>INTC</b><small>$57.07 -1.6%</small><small>High risk</small></div><div class="side l"><span>-11%</span><div class="bar" style="width:17.9%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+149% &raquo;</span></div></div>
+<div class="row" title="NOW: score -3 of 5, RSI 37, reward to risk 13.1"><div><b>NOW</b><small>$80.26 +2.8%</small><small>Medium risk</small></div><div class="side l"><span>-8%</span><div class="bar" style="width:12.1%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+99% &raquo;</span></div></div>
+<div class="row" title="AMAT: score -3 of 5, RSI 42, reward to risk 12.6"><div><b>AMAT</b><small>$297.52 -1.5%</small><small>High risk</small></div><div class="side l"><span>-12%</span><div class="bar" style="width:18.8%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+149% &raquo;</span></div></div>
+<div class="row" title="LRCX: score -3 of 5, RSI 42, reward to risk 12.0"><div><b>LRCX</b><small>$179.05 -1.2%</small><small>High risk</small></div><div class="side l"><span>-12%</span><div class="bar" style="width:19.4%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+145% &raquo;</span></div></div>
+<div class="row" title="KLAC: score -3 of 5, RSI 46, reward to risk 10.6"><div><b>KLAC</b><small>$138.60 -1.4%</small><small>High risk</small></div><div class="side l"><span>-11%</span><div class="bar" style="width:18.4%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+122% &raquo;</span></div></div>
+<div class="row" title="ADBE: score -3 of 5, RSI 44, reward to risk 9.6"><div><b>ADBE</b><small>$209.30 +2.1%</small><small>Medium risk</small></div><div class="side l"><span>-7%</span><div class="bar" style="width:11.8%"></div></div><div class="side r"><div class="bar" style="width:64.0%"></div><span>+70% &raquo;</span></div></div>
+<h2>How to read this</h2>
+<p><b>Rating:</b> one point for or against on each of five checks: price vs its 20-day average, price vs 50-day, 50-day vs 200-day, MACD momentum, and RSI (no point when above 75). Total of +3 or more is Buy, -3 or less is Sell, otherwise Hold.</p>
+<p><b>Room to 1-year high (blue):</b> how far the price would have to rise to get back to its highest point of the past year. It is not a prediction that it will. A stock at its high shows 0%. Bars stop at 40%; &raquo; marks a larger value.</p>
+<p><b>Risk (red):</b> a drop of twice the average daily range, a common stop-loss distance. Losses can be larger, especially overnight. The Low, Medium or High label reflects the size of the daily range.</p>
+<p>Prices are free Yahoo data and may be delayed. Ratings can flip during the day. The stock list is hand-picked and includes some companies formally classed outside the tech sector.</p>
+</main></body></html>
