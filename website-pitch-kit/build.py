@@ -1,107 +1,309 @@
 #!/usr/bin/env python3
-"""Build a one-page unofficial mock-up from a JSON file of business facts.
+"""Build a one-page website from a JSON file of checked business facts.
 
-Usage: python3 build.py business.example.json sample/index.html
+Usage:
+    python3 build.py client.json out/index.html             # unofficial mock-up
+    python3 build.py client.json out/index.html --approved  # after the owner says yes
 
-Put in only facts you have checked. An empty or missing field leaves its
-section off the page. There is deliberately no field for reviews or ratings.
+An empty or missing field leaves its part off the page. There is deliberately
+no field for reviews or ratings.
 """
-import html
+import argparse
+import datetime
 import json
 import re
+import shutil
 import sys
+from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
+from styles import CSS, THEMES
+
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+# industry: default theme, section headings, section order
+INDUSTRIES = {
+    "general": ("harbor", "What we offer", ["about", "services", "highlights", "menu", "photos", "hours", "faq", "find"]),
+    "restaurant": ("salsa", "Good to know", ["menu", "hours", "about", "services", "highlights", "photos", "faq", "find"]),
+    "auto": ("garage", "Services", ["services", "highlights", "photos", "about", "hours", "faq", "find", "menu"]),
+    "salon": ("plum", "Services", ["services", "menu", "photos", "about", "hours", "faq", "find", "highlights"]),
+    "retail": ("forest", "What we carry", ["about", "services", "highlights", "photos", "hours", "faq", "find", "menu"]),
+    "contractor": ("slate", "What we do", ["services", "about", "highlights", "photos", "faq", "hours", "find", "menu"]),
+}
+
+KNOWN = {
+    "name", "industry", "theme", "tagline", "announcement", "about", "phone", "email", "address",
+    "order_url", "booking_url", "facebook_url", "instagram_url", "services", "services_heading",
+    "highlights", "highlights_heading", "menu", "menu_heading", "photos", "hours", "timezone",
+    "faq", "approval",
+}
+
+SCRIPT = """
+(function(){
+var box=document.getElementById('open-now');
+if(box){
+  var week=JSON.parse(box.dataset.week), parts={};
+  new Intl.DateTimeFormat('en-US',{timeZone:box.dataset.tz,weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+    .formatToParts(new Date()).forEach(function(p){parts[p.type]=p.value});
+  var today=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(parts.weekday);
+  var now=+parts.hour*60 + +parts.minute, open=false;
+  week[today].forEach(function(r){ if(now>=r[0] && (r[1]>r[0] ? now<r[1] : true)) open=true; });
+  week[(today+6)%7].forEach(function(r){ if(r[1]<=r[0] && now<r[1]) open=true; });
+  box.textContent=(open?'Open now':'Closed now')+' (by listed hours; holidays may differ)';
+  box.hidden=false;
+}
+document.querySelectorAll('[data-theme-pick]').forEach(function(b){
+  b.addEventListener('click',function(){document.documentElement.dataset.theme=b.dataset.themePick});
+});
+var t=new URLSearchParams(location.search).get('theme');
+if(t && document.querySelector('[data-theme-pick="'+CSS.escape(t)+'"]')) document.documentElement.dataset.theme=t;
+})();
+"""
+
+
+class BuildError(ValueError):
+    pass
+
 
 def esc(value):
-    return html.escape(str(value), quote=True)
+    return escape(str(value), quote=True)
 
 
-def web_url(value):
-    if value and not value.startswith(("https://", "http://")):
-        sys.exit(f"Link must start with http:// or https://: {value}")
+def web_url(value, field):
+    if value and not str(value).startswith(("https://", "http://")):
+        raise BuildError(f"'{field}' must start with http:// or https://")
     return value
 
 
-def build(b):
-    name = b.get("name", "").strip()
-    if not name:
-        sys.exit("'name' is required")
-    accent = b.get("accent", "#1f5f8b")
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
-        sys.exit("'accent' must look like #1f5f8b")
-    phone = b.get("phone", "").strip()
+def minutes(text):
+    match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", str(text))
+    if not match:
+        raise BuildError(f"Time must be 24-hour like 09:00 or 21:30, not {text!r}")
+    return int(match[1]) * 60 + int(match[2])
+
+
+def clock(total):
+    hour, minute = divmod(total, 60)
+    return f"{hour % 12 or 12}:{minute:02d} {'AM' if hour < 12 else 'PM'}"
+
+
+def check(b):
+    if not isinstance(b, dict):
+        raise BuildError("The file must hold one JSON object")
+    unknown = sorted(set(b) - KNOWN)
+    if unknown:
+        raise BuildError(f"Unknown field(s): {', '.join(unknown)}")
+    if not str(b.get("name", "")).strip():
+        raise BuildError("'name' is required")
+    if b.get("industry", "general") not in INDUSTRIES:
+        raise BuildError(f"'industry' must be one of: {', '.join(INDUSTRIES)}")
+    if b.get("theme") and b["theme"] not in THEMES:
+        raise BuildError(f"'theme' must be one of: {', '.join(THEMES)}")
+
+
+def week_of(hours):
+    """Seven lists of [open, close] minutes, or None unless every day is known."""
+    if not isinstance(hours, dict):
+        return None
+    bad = sorted(set(hours) - set(DAYS))
+    if bad:
+        raise BuildError(f"Unknown day(s) in 'hours': {', '.join(bad)}. Use {', '.join(DAYS)}")
+    week = [[[minutes(a), minutes(z)] for a, z in hours.get(day, [])] for day in DAYS]
+    return week if all(day in hours for day in DAYS) else None
+
+
+def hours_section(b):
+    hours = b.get("hours")
+    if not hours:
+        return ""
+    status = ""
+    if isinstance(hours, dict):
+        week = week_of(hours)
+        rows = []
+        for day, label in zip(DAYS, DAY_NAMES):
+            if day not in hours:
+                continue
+            text = ", ".join(f"{clock(minutes(a))} to {clock(minutes(z))}" for a, z in hours[day]) or "Closed"
+            rows.append((label, text))
+        if week:
+            status = (f'<p id="open-now" class="status" hidden data-tz="{esc(b.get("timezone", "America/New_York"))}" '
+                      f'data-week="{esc(json.dumps(week))}"></p>')
+    else:
+        rows = hours
+    body = "".join(f"<tr><th>{esc(d)}</th><td>{esc(t)}</td></tr>" for d, t in rows)
+    return f'<section id="hours"><h2>Hours</h2>{status}<table>{body}</table></section>'
+
+
+def section(anchor, title, inner):
+    return f'<section id="{anchor}"><h2>{esc(title)}</h2>{inner}</section>'
+
+
+def menu_section(b):
+    groups = []
+    for group in b.get("menu") or []:
+        items = "".join(
+            '<li><div class="row"><span>{}</span><span class="price">{}</span></div>{}</li>'.format(
+                esc(item["name"]), esc(item.get("price", "")),
+                f'<p class="note">{esc(item["note"])}</p>' if item.get("note") else "")
+            for item in group.get("items", []))
+        groups.append(f'<h3>{esc(group["section"])}</h3><ul class="menu">{items}</ul>')
+    return section("menu", b.get("menu_heading", "Menu"), "".join(groups)) if groups else ""
+
+
+def photo_section(b):
+    figures = []
+    for number, photo in enumerate(b.get("photos") or [], 1):
+        if not str(photo.get("alt", "")).strip():
+            raise BuildError("Every photo needs 'alt' text describing it")
+        figures.append(f'<img src="photos/{number}{Path(photo["file"]).suffix.lower()}" alt="{esc(photo["alt"])}" loading="lazy">')
+    return section("photos", "Photos", f'<div class="gallery">{"".join(figures)}</div>') if figures else ""
+
+
+def copy_photos(b, source_dir, out_dir):
+    for number, photo in enumerate(b.get("photos") or [], 1):
+        source = Path(source_dir, photo["file"])
+        suffix = source.suffix.lower()
+        if suffix not in {".jpg", ".jpeg", ".png", ".webp"}:
+            raise BuildError(f"Photo must be jpg, png or webp: {photo['file']}")
+        if not source.is_file():
+            raise BuildError(f"Photo not found: {photo['file']}")
+        Path(out_dir, "photos").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, Path(out_dir, "photos", f"{number}{suffix}"))
+
+
+def actions(b):
+    """(url, label, short label) for each way to reach the business."""
+    found = []
+    phone = str(b.get("phone", "")).strip()
     digits = re.sub(r"[^\d+]", "", phone)
-    address = b.get("address", "").strip()
-
-    buttons = []
     if digits:
-        buttons.append((f"tel:{digits}", f"Call {phone}"))
-    if web_url(b.get("order_url", "")):
-        buttons.append((b["order_url"], "Order online"))
-    if address:
-        buttons.append(("https://www.google.com/maps/search/?api=1&query=" + quote(address), "Directions"))
-    if web_url(b.get("facebook_url", "")):
-        buttons.append((b["facebook_url"], "Facebook"))
-    button_html = "".join(f'<a class="btn" href="{esc(u)}">{esc(t)}</a>' for u, t in buttons)
-    if not buttons:
-        button_html = '<span class="btn">Call button goes here</span>'
+        found.append((f"tel:{digits}", f"Call {phone}", "Call"))
+    if web_url(b.get("order_url"), "order_url"):
+        found.append((b["order_url"], "Order online", "Order"))
+    if web_url(b.get("booking_url"), "booking_url"):
+        found.append((b["booking_url"], "Book a time", "Book"))
+    if b.get("address"):
+        found.append(("https://www.google.com/maps/search/?api=1&query=" + quote(b["address"]), "Directions", "Directions"))
+    if b.get("email"):
+        found.append(("mailto:" + quote(b["email"], safe="@"), "Email", "Email"))
+    for field, label in (("facebook_url", "Facebook"), ("instagram_url", "Instagram")):
+        if web_url(b.get(field), field):
+            found.append((b[field], label, label))
+    return found
 
-    sections = []
-    if b.get("about"):
-        sections.append(f"<section><h2>About</h2><p>{esc(b['about'])}</p></section>")
-    if b.get("services"):
-        cards = "".join(
-            f"<li><h3>{esc(s['title'])}</h3><p>{esc(s.get('detail', ''))}</p></li>" for s in b["services"]
-        )
-        sections.append(f"<section><h2>{esc(b.get('services_heading', 'Services'))}</h2><ul class=\"cards\">{cards}</ul></section>")
-    if b.get("hours"):
-        rows = "".join(f"<tr><th>{esc(d)}</th><td>{esc(h)}</td></tr>" for d, h in b["hours"])
-        sections.append(f"<section><h2>Hours</h2><table>{rows}</table></section>")
-    if address:
-        sections.append(f"<section><h2>Find us</h2><p>{esc(address)}</p></section>")
 
-    tagline = f"<p>{esc(b['tagline'])}</p>" if b.get("tagline") else ""
+def structured_data(b):
+    data = {"@context": "https://schema.org", "@type": "LocalBusiness", "name": b["name"]}
+    for source, target in (("phone", "telephone"), ("address", "address"), ("email", "email")):
+        if b.get(source):
+            data[target] = b[source]
+    body = json.dumps(data).replace("<", "\\u003c")
+    return f'<script type="application/ld+json">{body}</script>'
+
+
+def build(b, approved=False):
+    check(b)
+    name = b["name"].strip()
+    default_theme, services_title, order = INDUSTRIES[b.get("industry", "general")]
+    theme = b.get("theme") or default_theme
+    if approved:
+        approval = b.get("approval") or {}
+        if not (approval.get("by") and approval.get("date")):
+            raise BuildError('--approved needs "approval": {"by": "...", "date": "YYYY-MM-DD"} in the file')
+        try:
+            datetime.date.fromisoformat(approval["date"])
+        except ValueError:
+            raise BuildError("'approval.date' must look like 2027-01-15")
+
+    reach = actions(b)
+    buttons = "".join(f'<a class="btn" href="{esc(u)}">{esc(label)}</a>' for u, label, _ in reach)
+    if not reach and not approved:
+        buttons = '<span class="btn">Call button goes here</span>'
+    quick = [r for r in reach if r[2] in ("Call", "Order", "Book", "Directions")][:3]
+    bar = ('<nav class="bar" aria-label="Quick actions">' +
+           "".join(f'<a href="{esc(u)}">{esc(short)}</a>' for u, _, short in quick) + "</nav>") if quick else ""
+
+    built = {
+        "about": section("about", "About", f"<p>{esc(b['about'])}</p>") if b.get("about") else "",
+        "services": section("services", b.get("services_heading", services_title), '<ul class="cards">' + "".join(
+            f"<li><h3>{esc(s['title'])}</h3><p>{esc(s.get('detail', ''))}</p></li>" for s in b["services"]) + "</ul>")
+        if b.get("services") else "",
+        "highlights": section("highlights", b.get("highlights_heading", "Highlights"), '<ul class="chips">' + "".join(
+            f"<li>{esc(h)}</li>" for h in b["highlights"]) + "</ul>") if b.get("highlights") else "",
+        "menu": menu_section(b),
+        "photos": photo_section(b),
+        "hours": hours_section(b),
+        "faq": section("faq", "Questions", "".join(
+            f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in b["faq"])) if b.get("faq") else "",
+        "find": section("find", "Find us", f"<p>{esc(b['address'])}</p>") if b.get("address") else "",
+    }
+
     notice = f"Unofficial mock-up. This sample was not made or approved by {name}. Details may be wrong."
+    description = b.get("tagline") or name
+    if approved:
+        head = (f'<title>{esc(name)}</title><meta name="description" content="{esc(description)}">'
+                f'<meta property="og:title" content="{esc(name)}"><meta property="og:description" content="{esc(description)}">'
+                + structured_data(b))
+        banner = foot = picker = ""
+    else:
+        head = f'<meta name="robots" content="noindex, nofollow"><title>{esc(name)} (unofficial mock-up)</title>'
+        banner = f'<div class="notice">{esc(notice)}</div>'
+        foot = f"<p>{esc(notice)}</p>"
+        picker = '<p class="picker">Preview colours: ' + "".join(
+            f'<button type="button" data-theme-pick="{key}">{esc(value["label"])}</button>' for key, value in THEMES.items()) + "</p>"
+
+    announcement = f'<p class="announce">{esc(b["announcement"])}</p>' if b.get("announcement") else ""
+    tagline = f"<p>{esc(b['tagline'])}</p>" if b.get("tagline") else ""
+    body = "".join(built[key] for key in order)
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{theme}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<title>{esc(name)} (unofficial mock-up)</title>
-<style>
-*{{box-sizing:border-box}}
-body{{margin:0;font:17px/1.55 system-ui,sans-serif;color:#1c1c1c;background:#faf9f7;overflow-wrap:anywhere}}
-.notice{{position:sticky;top:0;background:#ffe27a;padding:8px 16px;text-align:center;font-size:14px;font-weight:600}}
-header{{background:{accent};color:#fff;padding:48px 20px;text-align:center}}
-h1{{margin:0;font-size:clamp(28px,8vw,48px);line-height:1.15}}
-.buttons{{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:24px}}
-.btn{{background:#fff;color:#111;padding:14px 22px;border-radius:8px;text-decoration:none;font-weight:700}}
-main{{max-width:760px;margin:0 auto;padding:8px 20px 40px}}
-h2{{border-bottom:3px solid {accent};padding-bottom:4px}}
-.cards{{list-style:none;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}}
-.cards li{{background:#fff;border:1px solid #ddd;border-radius:10px;padding:0 16px}}
-table{{width:100%;border-collapse:collapse}}
-th,td{{text-align:left;padding:8px 0;border-bottom:1px solid #ddd}}
-footer{{text-align:center;padding:20px;font-size:14px;color:#555}}
-</style>
+{head}
+<style>{CSS}</style>
 </head>
 <body>
-<div class="notice">{esc(notice)}</div>
-<header><h1>{esc(name)}</h1>{tagline}<div class="buttons">{button_html}</div></header>
-<main>{''.join(sections)}</main>
-<footer>{esc(notice)}</footer>
+<a class="skip" href="#main">Skip to content</a>
+{banner}
+<header><h1>{esc(name)}</h1>{tagline}<div class="buttons">{buttons}</div></header>
+<main id="main">{announcement}{body}</main>
+<footer>{foot}{picker}</footer>
+{bar}
+<script>{SCRIPT}</script>
 </body>
 </html>
 """
 
 
+def build_file(source, target, approved=False):
+    source, target = Path(source), Path(target)
+    try:
+        business = json.loads(source.read_text(encoding="utf-8"))
+        page = build(business, approved)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copy_photos(business, source.parent, target.parent)
+    except (json.JSONDecodeError, FileNotFoundError) as error:
+        raise BuildError(f"{source}: {error}")
+    except (KeyError, TypeError) as error:
+        raise BuildError(f"{source}: a list entry is missing or misshapen near {error}")
+    target.write_text(page, encoding="utf-8")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("source")
+    parser.add_argument("target")
+    parser.add_argument("--approved", action="store_true", help="drop the mock-up label (needs 'approval' in the file)")
+    args = parser.parse_args(argv)
+    try:
+        build_file(args.source, args.target, args.approved)
+    except BuildError as error:
+        sys.exit(f"Error: {error}")
+    print(f"Wrote {args.target}")
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit(__doc__)
-    out = Path(sys.argv[2])
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(build(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))), encoding="utf-8")
-    print(f"Wrote {out}")
+    main()

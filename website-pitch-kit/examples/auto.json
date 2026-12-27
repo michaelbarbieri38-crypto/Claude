@@ -1,0 +1,59 @@
+{
+  "name": "Sample Speed Shop",
+  "industry": "auto",
+  "tagline": "Demo auto shop page",
+  "about": "Demo content for an invented business.",
+  "services": [
+    {
+      "title": "Diagnostics",
+      "detail": "What the shop does, in its words."
+    },
+    {
+      "title": "Engine work",
+      "detail": "What the shop does, in its words."
+    },
+    {
+      "title": "Fabrication",
+      "detail": "What the shop does, in its words."
+    }
+  ],
+  "highlights_heading": "In the shop",
+  "highlights": [
+    "Equipment one",
+    "Equipment two"
+  ],
+  "hours": {
+    "mon": [
+      [
+        "09:00",
+        "17:00"
+      ]
+    ],
+    "tue": [
+      [
+        "09:00",
+        "17:00"
+      ]
+    ],
+    "wed": [
+      [
+        "09:00",
+        "17:00"
+      ]
+    ],
+    "thu": [
+      [
+        "09:00",
+        "17:00"
+      ]
+    ],
+    "fri": [
+      [
+        "09:00",
+        "17:00"
+      ]
+    ],
+    "sat": [],
+    "sun": []
+  }
+}

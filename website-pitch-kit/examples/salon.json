@@ -1,0 +1,61 @@
+{
+  "name": "Sample Studio",
+  "industry": "salon",
+  "tagline": "Demo salon or barber page",
+  "about": "Demo content for an invented business.",
+  "menu_heading": "Price list",
+  "menu": [
+    {
+      "section": "Cuts",
+      "items": [
+        {
+          "name": "Sample cut",
+          "price": "$0.00"
+        },
+        {
+          "name": "Sample trim",
+          "price": "$0.00"
+        }
+      ]
+    }
+  ],
+  "hours": {
+    "mon": [
+      [
+        "10:00",
+        "19:00"
+      ]
+    ],
+    "tue": [
+      [
+        "10:00",
+        "19:00"
+      ]
+    ],
+    "wed": [
+      [
+        "10:00",
+        "19:00"
+      ]
+    ],
+    "thu": [
+      [
+        "10:00",
+        "19:00"
+      ]
+    ],
+    "fri": [
+      [
+        "10:00",
+        "19:00"
+      ]
+    ],
+    "sat": [
+      [
+        "10:00",
+        "19:00"
+      ]
+    ],
+    "sun": []
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "name": "Sample Hobby Corner",
+  "industry": "retail",
+  "tagline": "Demo hobby shop page",
+  "about": "Demo content for an invented business.",
+  "services": [
+    {
+      "title": "Models and kits",
+      "detail": "Describe the range."
+    },
+    {
+      "title": "Parts and repair",
+      "detail": "Describe the help offered."
+    }
+  ],
+  "highlights_heading": "Events",
+  "highlights": [
+    "Example club night"
+  ],
+  "hours": {
+    "mon": [],
+    "tue": [
+      [
+        "10:00",
+        "18:00"
+      ]
+    ],
+    "wed": [
+      [
+        "10:00",
+        "18:00"
+      ]
+    ],
+    "thu": [
+      [
+        "10:00",
+        "18:00"
+      ]
+    ],
+    "fri": [
+      [
+        "10:00",
+        "18:00"
+      ]
+    ],
+    "sat": [
+      [
+        "10:00",
+        "18:00"
+      ]
+    ],
+    "sun": [
+      [
+        "10:00",
+        "18:00"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Sample Home Services",
+  "industry": "contractor",
+  "tagline": "Demo contractor page",
+  "about": "Demo content for an invented business.",
+  "services": [
+    {
+      "title": "Repairs",
+      "detail": "Describe the work."
+    },
+    {
+      "title": "Installs",
+      "detail": "Describe the work."
+    }
+  ],
+  "faq": [
+    [
+      "What area do you cover?",
+      "The business's answer goes here."
+    ]
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "name": "Sample Cantina",
+  "industry": "restaurant",
+  "tagline": "Demo restaurant page",
+  "announcement": "Demo notice: holiday hours would go here.",
+  "about": "Demo content for an invented business. The owner's own words go here.",
+  "hours": {
+    "mon": [],
+    "tue": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "wed": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "thu": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "fri": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "sat": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ],
+    "sun": [
+      [
+        "11:00",
+        "21:00"
+      ]
+    ]
+  },
+  "menu": [
+    {
+      "section": "Starters",
+      "items": [
+        {
+          "name": "Sample starter",
+          "price": "$0.00",
+          "note": "Short description"
+        },
+        {
+          "name": "Another starter",
+          "price": "$0.00"
+        }
+      ]
+    },
+    {
+      "section": "Mains",
+      "items": [
+        {
+          "name": "Sample plate",
+          "price": "$0.00",
+          "note": "Short description"
+        }
+      ]
+    }
+  ],
+  "highlights": [
+    "Takeout",
+    "Dine in"
+  ],
+  "highlights_heading": "Ways to eat",
+  "faq": [
+    [
+      "Do you take reservations?",
+      "The business's answer goes here."
+    ]
+  ]
+}
