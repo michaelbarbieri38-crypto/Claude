@@ -129,6 +129,12 @@ __EXTRA__
 """
 
 
+def held(r):
+    if "since" not in r:
+        return ""
+    return f'<small>since {r["since"]}</small>' if r["since"] else "<small>for 60+ days</small>"
+
+
 def render(rows, now, state, extra="", top=""):
     scale = 40  # bars stop here so one outlier does not flatten the rest
     body = []
@@ -146,7 +152,7 @@ def render(rows, now, state, extra="", top=""):
             tip = html.escape(f'{r["sym"]}: score {r["score"]:+d} of 5, RSI {r["rsi"]:.0f}, reward to risk {r["ratio"]:.1f}')
             body.append(
                 f'<div class="row" title="{tip}"><div><b>{r["sym"]}</b>'
-                f'<small>${r["price"]:,.2f} {r["day"]:+.1f}%</small><small>{r["level"]} risk</small></div>'
+                f'<small>${r["price"]:,.2f} {r["day"]:+.1f}%</small><small>{r["level"]} risk</small>{held(r)}</div>'
                 f'<div class="side l"><span>-{r["risk"]:.0f}%</span><div class="bar" style="width:{wl:.1f}%"></div></div>'
                 f'<div class="side r"><div class="bar" style="width:{wr:.1f}%"></div><span>+{r["upside"]:.0f}%{more}</span></div></div>')
     return (PAGE.replace("__WHEN__", now.strftime("%a %b %-d, %-I:%M %p ET"))
@@ -156,13 +162,32 @@ def render(rows, now, state, extra="", top=""):
             .replace("__EXTRA__", extra).replace("__TOP__", top))
 
 
-def before(sym, res):
-    """The rating at the previous close."""
+def history(sym, res, rating):
+    """(rating at the previous close, date the current rating began, or None if 60+ sessions ago)."""
     q = res["indicators"]["quote"][0]
-    bars = [b for b in zip(q["high"], q["low"], q["close"]) if None not in b][:-1]
-    hi, lo, c = map(list, zip(*bars))
-    row = analyze(sym, {"meta": {}, "indicators": {"quote": [dict(high=hi, low=lo, close=c)]}})
-    return row["rating"] if row else None
+    bars = [b for b in zip(res["timestamp"], q["high"], q["low"], q["close"]) if None not in b]
+    was = None
+    for k in range(1, 61):
+        cut = bars[:-k]
+        _, hi, lo, c = map(list, zip(*cut)) if cut else ([], [], [], [])
+        row = analyze(sym, {"meta": {}, "indicators": {"quote": [dict(high=hi, low=lo, close=c)]}}) if cut else None
+        if not row:
+            break
+        was = was or row["rating"]
+        if row["rating"] != rating:
+            return was, datetime.fromtimestamp(bars[-k][0], NY).strftime("%b %-d")
+    return was, None
+
+
+def market():
+    res = fetch("SPY")
+    if not res:
+        return ""
+    c = [x for x in res["indicators"]["quote"][0]["close"] if x is not None]
+    if len(c) < 200:
+        return ""
+    gap = ((res["meta"].get("regularMarketPrice") or c[-1]) / (sum(c[-200:]) / 200) - 1) * 100
+    return f"<p><b>Market:</b> the S&amp;P 500 fund SPY is {abs(gap):.1f}% {'above' if gap >= 0 else 'below'} its 200-day average.</p>"
 
 
 def summary(rows):
@@ -185,7 +210,7 @@ def main():
         res = fetch(s)
         row = analyze(s, res) if res else None
         if row:
-            row["was"] = before(s, res)
+            row["was"], row["since"] = history(s, res, row["rating"])
             rows.append(row)
         time.sleep(0.2)
     if len(rows) < len(TICKERS) // 2:
@@ -196,7 +221,7 @@ def main():
     import paper
     extra = paper.section(now.strftime("%Y-%m-%d"))
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "board.html"), "w") as f:
-        f.write(render(rows, now, state, extra, summary(rows)))
+        f.write(render(rows, now, state, extra, market() + summary(rows)))
     for name in ("Buy", "Hold", "Sell"):
         print(name, ", ".join(r["sym"] for r in rows if r["rating"] == name) or "-")
     print(f"{len(rows)} of {len(TICKERS)} written to trader/board.html")
