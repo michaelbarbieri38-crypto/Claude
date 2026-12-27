@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14180f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Dead Ground</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: #14180f; color: #ece9dc; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  button { font: inherit; color: inherit; background: #2b3220; border: 1px solid #59633f; border-radius: 10px; cursor: pointer; touch-action: manipulation; }
+  button:active { filter: brightness(1.4); }
+  #field { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+  #hud { display: none; }
+  #hud.show { display: block; }
+  #top { position: fixed; top: 0; left: 0; right: 0; padding: calc(env(safe-area-inset-top) + 5px) 8px 6px; background: linear-gradient(rgba(10,12,8,.94), rgba(10,12,8,.72)); }
+  #topRow { display: flex; align-items: center; gap: 8px; }
+  .stat { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat small { display: block; font-size: 9px; font-weight: 600; opacity: .65; text-transform: uppercase; letter-spacing: .08em; line-height: 1; }
+  #topRow .grow { flex: 1; text-align: center; }
+  #flags { display: flex; justify-content: center; gap: 7px; }
+  #flags i { width: 13px; height: 13px; border-radius: 3px; border: 1px solid rgba(0,0,0,.6); }
+  #flags i.fight { animation: blink .7s infinite alternate; }
+  @keyframes blink { to { opacity: .25; } }
+  #clock { font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
+  .tbtn { width: 38px; height: 34px; font-weight: 700; }
+  #bars { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 6px; align-items: center; margin-top: 4px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: #333; border-radius: 3px; overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .bar.left { justify-content: flex-end; }
+
+  #minimap { position: fixed; right: 6px; top: calc(env(safe-area-inset-top) + 68px); width: 78px; height: 114px; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; touch-action: none; opacity: .92; }
+  #toast { position: fixed; left: 8px; right: 92px; top: calc(env(safe-area-inset-top) + 68px); background: rgba(12,14,10,.88); border-left: 3px solid #c8b45a; border-radius: 6px; padding: 7px 10px; font-size: 13px; opacity: 0; transform: translateY(-6px); transition: .2s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: none; }
+  #banner { position: fixed; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 190px); display: none; align-items: center; justify-content: space-between; gap: 8px; background: #6a5418; border: 1px solid #e3c65a; border-radius: 10px; padding: 8px 10px; font-weight: 700; }
+  #banner.show { display: flex; }
+  #banner button { padding: 4px 12px; }
+  #pausedTag { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); font-weight: 800; letter-spacing: .25em; padding: 8px 18px; background: rgba(0,0,0,.6); border-radius: 8px; display: none; pointer-events: none; text-align: center; }
+  #pausedTag small { display: block; letter-spacing: 0; font-weight: 500; opacity: .8; }
+  #pausedTag.show { display: block; }
+
+  #bottom { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 0 calc(env(safe-area-inset-bottom) + 6px); pointer-events: none; }
+  #bottom > * { pointer-events: auto; }
+  .strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 8px; scrollbar-width: none; }
+  .strip::-webkit-scrollbar { display: none; }
+  #commands { display: none; }
+  #commands.show { display: flex; }
+  .cmd { flex: 0 0 auto; min-width: 58px; height: 44px; padding: 0 10px; font-size: 12.5px; font-weight: 700; background: rgba(35,42,26,.95); }
+  .cmd b { display: block; font-size: 10px; color: #f2d36b; line-height: 1; }
+  .cmd.on { background: #56713a; border-color: #b9e58f; }
+  .cmd.off { opacity: .42; }
+  .cmd.warn { border-color: #b98f3a; }
+  .cmd.build { border-color: #8a7a46; }
+  #squads { min-height: 72px; align-items: flex-end; }
+  .card { position: relative; flex: 0 0 56px; height: 66px; background: rgba(28,33,21,.94); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 3px; border: 1px solid #59633f; border-radius: 10px; }
+  .card img { width: 30px; height: 30px; }
+  .card small { font-size: 11px; font-weight: 700; line-height: 1.1; }
+  .card i { display: block; width: 44px; height: 4px; background: #111; border-radius: 2px; margin-top: 2px; overflow: hidden; }
+  .card i em { display: block; height: 100%; background: #6ddc5a; }
+  .card i.mo em { background: #7fc8ff; }
+  .card span { position: absolute; top: -2px; left: 0; right: 0; font-size: 9px; font-weight: 800; text-transform: uppercase; color: #ffdf5e; text-align: center; text-shadow: 0 1px 2px #000; }
+  .card.on { background: #4d6434; border-color: #fff; }
+  .card.hurt { border-color: #ff8a5a; }
+  .card.queued { opacity: .6; border-style: dashed; }
+  #actions { display: grid; grid-template-columns: 1.15fr 1.25fr .8fr; gap: 6px; padding: 2px 8px 0; }
+  #actions button { height: 46px; font-weight: 800; background: rgba(43,50,32,.97); line-height: 1.15; }
+  #actions button b { display: block; font-size: 11px; color: #f2d36b; }
+  #recruit { background: #49602c !important; border-color: #a9d06f !important; }
+  #support.off { opacity: .5; }
+
+  #sheet { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 56px); max-height: 62%; overflow-y: auto; background: rgba(18,22,13,.97); border-top: 1px solid #6d7a4a; border-radius: 16px 16px 0 0; padding: 0 10px 10px; display: none; overscroll-behavior: contain; }
+  #sheet.show { display: block; }
+  #sheet header { position: sticky; top: 0; background: rgb(18,22,13); display: flex; justify-content: space-between; align-items: center; padding: 8px 0 6px; font-size: 16px; }
+  #sheet header button { width: 36px; height: 32px; }
+  #sheet p { margin: 6px 0; }
+  #sheet p img { width: 24px; height: 24px; vertical-align: middle; }
+  .unit { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 8px; margin-top: 6px; }
+  .unit img { width: 36px; height: 36px; flex: 0 0 36px; }
+  .unit span { flex: 1; min-width: 0; }
+  .unit small { display: block; opacity: .72; font-size: 12px; line-height: 1.3; }
+  .unit .price { flex: 0 0 48px; text-align: right; color: #f2d36b; }
+  .unit.off { opacity: .45; }
+
+  .screen { position: fixed; inset: 0; display: none; overflow-y: auto; background: radial-gradient(circle at 50% 0, #3a4527, #14180f 70%); padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 20px); z-index: 10; }
+  .screen.show { display: block; }
+  .screen > div { max-width: 520px; margin: 0 auto; }
+  #pausemenu { background: rgba(10,12,8,.86); }
+  h1 { font-size: 40px; letter-spacing: .12em; text-align: center; font-weight: 900; line-height: 1.05; }
+  .sub { text-align: center; opacity: .7; margin-bottom: 10px; }
+  h2 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; opacity: .65; margin: 14px 0 6px; }
+  .faction { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border-left: 5px solid var(--c); background: rgba(40,47,30,.85); }
+  .faction b { font-size: 17px; color: var(--c); display: block; }
+  .faction i { font-style: normal; opacity: .75; display: block; font-size: 13px; }
+  .faction span { display: block; margin-top: 6px; font-size: 13px; }
+  .faction u { text-decoration: none; font-weight: 700; }
+  .faction .icons img { width: 26px; height: 26px; margin-right: 5px; background: rgba(0,0,0,.35); border-radius: 6px; padding: 2px; }
+  .faction.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 8px 12px; min-height: 38px; }
+  .chip.on { background: #56713a; border-color: #b9e58f; font-weight: 700; }
+  .big { display: block; width: 100%; padding: 14px; font-size: 17px; font-weight: 800; margin-top: 12px; }
+  .primary { background: #5b7a33; border-color: #b9e58f; }
+  .center { text-align: center; }
+  #record { margin-top: 10px; opacity: .6; font-size: 12px; text-align: center; }
+  #help li { margin: 0 0 8px 18px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+  th, td { padding: 5px 6px; border-bottom: 1px solid rgba(255,255,255,.14); text-align: left; }
+  #resultTitle { font-size: 44px; text-align: center; font-weight: 900; }
+
+  @media (orientation: landscape) and (max-height: 520px) {
+    #bottom { right: 0; }
+    #squads { min-height: 58px; margin-right: 300px; }
+    .card { height: 54px; }
+    .card img { width: 22px; height: 22px; }
+    #actions { position: fixed; right: 0; bottom: calc(env(safe-area-inset-bottom) + 6px); width: 300px; }
+    #commands { margin-right: 300px; }
+    #sheet { left: auto; width: 380px; max-height: calc(100% - 120px); }
+    #minimap { width: 62px; height: 90px; }
+    #banner { bottom: calc(env(safe-area-inset-bottom) + 122px); }
+    h1 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="field"></canvas>
+
+<div id="hud">
+  <div id="top">
+    <div id="topRow">
+      <div class="stat"><small>Supply</small><span id="req">0</span></div>
+      <div class="stat"><small>Pop</small><span id="pop">0/0</span></div>
+      <div class="grow"><div id="flags"></div><div id="clock"></div></div>
+      <button class="tbtn" id="speed" aria-label="Game speed">1×</button>
+      <button class="tbtn" id="pauseBtn" aria-label="Pause">❚❚</button>
+      <button class="tbtn" id="menuBtn" aria-label="Menu">☰</button>
+    </div>
+    <div id="bars"><span id="t0"></span><div class="bar left"><i id="bar0"></i></div><div class="bar"><i id="bar1"></i></div><span id="t1"></span></div>
+  </div>
+  <canvas id="minimap" width="104" height="152"></canvas>
+  <div id="toast" role="status"></div>
+  <div id="pausedTag">PAUSED<small>You can still give orders</small></div>
+  <div id="banner"><span id="bannerText"></span><button id="bannerCancel">Cancel</button></div>
+  <div id="bottom">
+    <div class="strip" id="commands"></div>
+    <div class="strip" id="squads"></div>
+    <div id="actions">
+      <button id="recruit">+ Recruit</button>
+      <button id="support">Support</button>
+      <button id="selectAll">All troops</button>
+    </div>
+  </div>
+  <div id="sheet"></div>
+</div>
+
+<section class="screen show" id="menu"><div>
+  <h1>DEAD<br>GROUND</h1>
+  <p class="sub">A squad-level war of cover, nerve and ground.</p>
+  <h2>Your army</h2>
+  <div id="factions"></div>
+  <h2>Enemy</h2><div class="chips" id="enemyChips"></div>
+  <h2>Enemy commander</h2><div class="chips" id="diffChips"></div>
+  <h2>Battlefield</h2><div class="chips" id="mapChips"></div>
+  <button class="big primary" id="start">Deploy</button>
+  <button class="big" id="howto">How to play</button>
+  <p id="record"></p>
+</div></section>
+
+<section class="screen" id="help"><div>
+  <h1 style="font-size:28px">How to play</h1>
+  <h2>Win</h2>
+  <ul>
+    <li>Hold more flags than the enemy. Their morale (the bar at the top) drains while you do, and falls with every soldier they lose.</li>
+    <li>Flags also pay supply, which buys squads.</li>
+  </ul>
+  <h2>Controls</h2>
+  <ul>
+    <li><b>Select</b>: tap a squad or its card. Double-tap for all of that type. Hold then drag to box-select.</li>
+    <li><b>Order</b>: tap the ground, an enemy or a building. Or drag from a selected squad.</li>
+    <li><b>Look</b>: drag to scroll, pinch to zoom, tap the small map to jump. Double-tap a card to find that squad.</li>
+    <li><b>Pause</b> at any time and keep giving orders.</li>
+  </ul>
+  <h2>Staying alive</h2>
+  <ul>
+    <li>Soldiers choose their own cover. Walls and sandbags only protect from the front, so flank.</li>
+    <li>Incoming fire <b>suppresses</b>. Pinned squads can barely move. Machine guns are best at it.</li>
+    <li>Squads that lose their nerve <b>break</b> and run. Under fire from two sides they break much faster.</li>
+    <li>Retreat battered squads to your base or a forward post and <b>Refill</b> them. Veterans are worth saving.</li>
+    <li>Grenades, mortars and flamethrowers deal with dug-in troops. Rifles cannot hurt armour: bring anti-armour teams.</li>
+  </ul>
+  <button class="big primary" id="helpBack">Back</button>
+</div></section>
+
+<section class="screen" id="pausemenu"><div>
+  <h1 style="font-size:30px">Paused</h1>
+  <button class="big primary" id="resume">Resume</button>
+  <button class="big" id="mute">Sound: on</button>
+  <button class="big" id="pauseHelp">How to play</button>
+  <button class="big" id="quit">Abandon battle</button>
+</div></section>
+
+<section class="screen" id="result"><div>
+  <p id="resultTitle"></p>
+  <div id="resultBody"></div>
+  <button class="big primary" id="again">Fight again</button>
+  <button class="big" id="toMenu">Change sides</button>
+</div></section>
+
+<script>
+/*__BUNDLE__*/
+</script>
+</body>
+</html>

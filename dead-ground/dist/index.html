@@ -1,0 +1,4065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14180f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Dead Ground</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: #14180f; color: #ece9dc; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  button { font: inherit; color: inherit; background: #2b3220; border: 1px solid #59633f; border-radius: 10px; cursor: pointer; touch-action: manipulation; }
+  button:active { filter: brightness(1.4); }
+  #field { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+  #hud { display: none; }
+  #hud.show { display: block; }
+  #top { position: fixed; top: 0; left: 0; right: 0; padding: calc(env(safe-area-inset-top) + 5px) 8px 6px; background: linear-gradient(rgba(10,12,8,.94), rgba(10,12,8,.72)); }
+  #topRow { display: flex; align-items: center; gap: 8px; }
+  .stat { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat small { display: block; font-size: 9px; font-weight: 600; opacity: .65; text-transform: uppercase; letter-spacing: .08em; line-height: 1; }
+  #topRow .grow { flex: 1; text-align: center; }
+  #flags { display: flex; justify-content: center; gap: 7px; }
+  #flags i { width: 13px; height: 13px; border-radius: 3px; border: 1px solid rgba(0,0,0,.6); }
+  #flags i.fight { animation: blink .7s infinite alternate; }
+  @keyframes blink { to { opacity: .25; } }
+  #clock { font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
+  .tbtn { width: 38px; height: 34px; font-weight: 700; }
+  #bars { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 6px; align-items: center; margin-top: 4px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: #333; border-radius: 3px; overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .bar.left { justify-content: flex-end; }
+
+  #minimap { position: fixed; right: 6px; top: calc(env(safe-area-inset-top) + 68px); width: 78px; height: 114px; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; touch-action: none; opacity: .92; }
+  #toast { position: fixed; left: 8px; right: 92px; top: calc(env(safe-area-inset-top) + 68px); background: rgba(12,14,10,.88); border-left: 3px solid #c8b45a; border-radius: 6px; padding: 7px 10px; font-size: 13px; opacity: 0; transform: translateY(-6px); transition: .2s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: none; }
+  #banner { position: fixed; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 190px); display: none; align-items: center; justify-content: space-between; gap: 8px; background: #6a5418; border: 1px solid #e3c65a; border-radius: 10px; padding: 8px 10px; font-weight: 700; }
+  #banner.show { display: flex; }
+  #banner button { padding: 4px 12px; }
+  #pausedTag { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); font-weight: 800; letter-spacing: .25em; padding: 8px 18px; background: rgba(0,0,0,.6); border-radius: 8px; display: none; pointer-events: none; text-align: center; }
+  #pausedTag small { display: block; letter-spacing: 0; font-weight: 500; opacity: .8; }
+  #pausedTag.show { display: block; }
+
+  #bottom { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 0 calc(env(safe-area-inset-bottom) + 6px); pointer-events: none; }
+  #bottom > * { pointer-events: auto; }
+  .strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 8px; scrollbar-width: none; }
+  .strip::-webkit-scrollbar { display: none; }
+  #commands { display: none; }
+  #commands.show { display: flex; }
+  .cmd { flex: 0 0 auto; min-width: 58px; height: 44px; padding: 0 10px; font-size: 12.5px; font-weight: 700; background: rgba(35,42,26,.95); }
+  .cmd b { display: block; font-size: 10px; color: #f2d36b; line-height: 1; }
+  .cmd.on { background: #56713a; border-color: #b9e58f; }
+  .cmd.off { opacity: .42; }
+  .cmd.warn { border-color: #b98f3a; }
+  .cmd.build { border-color: #8a7a46; }
+  #squads { min-height: 72px; align-items: flex-end; }
+  .card { position: relative; flex: 0 0 56px; height: 66px; background: rgba(28,33,21,.94); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 3px; border: 1px solid #59633f; border-radius: 10px; }
+  .card img { width: 30px; height: 30px; }
+  .card small { font-size: 11px; font-weight: 700; line-height: 1.1; }
+  .card i { display: block; width: 44px; height: 4px; background: #111; border-radius: 2px; margin-top: 2px; overflow: hidden; }
+  .card i em { display: block; height: 100%; background: #6ddc5a; }
+  .card i.mo em { background: #7fc8ff; }
+  .card span { position: absolute; top: -2px; left: 0; right: 0; font-size: 9px; font-weight: 800; text-transform: uppercase; color: #ffdf5e; text-align: center; text-shadow: 0 1px 2px #000; }
+  .card.on { background: #4d6434; border-color: #fff; }
+  .card.hurt { border-color: #ff8a5a; }
+  .card.queued { opacity: .6; border-style: dashed; }
+  #actions { display: grid; grid-template-columns: 1.15fr 1.25fr .8fr; gap: 6px; padding: 2px 8px 0; }
+  #actions button { height: 46px; font-weight: 800; background: rgba(43,50,32,.97); line-height: 1.15; }
+  #actions button b { display: block; font-size: 11px; color: #f2d36b; }
+  #recruit { background: #49602c !important; border-color: #a9d06f !important; }
+  #support.off { opacity: .5; }
+
+  #sheet { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 56px); max-height: 62%; overflow-y: auto; background: rgba(18,22,13,.97); border-top: 1px solid #6d7a4a; border-radius: 16px 16px 0 0; padding: 0 10px 10px; display: none; overscroll-behavior: contain; }
+  #sheet.show { display: block; }
+  #sheet header { position: sticky; top: 0; background: rgb(18,22,13); display: flex; justify-content: space-between; align-items: center; padding: 8px 0 6px; font-size: 16px; }
+  #sheet header button { width: 36px; height: 32px; }
+  #sheet p { margin: 6px 0; }
+  #sheet p img { width: 24px; height: 24px; vertical-align: middle; }
+  .unit { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 8px; margin-top: 6px; }
+  .unit img { width: 36px; height: 36px; flex: 0 0 36px; }
+  .unit span { flex: 1; min-width: 0; }
+  .unit small { display: block; opacity: .72; font-size: 12px; line-height: 1.3; }
+  .unit .price { flex: 0 0 48px; text-align: right; color: #f2d36b; }
+  .unit.off { opacity: .45; }
+
+  .screen { position: fixed; inset: 0; display: none; overflow-y: auto; background: radial-gradient(circle at 50% 0, #3a4527, #14180f 70%); padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 20px); z-index: 10; }
+  .screen.show { display: block; }
+  .screen > div { max-width: 520px; margin: 0 auto; }
+  #pausemenu { background: rgba(10,12,8,.86); }
+  h1 { font-size: 40px; letter-spacing: .12em; text-align: center; font-weight: 900; line-height: 1.05; }
+  .sub { text-align: center; opacity: .7; margin-bottom: 10px; }
+  h2 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; opacity: .65; margin: 14px 0 6px; }
+  .faction { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border-left: 5px solid var(--c); background: rgba(40,47,30,.85); }
+  .faction b { font-size: 17px; color: var(--c); display: block; }
+  .faction i { font-style: normal; opacity: .75; display: block; font-size: 13px; }
+  .faction span { display: block; margin-top: 6px; font-size: 13px; }
+  .faction u { text-decoration: none; font-weight: 700; }
+  .faction .icons img { width: 26px; height: 26px; margin-right: 5px; background: rgba(0,0,0,.35); border-radius: 6px; padding: 2px; }
+  .faction.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 8px 12px; min-height: 38px; }
+  .chip.on { background: #56713a; border-color: #b9e58f; font-weight: 700; }
+  .big { display: block; width: 100%; padding: 14px; font-size: 17px; font-weight: 800; margin-top: 12px; }
+  .primary { background: #5b7a33; border-color: #b9e58f; }
+  .center { text-align: center; }
+  #record { margin-top: 10px; opacity: .6; font-size: 12px; text-align: center; }
+  #help li { margin: 0 0 8px 18px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+  th, td { padding: 5px 6px; border-bottom: 1px solid rgba(255,255,255,.14); text-align: left; }
+  #resultTitle { font-size: 44px; text-align: center; font-weight: 900; }
+
+  @media (orientation: landscape) and (max-height: 520px) {
+    #bottom { right: 0; }
+    #squads { min-height: 58px; margin-right: 300px; }
+    .card { height: 54px; }
+    .card img { width: 22px; height: 22px; }
+    #actions { position: fixed; right: 0; bottom: calc(env(safe-area-inset-bottom) + 6px); width: 300px; }
+    #commands { margin-right: 300px; }
+    #sheet { left: auto; width: 380px; max-height: calc(100% - 120px); }
+    #minimap { width: 62px; height: 90px; }
+    #banner { bottom: calc(env(safe-area-inset-bottom) + 122px); }
+    h1 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="field"></canvas>
+
+<div id="hud">
+  <div id="top">
+    <div id="topRow">
+      <div class="stat"><small>Supply</small><span id="req">0</span></div>
+      <div class="stat"><small>Pop</small><span id="pop">0/0</span></div>
+      <div class="grow"><div id="flags"></div><div id="clock"></div></div>
+      <button class="tbtn" id="speed" aria-label="Game speed">1×</button>
+      <button class="tbtn" id="pauseBtn" aria-label="Pause">❚❚</button>
+      <button class="tbtn" id="menuBtn" aria-label="Menu">☰</button>
+    </div>
+    <div id="bars"><span id="t0"></span><div class="bar left"><i id="bar0"></i></div><div class="bar"><i id="bar1"></i></div><span id="t1"></span></div>
+  </div>
+  <canvas id="minimap" width="104" height="152"></canvas>
+  <div id="toast" role="status"></div>
+  <div id="pausedTag">PAUSED<small>You can still give orders</small></div>
+  <div id="banner"><span id="bannerText"></span><button id="bannerCancel">Cancel</button></div>
+  <div id="bottom">
+    <div class="strip" id="commands"></div>
+    <div class="strip" id="squads"></div>
+    <div id="actions">
+      <button id="recruit">+ Recruit</button>
+      <button id="support">Support</button>
+      <button id="selectAll">All troops</button>
+    </div>
+  </div>
+  <div id="sheet"></div>
+</div>
+
+<section class="screen show" id="menu"><div>
+  <h1>DEAD<br>GROUND</h1>
+  <p class="sub">A squad-level war of cover, nerve and ground.</p>
+  <h2>Your army</h2>
+  <div id="factions"></div>
+  <h2>Enemy</h2><div class="chips" id="enemyChips"></div>
+  <h2>Enemy commander</h2><div class="chips" id="diffChips"></div>
+  <h2>Battlefield</h2><div class="chips" id="mapChips"></div>
+  <button class="big primary" id="start">Deploy</button>
+  <button class="big" id="howto">How to play</button>
+  <p id="record"></p>
+</div></section>
+
+<section class="screen" id="help"><div>
+  <h1 style="font-size:28px">How to play</h1>
+  <h2>Win</h2>
+  <ul>
+    <li>Hold more flags than the enemy. Their morale (the bar at the top) drains while you do, and falls with every soldier they lose.</li>
+    <li>Flags also pay supply, which buys squads.</li>
+  </ul>
+  <h2>Controls</h2>
+  <ul>
+    <li><b>Select</b>: tap a squad or its card. Double-tap for all of that type. Hold then drag to box-select.</li>
+    <li><b>Order</b>: tap the ground, an enemy or a building. Or drag from a selected squad.</li>
+    <li><b>Look</b>: drag to scroll, pinch to zoom, tap the small map to jump. Double-tap a card to find that squad.</li>
+    <li><b>Pause</b> at any time and keep giving orders.</li>
+  </ul>
+  <h2>Staying alive</h2>
+  <ul>
+    <li>Soldiers choose their own cover. Walls and sandbags only protect from the front, so flank.</li>
+    <li>Incoming fire <b>suppresses</b>. Pinned squads can barely move. Machine guns are best at it.</li>
+    <li>Squads that lose their nerve <b>break</b> and run. Under fire from two sides they break much faster.</li>
+    <li>Retreat battered squads to your base or a forward post and <b>Refill</b> them. Veterans are worth saving.</li>
+    <li>Grenades, mortars and flamethrowers deal with dug-in troops. Rifles cannot hurt armour: bring anti-armour teams.</li>
+  </ul>
+  <button class="big primary" id="helpBack">Back</button>
+</div></section>
+
+<section class="screen" id="pausemenu"><div>
+  <h1 style="font-size:30px">Paused</h1>
+  <button class="big primary" id="resume">Resume</button>
+  <button class="big" id="mute">Sound: on</button>
+  <button class="big" id="pauseHelp">How to play</button>
+  <button class="big" id="quit">Abandon battle</button>
+</div></section>
+
+<section class="screen" id="result"><div>
+  <p id="resultTitle"></p>
+  <div id="resultBody"></div>
+  <button class="big primary" id="again">Fight again</button>
+  <button class="big" id="toMenu">Change sides</button>
+</div></section>
+
+<script>
+// ---- src/sim/rng.js
+// Seeded random numbers so any match can be replayed exactly.
+(function (DG) {
+  'use strict';
+  function makeRng(seed) {
+    let a = (seed >>> 0) || 1;
+    function next() {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+    next.range = (lo, hi) => lo + next() * (hi - lo);
+    next.int = (lo, hi) => Math.floor(lo + next() * (hi - lo + 1));
+    next.pick = (arr) => arr[Math.floor(next() * arr.length)];
+    next.chance = (p) => next() < p;
+    return next;
+  }
+  DG.makeRng = makeRng;
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/sim/data.js
+// All weapon, unit and faction numbers live here. Balance changes belong in this file.
+// Distances are in tiles (one tile is about 2 metres), times in seconds.
+(function (DG) {
+  'use strict';
+
+  // acc: hit chance in the open at close range. rof: shots per second.
+  // supp: suppression added by each shot (hit or miss). ap: damage to armour.
+  // blast: explosion radius (0 = aimed bullet). setup: seconds still before firing.
+  const WEAPONS = {
+    rifle:    { name: 'Rifle',        range: 11,  dmg: 42,  rof: 0.55, acc: 0.34, supp: 5,  ap: 0, snd: 'rifle' },
+    carbine:  { name: 'Carbine',      range: 8.5, dmg: 36,  rof: 0.7,  acc: 0.33, supp: 4,  ap: 0, snd: 'rifle' },
+    oldrifle: { name: 'Bolt rifle',   range: 9.5, dmg: 48,  rof: 0.36, acc: 0.28, supp: 4,  ap: 0, snd: 'rifle' },
+    smg:      { name: 'SMG',          range: 6,   dmg: 22,  rof: 2.2,  acc: 0.26, supp: 4,  ap: 0, snd: 'smg' },
+    shotgun:  { name: 'Shotgun',      range: 4.5, dmg: 70,  rof: 0.7,  acc: 0.55, supp: 10, ap: 0, snd: 'shotgun' },
+    lmg:      { name: 'Light MG',     range: 11,  dmg: 30,  rof: 2.0,  acc: 0.15, supp: 8,  ap: 0, snd: 'mg' },
+    hmg:      { name: 'Heavy MG',     range: 13,  dmg: 34,  rof: 3.2,  acc: 0.14, supp: 9,  ap: 0.6, snd: 'hmg', setup: 2.0, arc: 1.3 },
+    marksman: { name: 'Marksman rifle', range: 16, dmg: 95, rof: 0.26, acc: 0.66, supp: 16, ap: 0, snd: 'sniper', setup: 1.0 },
+    hunting:  { name: 'Hunting rifle',  range: 14, dmg: 90, rof: 0.22, acc: 0.56, supp: 14, ap: 0, snd: 'sniper', setup: 1.0 },
+    autocannon: { name: 'Autocannon', range: 12,  dmg: 45,  rof: 1.6,  acc: 0.30, supp: 14, ap: 14, snd: 'cannon' },
+    tankgun:  { name: 'Tank gun',     range: 13,  dmg: 120, rof: 0.19, acc: 0.6,  supp: 40, ap: 170, blast: 1.7, snd: 'boom', speed: 40 },
+    coax:     { name: 'Coax MG',      range: 10,  dmg: 28,  rof: 2.4,  acc: 0.15, supp: 7,  ap: 0, snd: 'mg' },
+    pintle:   { name: 'Pintle HMG',   range: 11,  dmg: 34,  rof: 2.4,  acc: 0.13, supp: 9,  ap: 3, snd: 'hmg' },
+    // Anti-armour. "atOnly" weapons fire at vehicles, and at buildings full of enemies.
+    atgm:     { name: 'Guided missile', range: 15, minRange: 4, dmg: 130, rof: 0.11, acc: 0.88, supp: 30, ap: 210, blast: 1.2, snd: 'rocket', speed: 16, atOnly: true, setup: 1.5 },
+    rpg:      { name: 'RPG',          range: 8.5, dmg: 110, rof: 0.16, acc: 0.58, supp: 30, ap: 120, blast: 1.3, snd: 'rocket', speed: 18, atOnly: true },
+    atlauncher: { name: 'Recoilless gun', range: 11, dmg: 120, rof: 0.15, acc: 0.68, supp: 30, ap: 150, blast: 1.4, snd: 'rocket', speed: 24, atOnly: true, setup: 1.0 },
+    // Explosives
+    grenade:  { name: 'Grenade',      range: 4.5, dmg: 90,  rof: 0.09, acc: 0.8,  supp: 35, ap: 10, blast: 1.6, snd: 'boom', speed: 8, limited: 3, lob: true },
+    molotov:  { name: 'Molotov',      range: 4,   dmg: 30,  rof: 0.1,  acc: 0.8,  supp: 45, ap: 45, blast: 1.6, snd: 'fire', speed: 7, limited: 2, lob: true, fire: 6 },
+    ugl:      { name: 'Grenade launcher', range: 9, minRange: 2, dmg: 70, rof: 0.12, acc: 0.6, supp: 28, ap: 8, blast: 1.4, snd: 'thump', speed: 12, lob: true },
+    mortar:   { name: 'Mortar',       range: 24, minRange: 6, dmg: 80, rof: 0.14, acc: 0.5, supp: 45, ap: 15, blast: 2.1, snd: 'mortar', speed: 9, indirect: true, setup: 3.0, lob: true, crater: true },
+    fieldgun: { name: 'Field howitzer', range: 30, minRange: 9, dmg: 130, rof: 0.085, acc: 0.45, supp: 60, ap: 60, blast: 2.7, snd: 'boom', speed: 13, indirect: true, setup: 5.0, lob: true, crater: true },
+    flamer:   { name: 'Flamethrower', range: 5,   dmg: 17,  rof: 3.0,  acc: 0.85, supp: 14, ap: 2, snd: 'fire', flame: true },
+  };
+
+  // cost: requisition to recruit. pop: command slots. speed: tiles per second.
+  // sight: spotting range. morale: resistance (higher breaks later).
+  const UNITS = {
+    // ---------------- The Compact: professional, accurate, combined arms ----------------
+    c_rifles: {
+      faction: 'compact', name: 'Rifle Section', cost: 260, pop: 4, time: 8, speed: 2.0, sight: 13, morale: 1.15, hp: 105,
+      men: ['rifle', 'rifle', 'rifle', 'rifle', 'lmg', 'ugl+carbine'], abilities: ['smoke'],
+      role: 'line', desc: 'Accurate all-rounders with a light machine gun and grenade launcher. Can pop smoke.',
+    },
+    c_marksman: {
+      faction: 'compact', name: 'Marksman Team', cost: 240, pop: 3, time: 10, speed: 2.0, sight: 18, morale: 1.0, hp: 90,
+      men: ['marksman', 'carbine'], stealth: 0.55, role: 'sniper',
+      desc: 'Long-range precision. Very hard to spot while still.',
+    },
+    c_gpmg: {
+      faction: 'compact', name: 'Machine Gun Team', cost: 270, pop: 4, time: 10, speed: 1.55, sight: 14, morale: 1.1, hp: 100,
+      men: ['hmg', 'carbine', 'carbine'], role: 'mg',
+      desc: 'Sets up, then pins whatever it can see. Weak on the move and from the flank.',
+    },
+    c_javelin: {
+      faction: 'compact', name: 'Javelin Team', cost: 320, pop: 4, time: 12, speed: 1.7, sight: 15, morale: 1.0, hp: 95,
+      men: ['atgm', 'carbine', 'rifle'], role: 'at',
+      desc: 'Guided missile that kills armour from very far away.',
+    },
+    c_engineers: {
+      faction: 'compact', name: 'Field Engineers', cost: 210, pop: 3, time: 8, speed: 2.0, sight: 12, morale: 1.0, hp: 100,
+      men: ['carbine', 'carbine', 'carbine', 'carbine'], builds: ['sandbags', 'trench', 'fob'], role: 'engineer',
+      desc: 'Builds sandbags, trenches and Forward Posts.',
+    },
+    c_medics: {
+      faction: 'compact', name: 'Medic Team', cost: 190, pop: 2, time: 8, speed: 2.2, sight: 11, morale: 1.0, hp: 100,
+      men: ['carbine', 'carbine'], medic: true, role: 'medic',
+      desc: 'Heals nearby soldiers and gets the fallen back on their feet.',
+    },
+    c_mortar: {
+      faction: 'compact', name: 'Mortar Team', cost: 340, pop: 4, time: 14, speed: 1.5, sight: 11, morale: 0.95, hp: 95,
+      men: ['mortar', 'carbine', 'carbine'], role: 'arty',
+      desc: 'Lobs shells over walls onto anything your side can see.',
+    },
+    c_warden: {
+      faction: 'compact', name: 'Warden IFV', cost: 520, pop: 6, time: 18, speed: 2.4, sight: 14, morale: 1, hp: 520,
+      vehicle: { armor: 1, radius: 0.8 }, men: ['autocannon'], extra: ['coax'], role: 'vehicle',
+      desc: 'Fast armoured carrier with a 30mm autocannon.',
+    },
+
+    // ---------------- The Free Cantons: numbers, ambush, tunnels ----------------
+    f_militia: {
+      faction: 'cantons', name: 'Militia Band', cost: 170, pop: 4, time: 5, speed: 2.15, sight: 11, morale: 0.85, hp: 95,
+      men: ['oldrifle', 'oldrifle', 'oldrifle', 'oldrifle', 'oldrifle', 'carbine', 'carbine', 'smg', 'molotov+carbine'],
+      role: 'line', desc: 'Nine volunteers for the price of a section. Break sooner, but there are always more.',
+    },
+    f_ambushers: {
+      faction: 'cantons', name: 'Ambushers', cost: 230, pop: 4, time: 8, speed: 2.45, sight: 12, morale: 1.0, hp: 100,
+      men: ['smg', 'smg', 'shotgun', 'shotgun', 'smg+grenade'], stealth: 0.62, ambush: 1.8, abilities: ['rush'], role: 'assault',
+      desc: 'Invisible while still in cover. Their opening volley is devastating.',
+    },
+    f_hunters: {
+      faction: 'cantons', name: 'Hunter Pair', cost: 190, pop: 3, time: 9, speed: 2.3, sight: 17, morale: 0.95, hp: 90,
+      men: ['hunting', 'hunting'], stealth: 0.65, role: 'sniper',
+      desc: 'Two deer hunters who know how to stay unseen.',
+    },
+    f_dshk: {
+      faction: 'cantons', name: 'Heavy MG Nest', cost: 240, pop: 4, time: 10, speed: 1.5, sight: 13, morale: 0.9, hp: 100,
+      men: ['hmg', 'oldrifle', 'oldrifle'], role: 'mg',
+      desc: 'An old heavy machine gun that still pins anything it sees.',
+    },
+    f_rpg: {
+      faction: 'cantons', name: 'RPG Cell', cost: 230, pop: 3, time: 9, speed: 2.2, sight: 12, morale: 0.95, hp: 95,
+      men: ['rpg', 'rpg', 'carbine'], stealth: 0.75, role: 'at',
+      desc: 'Cheap rocket teams. Get close, fire, vanish.',
+    },
+    f_sappers: {
+      faction: 'cantons', name: 'Tunnel Sappers', cost: 200, pop: 3, time: 8, speed: 2.1, sight: 12, morale: 1.0, hp: 100,
+      men: ['carbine', 'carbine', 'carbine', 'smg'], builds: ['mine', 'trench', 'tunnel'], role: 'engineer',
+      desc: 'Lays mines, digs trenches and opens tunnel mouths where reinforcements appear.',
+    },
+    f_technical: {
+      faction: 'cantons', name: 'Technical', cost: 290, pop: 4, time: 10, speed: 3.6, sight: 13, morale: 1, hp: 210,
+      vehicle: { armor: 0.25, radius: 0.65 }, men: ['pintle'], extra: [], role: 'vehicle',
+      desc: 'Pickup with a heavy gun. Very fast, very fragile.',
+    },
+
+    // ---------------- The Directorate: armoured assault and heavy fire ----------------
+    d_shock: {
+      faction: 'directorate', name: 'Shock Troopers', cost: 320, pop: 5, time: 10, speed: 1.85, sight: 11, morale: 1.2, hp: 135,
+      men: ['smg', 'smg', 'smg', 'shotgun', 'carbine+grenade', 'carbine+grenade', 'lmg'], abilities: ['rush'], role: 'assault',
+      desc: 'Body armour, submachine guns and grenades. Built to take the trench.',
+    },
+    d_line: {
+      faction: 'directorate', name: 'Guard Riflemen', cost: 240, pop: 4, time: 8, speed: 1.9, sight: 12, morale: 1.05, hp: 115,
+      men: ['rifle', 'rifle', 'rifle', 'rifle', 'rifle', 'rifle', 'lmg'], role: 'line',
+      desc: 'Seven solid riflemen. Slower to shoot straight than the Compact, harder to kill.',
+    },
+    d_flamer: {
+      faction: 'directorate', name: 'Flame Squad', cost: 260, pop: 4, time: 10, speed: 1.9, sight: 10, morale: 1.15, hp: 140,
+      men: ['flamer', 'flamer', 'smg', 'smg'], role: 'assault',
+      desc: 'Burns out trenches and buildings. Cover means nothing to fire.',
+    },
+    d_mg: {
+      faction: 'directorate', name: 'Heavy Weapons Team', cost: 290, pop: 4, time: 11, speed: 1.35, sight: 13, morale: 1.15, hp: 120,
+      men: ['hmg', 'hmg', 'carbine'], role: 'mg',
+      desc: 'Two heavy machine guns. Nothing moves in front of them.',
+    },
+    d_gunners: {
+      faction: 'directorate', name: 'Recoilless Gun Crew', cost: 290, pop: 4, time: 11, speed: 1.5, sight: 13, morale: 1.05, hp: 115,
+      men: ['atlauncher', 'carbine', 'carbine'], role: 'at',
+      desc: 'Hard-hitting anti-armour gun on a tripod.',
+    },
+    d_pioneers: {
+      faction: 'directorate', name: 'Pioneers', cost: 230, pop: 3, time: 8, speed: 1.85, sight: 11, morale: 1.1, hp: 120,
+      men: ['carbine', 'carbine', 'carbine', 'shotgun'], builds: ['bunker', 'trench', 'fob'], role: 'engineer',
+      desc: 'Pours concrete bunkers, digs trenches and raises Forward Posts.',
+    },
+    d_officer: {
+      faction: 'directorate', name: 'Commissar', cost: 180, pop: 2, time: 8, speed: 1.9, sight: 13, morale: 1.6, hp: 130,
+      men: ['carbine', 'smg'], aura: 7, role: 'officer',
+      desc: 'Nearby squads refuse to break and shake off suppression quickly.',
+    },
+    d_howitzer: {
+      faction: 'directorate', name: 'Field Howitzer', cost: 420, pop: 5, time: 16, speed: 0.9, sight: 10, morale: 1.0, hp: 115,
+      men: ['fieldgun', 'carbine', 'carbine', 'carbine'], role: 'arty',
+      desc: 'Flattens whole buildings from across the map. Very slow to move.',
+    },
+    d_mauler: {
+      faction: 'directorate', name: 'Mauler Tank', cost: 760, pop: 9, time: 25, speed: 1.6, sight: 12, morale: 1, hp: 950,
+      vehicle: { armor: 1, radius: 1.0 }, men: ['tankgun'], extra: ['coax'], role: 'vehicle',
+      desc: 'Heavy tank. Without anti-armour weapons you cannot stop it.',
+    },
+  };
+
+  const FACTIONS = {
+    compact: {
+      id: 'compact', name: 'The Compact', short: 'Compact',
+      color: '#4f9df7', dark: '#1d4b85', helmet: '#c4d8f2',
+      tagline: 'Small, professional, precise.',
+      blurb: 'Highly trained sections that shoot straight and hold together. Smoke, medics and guided missiles. Expensive to replace.',
+      units: ['c_rifles', 'c_engineers', 'c_gpmg', 'c_marksman', 'c_medics', 'c_javelin', 'c_mortar', 'c_warden'],
+      start: ['c_rifles', 'c_rifles', 'c_engineers'],
+      reviveChance: 0.4,
+      support: { id: 'airstrike', name: 'Air Strike', cost: 260, cooldown: 90, delay: 4, desc: 'A jet drops a tight line of bombs. Devastating against anything that stays put.' },
+    },
+    cantons: {
+      id: 'cantons', name: 'Free Cantons', short: 'Cantons',
+      color: '#e9a23b', dark: '#80531a', helmet: '#6f7f3a',
+      tagline: 'Many, hidden, everywhere.',
+      blurb: 'Cheap bands of volunteers, invisible ambushers, mines and tunnels. Lose the firefight, win the war.',
+      units: ['f_militia', 'f_ambushers', 'f_sappers', 'f_dshk', 'f_hunters', 'f_rpg', 'f_technical'],
+      start: ['f_militia', 'f_militia', 'f_ambushers', 'f_sappers'],
+      reviveChance: 0.25,
+      support: { id: 'uprising', name: 'Uprising', cost: 200, cooldown: 110, delay: 3, desc: 'A militia band rises from hiding at the spot you choose.' },
+    },
+    directorate: {
+      id: 'directorate', name: 'The Directorate', short: 'Directorate',
+      color: '#e2524a', dark: '#7c201c', helmet: '#4a4440',
+      tagline: 'Armour, fire and iron discipline.',
+      blurb: 'Armoured shock troops, flamethrowers, heavy guns and a tank that ignores rifles. Slow and dear, but hard to stop.',
+      units: ['d_line', 'd_shock', 'd_pioneers', 'd_mg', 'd_flamer', 'd_officer', 'd_gunners', 'd_howitzer', 'd_mauler'],
+      start: ['d_line', 'd_line', 'd_pioneers'],
+      reviveChance: 0.25,
+      support: { id: 'barrage', name: 'Rocket Barrage', cost: 260, cooldown: 100, delay: 5, desc: 'A salvo of rockets saturates a wide area.' },
+    },
+  };
+
+  const STRUCTURES = {
+    sandbags: { name: 'Sandbags', cost: 30, time: 6, desc: 'A short wall of cover.' },
+    trench:   { name: 'Trench', cost: 50, time: 10, desc: 'The best cover there is, short of concrete.' },
+    bunker:   { name: 'Bunker', cost: 160, time: 18, desc: 'Concrete strongpoint your soldiers can garrison.' },
+    mine:     { name: 'Mines', cost: 60, time: 5, desc: 'A hidden cluster of three mines.' },
+    fob:      { name: 'Forward Post', cost: 220, time: 16, desc: 'Deploy and reinforce squads here. Resupplies ammunition.' },
+    tunnel:   { name: 'Tunnel Mouth', cost: 160, time: 12, desc: 'Hidden entrance where squads deploy and reinforce.' },
+  };
+
+  const RULES = {
+    dt: 0.1,
+    startRequisition: 600,
+    baseIncome: 6,
+    pointIncome: 1.6,
+    popCap: 36,
+    fobPopBonus: 6,
+    maxFobs: 2,
+    tickets: 450,
+    ticketDrain: 0.45,        // per second per point of difference
+    ticketPerDeath: 0.6,
+    captureTime: 9,
+    captureRadius: 4.5,
+    timeLimit: 1200,
+    reinforceRadius: 7,
+  };
+
+  const DIFFICULTY = {
+    easy:   { name: 'Recruit', income: 0.75, think: 5.0, micro: false, support: false },
+    normal: { name: 'Regular', income: 1.0,  think: 2.0, micro: true,  support: true },
+    hard:   { name: 'Veteran', income: 1.25, think: 1.0, micro: true,  support: true },
+  };
+
+  DG.WEAPONS = WEAPONS;
+  DG.UNITS = UNITS;
+  DG.FACTIONS = FACTIONS;
+  DG.STRUCTURES = STRUCTURES;
+  DG.RULES = RULES;
+  DG.DIFFICULTY = DIFFICULTY;
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/sim/map.js
+// Map tiles and the procedural, rotationally symmetric battlefield generator.
+(function (DG) {
+  'use strict';
+
+  const T = {
+    GROUND: 0, ROAD: 1, TREE: 2, WALL: 3, RUBBLE: 4, CRATER: 5, TRENCH: 6,
+    BUILDING: 7, WATER: 8, SANDBAG: 9, FIELD: 10, WRECK: 11, BRIDGE: 12,
+  };
+
+  // cover: protection when standing on the tile. edge: protection when the tile is
+  // between a soldier and the shooter. sight: how much the tile blocks vision.
+  // move: path cost (0 = impassable). veh: vehicle path cost.
+  const TILE = [];
+  const def = (id, cover, edge, sight, move, veh) => { TILE[id] = { cover, edge, sight, move, veh }; };
+  def(T.GROUND,   0.0,  0.0,  0,    1,    1);
+  def(T.ROAD,     0.0,  0.0,  0,    0.8,  0.65);
+  def(T.TREE,     0.30, 0.28, 0.34, 1.35, 0);
+  def(T.WALL,     0.0,  0.55, 0.12, 2.2,  2.2);
+  def(T.RUBBLE,   0.42, 0.25, 0.05, 1.6,  2.0);
+  def(T.CRATER,   0.45, 0.0,  0,    1.3,  1.4);
+  def(T.TRENCH,   0.68, 0.0,  0,    1.1,  2.5);
+  def(T.BUILDING, 0.62, 0.55, 1,    0,    0);
+  def(T.WATER,    0.0,  0.0,  0,    0,    0);
+  def(T.SANDBAG,  0.20, 0.62, 0,    1.6,  2.0);
+  def(T.FIELD,    0.16, 0.0,  0.07, 1.05, 1);
+  def(T.WRECK,    0.20, 0.60, 0.25, 2.0,  2.5);
+  def(T.BRIDGE,   0.0,  0.0,  0,    0.85, 0.8);
+
+  const W = 52, H = 76;
+  const THEMES = ['village', 'fields', 'town', 'river'];
+
+  function createMap(seed, theme) {
+    const rng = DG.makeRng(seed * 7 + 11);
+    theme = theme && theme !== 'random' ? theme : rng.pick(THEMES);
+    const tiles = new Uint8Array(W * H);
+    const buildings = [];
+    const map = { w: W, h: H, tiles, theme, seed, buildings, points: [], hq: [], version: 1, buildingAt: new Int16Array(W * H).fill(-1) };
+
+    const idx = (x, y) => y * W + x;
+    const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+    const get = (x, y) => (inb(x, y) ? tiles[idx(x, y)] : T.WATER);
+    // Every feature is placed twice, rotated 180 degrees, so neither side is favoured.
+    const set = (x, y, t) => {
+      if (!inb(x, y)) return;
+      tiles[idx(x, y)] = t;
+      tiles[idx(W - 1 - x, H - 1 - y)] = t;
+    };
+
+    const cx = W / 2, cy = H / 2;
+    const HQy = H - 5;
+    const points = [
+      { x: cx, y: cy, name: 'Crossroads' },
+      { x: 9.5, y: cy + 9.5, name: 'West Farm' },
+      { x: W - 9.5, y: cy - 9.5, name: 'East Farm' },
+      { x: W - 13.5, y: cy + 17.5, name: 'South Mill' },
+      { x: 13.5, y: cy - 17.5, name: 'North Mill' },
+    ];
+
+    const clearOfHQ = (x, y) => !(Math.abs(x - cx) < 8 && (y > H - 11 || y < 10));
+    const clearOfPoints = (x, y, r) => points.every((p) => Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > r);
+
+    // Fields (soft cover in open ground)
+    const fieldCount = theme === 'fields' ? 14 : theme === 'town' ? 3 : 7;
+    for (let i = 0; i < fieldCount; i++) {
+      const fx = rng.int(1, W - 10), fy = rng.int(H / 2, H - 12), fw = rng.int(4, 9), fh = rng.int(3, 6);
+      for (let y = fy; y < fy + fh; y++) for (let x = fx; x < fx + fw; x++) if (get(x, y) === T.GROUND) set(x, y, T.FIELD);
+      // hedgerow / stone wall on one side, with gaps
+      if (rng.chance(0.7)) {
+        const wy = rng.chance(0.5) ? fy - 1 : fy + fh;
+        for (let x = fx; x < fx + fw; x++) if (!rng.chance(0.22) && clearOfHQ(x, wy)) set(x, wy, T.WALL);
+      }
+    }
+
+    // Roads
+    const roadX = Math.floor(cx) - 1;
+    const bend = rng.int(-6, 6);
+    for (let y = H / 2; y < H; y++) {
+      const f = (y - H / 2) / (H / 2);
+      const off = Math.round(Math.sin(f * Math.PI) * bend);
+      set(roadX + off, y, T.ROAD);
+      set(roadX + off + 1, y, T.ROAD);
+    }
+    const crossY = Math.floor(cy);
+    for (let x = 0; x < W / 2 + 1; x++) set(x, crossY, T.ROAD);
+
+    // River across the middle with bridges
+    const bridgeXs = [];
+    if (theme === 'river') {
+      const bx = [rng.int(8, 13), Math.floor(cx) - 2];
+      bridgeXs.push(...bx);
+      for (let x = 0; x < W; x++) {
+        const wob = x < W / 2 ? Math.round(Math.sin(x * 0.28) * 1.2) : 0;
+        for (let y = crossY - 2 + wob; y <= crossY - 1 + wob; y++) set(x, y, T.WATER);
+      }
+      const bridge = (bxx) => {
+        for (let x = bxx; x < bxx + 4; x++) for (let y = crossY - 4; y < crossY + 4; y++) {
+          if (get(x, y) === T.WATER) set(x, y, T.BRIDGE);
+        }
+      };
+      bx.forEach(bridge);
+    }
+
+    // Buildings
+    function freeRect(x, y, w, h) {
+      for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) {
+        const t = get(i, j);
+        if (!inb(i, j) || t === T.BUILDING || t === T.ROAD || t === T.WATER || t === T.BRIDGE) return false;
+        if (!clearOfHQ(i, j) || !clearOfPoints(i, j, 2.4)) return false;
+      }
+      // keep the two halves from overlapping
+      if (y + h >= H / 2 - 1 && y - 1 <= H / 2) {
+        const mx = W - x - w, my = H - y - h;
+        if (!(mx >= x + w + 1 || x >= mx + w + 1 || my >= y + h + 1 || y >= my + h + 1)) return false;
+      }
+      return true;
+    }
+    function addBuilding(x, y, w, h, kind) {
+      const pair = [[x, y], [W - x - w, H - y - h]];
+      for (const [bx, by] of pair) {
+        const id = buildings.length;
+        const b = { id, x: bx, y: by, w, h, kind: kind || 'house', hp: 90 * w * h, maxHp: 90 * w * h, ruined: false };
+        buildings.push(b);
+        for (let j = by; j < by + h; j++) for (let i = bx; i < bx + w; i++) {
+          tiles[idx(i, j)] = T.BUILDING;
+          map.buildingAt[idx(i, j)] = id;
+        }
+      }
+    }
+    const around = (p, count, spread) => {
+      let placed = 0;
+      for (let tries = 0; tries < 200 && placed < count; tries++) {
+        const w = rng.int(3, 5), h = rng.int(2, 4);
+        const x = Math.round(p.x + rng.range(-spread, spread) - w / 2);
+        const y = Math.round(p.y + rng.range(-spread, spread) - h / 2);
+        if (freeRect(x, y, w, h)) { addBuilding(x, y, w, h); placed++; }
+      }
+    };
+    const perPoint = theme === 'town' ? 6 : theme === 'village' ? 4 : 2;
+    around(points[0], theme === 'town' ? 6 : 3, theme === 'town' ? 11 : 8);
+    around(points[1], perPoint, 7);
+    around(points[3], perPoint, 7);
+    if (theme === 'town') around({ x: cx, y: cy + 14 }, 8, 14);
+    if (theme === 'village') around({ x: cx + 5, y: cy + 11 }, 3, 8);
+
+    // Tree clusters
+    const groves = theme === 'fields' ? 16 : theme === 'town' ? 8 : 18;
+    for (let i = 0; i < groves; i++) {
+      const gx = rng.int(0, W - 1), gy = rng.int(H / 2, H - 1), r = rng.range(1, 3.4);
+      for (let y = Math.floor(gy - r); y <= gy + r; y++) for (let x = Math.floor(gx - r); x <= gx + r; x++) {
+        const t = get(x, y);
+        if ((t === T.GROUND || t === T.FIELD) && Math.hypot(x - gx, y - gy) <= r && rng.chance(0.55) && clearOfHQ(x, y)) set(x, y, T.TREE);
+      }
+    }
+
+    // Craters, rubble and stray walls so there is always something to crawl behind
+    for (let i = 0; i < 70; i++) {
+      const x = rng.int(0, W - 1), y = rng.int(H / 2, H - 9);
+      if (get(x, y) === T.GROUND || get(x, y) === T.FIELD) set(x, y, rng.chance(0.55) ? T.CRATER : T.RUBBLE);
+    }
+    for (let i = 0; i < (theme === 'town' ? 18 : 10); i++) {
+      const x = rng.int(2, W - 6), y = rng.int(H / 2, H - 12), len = rng.int(2, 5), horiz = rng.chance(0.7);
+      for (let k = 0; k < len; k++) {
+        const xx = x + (horiz ? k : 0), yy = y + (horiz ? 0 : k);
+        if (get(xx, yy) === T.GROUND && clearOfHQ(xx, yy)) set(xx, yy, T.WALL);
+      }
+    }
+
+    // A little cover ringing every capture point
+    for (const p of [points[0], points[1], points[3]]) {
+      for (let i = 0; i < 9; i++) {
+        const a = rng.range(0, Math.PI * 2), r = rng.range(1.5, 4);
+        const x = Math.floor(p.x + Math.cos(a) * r), y = Math.floor(p.y + Math.sin(a) * r);
+        const t = get(x, y);
+        if (t === T.GROUND || t === T.FIELD || t === T.ROAD) set(x, y, rng.pick([T.CRATER, T.RUBBLE, T.SANDBAG, T.WALL]));
+      }
+    }
+
+    map.points = points.map((p, i) => ({ id: i, x: p.x, y: p.y, name: p.name, owner: -1, capturing: -1, progress: 0, contested: false }));
+    map.hq = [{ x: cx, y: HQy }, { x: cx, y: H - HQy }];
+    ensureConnected(map);
+    return map;
+  }
+
+  // Carve a way through if random scatter has walled off an objective.
+  function ensureConnected(map) {
+    const goals = [...map.points, map.hq[1]];
+    for (const g of goals) {
+      for (const vehicle of [false, true]) {
+        const path = DG.findPath(map, map.hq[0].x, map.hq[0].y, g.x, g.y, vehicle);
+        if (path) continue;
+        let x = map.hq[0].x, y = map.hq[0].y;
+        for (let i = 0; i < 300 && Math.hypot(g.x - x, g.y - y) > 1; i++) {
+          const a = Math.atan2(g.y - y, g.x - x);
+          x += Math.cos(a) * 0.7; y += Math.sin(a) * 0.7;
+          for (let dx = -1; dx <= 0; dx++) for (let dy = -1; dy <= 0; dy++) {
+            const tx = Math.floor(x) + dx, ty = Math.floor(y) + dy;
+            if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) continue;
+            const k = ty * map.w + tx, m = (map.h - 1 - ty) * map.w + (map.w - 1 - tx);
+            for (const c of [k, m]) {
+              const t = map.tiles[c];
+              if (t === T.WATER) map.tiles[c] = T.BRIDGE;
+              else if (t === T.TREE || t === T.WALL) map.tiles[c] = T.GROUND;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  DG.T = T;
+  DG.TILE = TILE;
+  DG.THEMES = THEMES;
+  DG.createMap = createMap;
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/sim/path.js
+// A* pathfinding and line-of-sight over the tile grid.
+(function (DG) {
+  'use strict';
+
+  let cap = 0, gScore, fScore, came, stamp, closed, mark = 0;
+  const heap = [];
+
+  function ensure(n) {
+    if (n <= cap) return;
+    cap = n;
+    gScore = new Float32Array(n); fScore = new Float32Array(n);
+    came = new Int32Array(n); stamp = new Uint32Array(n); closed = new Uint32Array(n);
+  }
+  function push(v) {
+    heap.push(v);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (fScore[heap[p]] <= fScore[v]) break;
+      heap[i] = heap[p]; i = p;
+    }
+    heap[i] = v;
+  }
+  function pop() {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      let i = 0;
+      for (;;) {
+        let c = i * 2 + 1;
+        if (c >= heap.length) break;
+        if (c + 1 < heap.length && fScore[heap[c + 1]] < fScore[heap[c]]) c++;
+        if (fScore[heap[c]] >= fScore[last]) break;
+        heap[i] = heap[c]; i = c;
+      }
+      heap[i] = last;
+    }
+    return top;
+  }
+
+  function moveCost(map, x, y, vehicle) {
+    if (x < 0 || y < 0 || x >= map.w || y >= map.h) return 0;
+    const t = DG.TILE[map.tiles[y * map.w + x]];
+    return vehicle ? t.veh : t.move;
+  }
+
+  // Nearest tile the mover can stand on, searching outward in rings.
+  function nearestOpen(map, x, y, vehicle) {
+    let tx = Math.max(0, Math.min(map.w - 1, Math.floor(x)));
+    let ty = Math.max(0, Math.min(map.h - 1, Math.floor(y)));
+    if (moveCost(map, tx, ty, vehicle) > 0) return { x: tx, y: ty };
+    for (let r = 1; r < 14; r++) {
+      let best = null, bd = 1e9;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (moveCost(map, tx + dx, ty + dy, vehicle) > 0) {
+          const d = (tx + dx + 0.5 - x) ** 2 + (ty + dy + 0.5 - y) ** 2;
+          if (d < bd) { bd = d; best = { x: tx + dx, y: ty + dy }; }
+        }
+      }
+      if (best) return best;
+    }
+    return { x: tx, y: ty };
+  }
+
+  const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+
+  // Returns a list of waypoints (tile centres) or null when unreachable.
+  function findPath(map, sx, sy, gx, gy, vehicle) {
+    const w = map.w, n = w * map.h;
+    ensure(n);
+    const s = nearestOpen(map, sx, sy, vehicle), g = nearestOpen(map, gx, gy, vehicle);
+    const start = s.y * w + s.x, goal = g.y * w + g.x;
+    if (start === goal) return [{ x: g.x + 0.5, y: g.y + 0.5 }];
+    mark++;
+    heap.length = 0;
+    stamp[start] = mark; gScore[start] = 0; fScore[start] = 0; came[start] = -1;
+    push(start);
+    let found = false;
+    while (heap.length) {
+      const cur = pop();
+      if (cur === goal) { found = true; break; }
+      if (closed[cur] === mark) continue;
+      closed[cur] = mark;
+      const cx = cur % w, cy = (cur / w) | 0;
+      for (const [dx, dy, len] of DIRS) {
+        const nx = cx + dx, ny = cy + dy;
+        const c = moveCost(map, nx, ny, vehicle);
+        if (!c) continue;
+        if (dx && dy && (!moveCost(map, cx + dx, cy, vehicle) || !moveCost(map, cx, cy + dy, vehicle))) continue;
+        const k = ny * w + nx;
+        if (closed[k] === mark) continue;
+        const ng = gScore[cur] + len * c;
+        if (stamp[k] !== mark || ng < gScore[k]) {
+          stamp[k] = mark; gScore[k] = ng; came[k] = cur;
+          const ax = Math.abs(nx - g.x), ay = Math.abs(ny - g.y);
+          fScore[k] = ng + (Math.max(ax, ay) + 0.414 * Math.min(ax, ay)) * 0.85;
+          push(k);
+        }
+      }
+    }
+    if (!found) return null;
+    const cells = [];
+    for (let k = goal; k !== -1 && k !== start; k = came[k]) cells.push(k);
+    cells.reverse();
+    // Drop waypoints in the middle of straight runs.
+    const out = [];
+    for (let i = 0; i < cells.length; i++) {
+      const prev = i ? cells[i - 1] : start, cur = cells[i], next = cells[i + 1];
+      if (next !== undefined && next - cur === cur - prev) continue;
+      out.push({ x: (cur % w) + 0.5, y: ((cur / w) | 0) + 0.5 });
+    }
+    return out;
+  }
+
+  // Visibility between two positions: 1 = clear, 0 = blocked. Partial blockers add up.
+  // Tiles belonging to the shooter's or target's own building are ignored.
+  function lineOfSight(map, x0, y0, x1, y1) {
+    const dx = x1 - x0, dy = y1 - y0;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 1) return 1;
+    const w = map.w, steps = Math.ceil(d / 0.6);
+    const sx = dx / steps, sy = dy / steps;
+    const own0 = map.buildingAt[(y0 | 0) * w + (x0 | 0)];
+    const own1 = map.buildingAt[(y1 | 0) * w + (x1 | 0)];
+    let block = 0, last = -1;
+    for (let i = 1; i < steps; i++) {
+      const px = x0 + sx * i, py = y0 + sy * i;
+      const k = (py | 0) * w + (px | 0);
+      if (k === last) continue;
+      last = k;
+      const t = map.tiles[k];
+      const s = DG.TILE[t].sight;
+      if (!s) continue;
+      if (t === DG.T.BUILDING) {
+        const b = map.buildingAt[k];
+        if (b === own0 || b === own1) continue;
+        return 0;
+      }
+      // Cover right next to either end can be seen past (you lean round it).
+      if (i * 0.6 < 1.7 || (steps - i) * 0.6 < 1.7) continue;
+      block += s;
+      if (block >= 1) return 0;
+    }
+    return 1 - block;
+  }
+
+  DG.findPath = findPath;
+  DG.nearestOpen = nearestOpen;
+  DG.lineOfSight = lineOfSight;
+  DG.moveCost = moveCost;
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/sim/sim.js
+// Match state, orders, movement, cover, morale, economy and victory.
+// Combat (targeting, shooting, explosions, spotting) lives in combat.js.
+(function (DG) {
+  'use strict';
+
+  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  function createGame(opts) {
+    const seed = opts.seed || 1;
+    const map = DG.createMap(seed, opts.theme);
+    const factions = opts.factions || ['compact', 'cantons'];
+    const difficulty = opts.difficulty || ['normal', 'normal'];
+    const game = {
+      seed, map, rng: DG.makeRng(seed * 31 + 5), time: 0, tick: 0, nextId: 1,
+      squads: [], projectiles: [], zones: [], structures: [], mines: [], strikes: [],
+      events: [], recordEvents: !!opts.recordEvents,
+      over: false, winner: -1, reason: '',
+      points: map.points,
+      teams: [0, 1].map((i) => ({
+        id: i, faction: factions[i], difficulty: DG.DIFFICULTY[difficulty[i]] || DG.DIFFICULTY.normal,
+        req: DG.RULES.startRequisition, tickets: opts.tickets || DG.RULES.tickets,
+        queue: [], supportCd: 30, spawnAt: null,
+        stats: { killed: 0, lost: 0, recruited: 0, spent: 0, dmgByUnit: {}, killsByUnit: {}, lostByUnit: {}, bought: {} },
+      })),
+    };
+    if (!opts.empty) {
+      for (const team of game.teams) {
+        const f = DG.FACTIONS[team.faction];
+        f.start.forEach((key, i) => {
+          const hq = map.hq[team.id];
+          const off = (i - (f.start.length - 1) / 2) * 4;
+          spawnSquad(game, team.id, key, hq.x + off, hq.y + (team.id === 0 ? -3 : 3));
+        });
+      }
+    }
+    return game;
+  }
+
+  function makeSoldier(game, squad, spec, x, y) {
+    const def = squad.def;
+    return {
+      id: game.nextId++, squad, x, y, hp: def.hp, maxHp: def.hp,
+      weapons: spec.split('+').map((k) => {
+        const w = DG.WEAPONS[k];
+        return { key: k, w, cd: game.rng.range(0.2, 1.5), left: w.limited || Infinity };
+      }),
+      spec, supp: 0, alive: true, down: 0, dead: false,
+      tx: x, ty: y, facing: squad.team === 0 ? -Math.PI / 2 : Math.PI / 2,
+      still: 0, stuck: 0, path: null, target: null, think: game.rng.range(0, 0.6), flash: 0,
+    };
+  }
+
+  function spawnSquad(game, team, key, x, y) {
+    const def = DG.UNITS[key];
+    const open = DG.nearestOpen(game.map, x, y, !!def.vehicle);
+    const sx = open.x + 0.5, sy = open.y + 0.5;
+    const squad = {
+      id: game.nextId++, team, key, def, men: [], x: sx, y: sy, ax: sx, ay: sy,
+      order: { type: 'hold', x: sx, y: sy }, path: null, pathI: 0, moving: false, halted: false,
+      building: -1, morale: 100, supp: 0, broken: false, ammo: 1,
+      stillT: 0, lastFired: -99, hidden: false, revealUntil: -99, visible: [false, false], seenUntil: [0, 0],
+      abilityCd: 0, rushUntil: 0, digT: -1, reinforcing: false, reinforceT: 0,
+      threat: null, spotsDirty: true, spotAngle: 0, contactT: -99, hitDirs: [], crossfire: 0,
+      vet: 0, kills: 0, born: game.time,
+    };
+    const specs = def.vehicle ? [def.men[0]] : def.men;
+    specs.forEach((spec, i) => {
+      const a = i * 2.399, r = def.vehicle ? 0 : 0.35 + 0.22 * i ** 0.6;
+      squad.men.push(makeSoldier(game, squad, spec, sx + Math.cos(a) * r, sy + Math.sin(a) * r));
+    });
+    if (def.vehicle && def.extra) {
+      for (const k of def.extra) squad.men[0].weapons.push({ key: k, w: DG.WEAPONS[k], cd: 1, left: Infinity });
+    }
+    for (const m of squad.men) if (!passable(game, squad, m.x, m.y)) { m.x = sx; m.y = sy; }
+    game.squads.push(squad);
+    return squad;
+  }
+
+  const aliveMen = (s) => { let n = 0; for (const m of s.men) if (m.alive) n++; return n; };
+  const fullSize = (s) => (s.def.vehicle ? 1 : s.def.men.length);
+  const squadById = (game, id) => game.squads.find((s) => s.id === id);
+
+  function passable(game, squad, x, y) {
+    return DG.moveCost(game.map, Math.floor(x), Math.floor(y), !!squad.def.vehicle) > 0;
+  }
+
+  function popUsed(game, team) {
+    let n = 0;
+    for (const s of game.squads) if (s.team === team && !s.free) n += s.def.pop;
+    for (const q of game.teams[team].queue) n += DG.UNITS[q.key].pop;
+    return n;
+  }
+  function popCap(game, team) {
+    let n = DG.RULES.popCap;
+    for (const st of game.structures) if (st.team === team && st.done && (st.type === 'fob' || st.type === 'tunnel')) n += DG.RULES.fobPopBonus;
+    return n;
+  }
+
+  // Places a team can deploy from and reinforce at.
+  function supplySites(game, team) {
+    const out = [{ x: game.map.hq[team].x, y: game.map.hq[team].y, id: 0, hq: true }];
+    for (const st of game.structures) if (st.team === team && st.done && (st.type === 'fob' || st.type === 'tunnel')) out.push(st);
+    return out;
+  }
+  function nearestSite(game, team, x, y) {
+    let best = null, bd = 1e9;
+    for (const s of supplySites(game, team)) {
+      const d = dist(x, y, s.x, s.y);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return { site: best, d: bd };
+  }
+
+  // ---------------------------------------------------------------- orders
+  function setPath(game, squad, x, y) {
+    const path = DG.findPath(game.map, squad.ax, squad.ay, x, y, !!squad.def.vehicle);
+    squad.path = path; squad.pathI = 0; squad.moving = !!path; squad.halted = false;
+    if (path) {
+      const end = path[path.length - 1];
+      // Keep the exact requested point when it is inside the final tile.
+      if (Math.floor(x) === Math.floor(end.x) && Math.floor(y) === Math.floor(end.y)) { end.x = x; end.y = y; }
+    }
+  }
+
+  function leaveBuilding(game, squad) {
+    if (squad.building < 0) return;
+    const b = game.map.buildings[squad.building];
+    for (const m of squad.men) {
+      if (!m.alive) continue;
+      if (DG.moveCost(game.map, Math.floor(m.x), Math.floor(m.y), false) === 0) {
+        const o = DG.nearestOpen(game.map, m.x, m.y, false);
+        m.x = o.x + 0.5; m.y = o.y + 0.5;
+      }
+      m.path = null;
+    }
+    const o = DG.nearestOpen(game.map, b.x + b.w / 2, b.y + b.h / 2, false);
+    squad.ax = o.x + 0.5; squad.ay = o.y + 0.5;
+    squad.building = -1;
+  }
+
+  function buildingHolder(game, id) {
+    for (const s of game.squads) if (s.building === id && aliveMen(s)) return s.team;
+    return -1;
+  }
+  function buildingFree(game, id) {
+    const b = game.map.buildings[id];
+    let used = 0;
+    for (const s of game.squads) if (s.building === id) used += aliveMen(s);
+    return b.w * b.h * 1.5 - used;
+  }
+
+  // Player and AI commands all come through here.
+  function order(game, team, cmd) {
+    if (game.over) return false;
+    const T = game.teams[team];
+    if (cmd.type === 'buy') return buy(game, team, cmd.unit);
+    if (cmd.type === 'support') return support(game, team, cmd.x, cmd.y, cmd.angle);
+    if (cmd.type === 'spawnAt') { T.spawnAt = cmd.id; return true; }
+    const s = squadById(game, cmd.squad);
+    if (!s || s.team !== team || !aliveMen(s)) return false;
+    if (s.broken && cmd.type !== 'reinforce') return false;
+    switch (cmd.type) {
+      case 'move': case 'attack': case 'rush': {
+        const x = clamp(cmd.x, 0.5, game.map.w - 0.5), y = clamp(cmd.y, 0.5, game.map.h - 0.5);
+        let bid = cmd.building === undefined ? -1 : cmd.building;
+        if (bid >= 0) {
+          const b = game.map.buildings[bid];
+          const holder = buildingHolder(game, bid);
+          if (!b || b.ruined || s.def.vehicle || (holder >= 0 && holder !== team)) bid = -1;
+        }
+        if (bid >= 0 && s.building === bid) return true;
+        leaveBuilding(game, s);
+        const type = cmd.type === 'move' ? 'move' : cmd.type === 'rush' ? 'rush' : 'attack';
+        s.order = { type, x, y, building: bid };
+        if (type === 'rush') s.rushUntil = game.time + 7;
+        else s.rushUntil = 0;
+        s.digT = -1; s.reinforcing = false; s.job = null;
+        setPath(game, s, x, y);
+        return true;
+      }
+      case 'hold':
+        s.order = { type: 'hold', x: s.ax, y: s.ay, building: s.building };
+        s.path = null; s.moving = false; s.spotsDirty = true; s.job = null; s.rushUntil = 0;
+        return true;
+      case 'retreat': {
+        const { site } = nearestSite(game, team, s.ax, s.ay);
+        leaveBuilding(game, s);
+        s.order = { type: 'retreat', x: site.x, y: site.y, building: -1 };
+        s.job = null; s.digT = -1; s.rushUntil = 0;
+        setPath(game, s, site.x, site.y);
+        return true;
+      }
+      case 'reinforce':
+        if (s.def.vehicle || aliveMen(s) >= fullSize(s)) return false;
+        s.reinforcing = true;
+        return true;
+      case 'dig':
+        if (s.def.vehicle || s.building >= 0) return false;
+        s.order = { type: 'hold', x: s.ax, y: s.ay, building: -1 };
+        s.path = null; s.moving = false; s.digT = 0; s.spotsDirty = true;
+        return true;
+      case 'ability':
+        return ability(game, s, cmd);
+      case 'build':
+        return startBuild(game, s, cmd);
+      default:
+        return false;
+    }
+  }
+
+  function buy(game, team, key) {
+    const T = game.teams[team], def = DG.UNITS[key];
+    if (!def || def.faction !== T.faction) return false;
+    if (T.req < def.cost || popUsed(game, team) + def.pop > popCap(game, team)) return false;
+    if (T.queue.length >= 4) return false;
+    T.req -= def.cost;
+    T.stats.spent += def.cost;
+    T.queue.push({ key, t: def.time, total: def.time });
+    return true;
+  }
+
+  function ability(game, s, cmd) {
+    const id = cmd.ability;
+    if (!s.def.abilities || !s.def.abilities.includes(id) || s.abilityCd > 0) return false;
+    if (id === 'smoke') {
+      let x = cmd.x, y = cmd.y;
+      if (x === undefined) {
+        const th = s.threat || game.map.hq[1 - s.team];
+        const a = Math.atan2(th.y - s.y, th.x - s.x);
+        x = s.x + Math.cos(a) * 4.5; y = s.y + Math.sin(a) * 4.5;
+      }
+      const d = dist(s.x, s.y, x, y);
+      if (d > 8) { x = s.x + (x - s.x) * 8 / d; y = s.y + (y - s.y) * 8 / d; }
+      game.zones.push({ type: 'smoke', x, y, r: 2.6, t: 14, born: game.time });
+      game.zones.push({ type: 'smoke', x: x + 1.6, y: y + 0.3, r: 1.9, t: 14, born: game.time });
+      game.zones.push({ type: 'smoke', x: x - 1.6, y: y - 0.3, r: 1.9, t: 14, born: game.time });
+      s.abilityCd = 40;
+      emit(game, { type: 'smoke', x, y });
+      return true;
+    }
+    if (id === 'rush') {
+      s.rushUntil = game.time + 6;
+      s.abilityCd = 30;
+      return true;
+    }
+    return false;
+  }
+
+  function support(game, team, x, y, angle) {
+    const T = game.teams[team], f = DG.FACTIONS[T.faction], sp = f.support;
+    if (!T.difficulty.support && team === 1) return false;
+    if (T.supportCd > 0 || T.req < sp.cost) return false;
+    if (dist(x, y, game.map.hq[1 - team].x, game.map.hq[1 - team].y) < 11) return false;
+    T.req -= sp.cost; T.stats.spent += sp.cost; T.supportCd = sp.cooldown;
+    if (angle === undefined) angle = game.rng.range(0, Math.PI);
+    game.strikes.push({ id: sp.id, team, x, y, angle, t: sp.delay, shots: 0 });
+    emit(game, { type: 'support', id: sp.id, team, x, y, angle });
+    return true;
+  }
+
+  function startBuild(game, s, cmd) {
+    const what = cmd.what;
+    if (!s.def.builds || !s.def.builds.includes(what) || s.building >= 0) return false;
+    const spec = DG.STRUCTURES[what], T = game.teams[s.team];
+    if (T.req < spec.cost) return false;
+    const x = clamp(cmd.x, 2, game.map.w - 2), y = clamp(cmd.y, 2, game.map.h - 2);
+    if (dist(x, y, game.map.hq[1 - s.team].x, game.map.hq[1 - s.team].y) < 14) return false;
+    if (what === 'fob' || what === 'tunnel') {
+      const mine = game.structures.filter((st) => st.team === s.team && (st.type === 'fob' || st.type === 'tunnel'));
+      if (mine.length >= DG.RULES.maxFobs) return false;
+    }
+    T.req -= spec.cost; T.stats.spent += spec.cost;
+    const hq = game.map.hq[1 - s.team];
+    const angle = cmd.angle !== undefined ? cmd.angle : Math.atan2(hq.y - y, hq.x - x);
+    const st = { id: game.nextId++, type: what, team: s.team, x, y, angle, progress: 0, done: false, hp: what === 'fob' ? 700 : what === 'tunnel' ? 350 : 200 };
+    game.structures.push(st);
+    order(game, s.team, { type: 'move', squad: s.id, x, y });
+    s.job = st.id;
+    return true;
+  }
+
+  function finishStructure(game, st) {
+    st.done = true;
+    const map = game.map, T = DG.T;
+    const perp = st.angle + Math.PI / 2;
+    const soft = (x, y) => {
+      if (x < 0 || y < 0 || x >= map.w || y >= map.h) return false;
+      const t = map.tiles[y * map.w + x];
+      return t === T.GROUND || t === T.FIELD || t === T.CRATER || t === T.RUBBLE || t === T.ROAD || t === T.SANDBAG;
+    };
+    const line = (cx, cy, half, tile) => {
+      for (let i = -half; i <= half; i += 0.5) {
+        const x = Math.floor(cx + Math.cos(perp) * i), y = Math.floor(cy + Math.sin(perp) * i);
+        if (soft(x, y)) setTile(game, x, y, tile);
+      }
+    };
+    if (st.type === 'sandbags') line(st.x + Math.cos(st.angle), st.y + Math.sin(st.angle), 2, T.SANDBAG);
+    else if (st.type === 'trench') line(st.x, st.y, 3, T.TRENCH);
+    else if (st.type === 'bunker') {
+      const x = Math.floor(st.x - 0.5), y = Math.floor(st.y - 0.5);
+      let ok = true;
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) ok = ok && soft(x + i, y + j);
+      if (ok) {
+        const id = map.buildings.length;
+        map.buildings.push({ id, x, y, w: 2, h: 2, kind: 'bunker', hp: 1400, maxHp: 1400, ruined: false });
+        for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+          map.buildingAt[(y + j) * map.w + x + i] = id;
+          setTile(game, x + i, y + j, T.BUILDING);
+        }
+        // Anyone standing where the concrete went gets pushed out.
+        for (const s of game.squads) for (const m of s.men) {
+          if (DG.moveCost(map, Math.floor(m.x), Math.floor(m.y), false) === 0 && s.building < 0) {
+            const o = DG.nearestOpen(map, m.x, m.y, false);
+            m.x = o.x + 0.5; m.y = o.y + 0.5;
+          }
+        }
+        for (const s of game.squads) if (s.building < 0 && !passable(game, s, s.ax, s.ay)) {
+          const o = DG.nearestOpen(map, s.ax, s.ay, !!s.def.vehicle);
+          s.ax = o.x + 0.5; s.ay = o.y + 0.5;
+        }
+      }
+    } else if (st.type === 'mine') {
+      for (let i = -1; i <= 1; i++) {
+        game.mines.push({ team: st.team, x: st.x + Math.cos(perp) * i * 1.4, y: st.y + Math.sin(perp) * i * 1.4, spotted: false });
+      }
+      st.dead = true;
+    }
+    emit(game, { type: 'built', what: st.type, x: st.x, y: st.y, team: st.team });
+  }
+
+  function setTile(game, x, y, t) {
+    const map = game.map;
+    map.tiles[y * map.w + x] = t;
+    map.version++;
+    if (!map.dirty) map.dirty = [];
+    map.dirty.push(y * map.w + x);
+  }
+
+  function emit(game, e) { if (game.recordEvents) game.events.push(e); }
+
+  // ---------------------------------------------------------------- cover
+  // Protection for a body at (x,y) against fire coming from (fx,fy).
+  function coverAt(map, x, y, fx, fy) {
+    const tx = x | 0, ty = y | 0, k = ty * map.w + tx;
+    const here = map.tiles[k];
+    let c = DG.TILE[here].cover;
+    if (here === DG.T.BUILDING) {
+      if (map.buildingAt[(fy | 0) * map.w + (fx | 0)] === map.buildingAt[k]) return 0.1;
+      const b = map.buildings[map.buildingAt[k]];
+      return b.kind === 'bunker' ? 0.82 : c;
+    }
+    const dx = fx - x, dy = fy - y, d = Math.hypot(dx, dy) || 1;
+    const nx = (x + dx / d * 0.95) | 0, ny = (y + dy / d * 0.95) | 0;
+    if ((nx !== tx || ny !== ty) && nx >= 0 && ny >= 0 && nx < map.w && ny < map.h) {
+      const e = DG.TILE[map.tiles[ny * map.w + nx]].edge;
+      if (e > c) c = e;
+    }
+    return c;
+  }
+
+  function threatFor(game, s) {
+    let best = null, bd = 22;
+    for (const e of game.squads) {
+      if (e.team === s.team || !e.visible[s.team] || !aliveMen(e)) continue;
+      const d = dist(s.x, s.y, e.x, e.y);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  // Each soldier picks their own spot: good cover against the threat, close to
+  // where the squad was told to be, and not on top of a squad mate.
+  function assignSpots(game, s) {
+    const map = game.map;
+    s.spotsDirty = false;
+    const enemy = s.threat;
+    const facing = enemy || game.map.hq[1 - s.team];
+    const ang = Math.atan2(facing.y - s.ay, facing.x - s.ax);
+    s.spotAngle = ang;
+    const men = s.men.filter((m) => m.alive);
+
+    if (s.building >= 0) {
+      const b = map.buildings[s.building];
+      const spots = [];
+      for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) {
+        const ox = x + 0.5 - (b.x + b.w / 2), oy = y + 0.5 - (b.y + b.h / 2);
+        const toward = ox * Math.cos(ang) + oy * Math.sin(ang);
+        const edge = x === b.x || y === b.y || x === b.x + b.w - 1 || y === b.y + b.h - 1;
+        spots.push({ x: x + 0.5 + Math.cos(ang) * 0.28, y: y + 0.5 + Math.sin(ang) * 0.28, score: toward + (edge ? 1 : 0) });
+        spots.push({ x: x + 0.5 - Math.sin(ang) * 0.3, y: y + 0.5 + Math.cos(ang) * 0.3, score: toward + (edge ? 0.4 : -1) });
+      }
+      spots.sort((a, c) => c.score - a.score);
+      men.forEach((m, i) => {
+        const p = spots[i % spots.length];
+        m.tx = p.x; m.ty = p.y; m.x = p.x; m.y = p.y; m.path = null;
+      });
+      return;
+    }
+
+    const fx = s.ax + Math.cos(ang) * 12, fy = s.ay + Math.sin(ang) * 12;
+    const cands = [];
+    const R = 3;
+    const cx = Math.floor(s.ax), cy = Math.floor(s.ay);
+    for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
+      if (x < 0 || y < 0 || x >= map.w || y >= map.h) continue;
+      if (DG.moveCost(map, x, y, false) === 0) continue;
+      const t = map.tiles[y * map.w + x];
+      if (t === DG.T.WALL) continue;
+      let px = x + 0.5, py = y + 0.5;
+      const cov = coverAt(map, px, py, clamp(fx, 0, map.w - 1), clamp(fy, 0, map.h - 1));
+      const d = dist(px, py, s.ax, s.ay);
+      if (d > R + 0.4) continue;
+      // Hug the protective edge.
+      if (cov > DG.TILE[t].cover) { px += Math.cos(ang) * 0.28; py += Math.sin(ang) * 0.28; }
+      const jitter = ((x * 73 + y * 151) % 17) / 100;
+      cands.push({ x: px, y: py, score: cov * 9 - d * 0.55 + jitter, cov });
+      if (cov >= 0.4) cands.push({ x: px - Math.sin(ang) * 0.42, y: py + Math.cos(ang) * 0.42, score: cov * 9 - d * 0.55 - 0.5 + jitter, cov });
+    }
+    cands.sort((a, c) => c.score - a.score);
+    const taken = [];
+    let ci = 0;
+    for (const m of men) {
+      let pick = null;
+      for (; ci < cands.length; ci++) {
+        const c = cands[ci];
+        if (taken.every((o) => dist(o.x, o.y, c.x, c.y) > (c.cov > 0.3 ? 0.4 : 0.85))) { pick = c; ci++; break; }
+      }
+      if (!pick) pick = { x: s.ax, y: s.ay };
+      taken.push(pick);
+      m.tx = pick.x; m.ty = pick.y; m.path = null; m.stuck = 0;
+    }
+  }
+
+  // ---------------------------------------------------------------- movement
+  function tileSpeed(game, x, y, vehicle) {
+    const c = DG.moveCost(game.map, Math.floor(x), Math.floor(y), vehicle);
+    return c > 0 ? 1 / c : 0.4;
+  }
+
+  function stepToward(game, s, m, tx, ty, speed, dt) {
+    const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy);
+    if (d < 0.08) return false;
+    const stepLen = Math.min(d, speed * tileSpeed(game, m.x, m.y, !!s.def.vehicle) * dt);
+    const ux = dx / d, uy = dy / d;
+    let nx = m.x + ux * stepLen, ny = m.y + uy * stepLen;
+    if (!passable(game, s, nx, ny)) {
+      if (passable(game, s, nx, m.y)) ny = m.y;
+      else if (passable(game, s, m.x, ny)) nx = m.x;
+      else return false;
+    }
+    m.facing = Math.atan2(uy, ux);
+    m.x = nx; m.y = ny;
+    return true;
+  }
+
+  function moveSoldier(game, s, m, speed, dt) {
+    let tx = m.tx, ty = m.ty;
+    if (m.path) {
+      const wp = m.path[0];
+      if (dist(m.x, m.y, wp.x, wp.y) < 0.35) m.path.shift();
+      if (!m.path.length) m.path = null;
+      else { tx = m.path[0].x; ty = m.path[0].y; }
+    }
+    const bx = m.x, by = m.y;
+    const want = dist(m.x, m.y, tx, ty) > 0.12;
+    if (want) stepToward(game, s, m, tx, ty, speed, dt);
+    const moved = dist(bx, by, m.x, m.y);
+    if (want && moved < speed * dt * 0.2) {
+      m.stuck += dt;
+      if (m.stuck > 0.7) {
+        m.stuck = 0;
+        m.path = DG.findPath(game.map, m.x, m.y, m.tx, m.ty, !!s.def.vehicle);
+      }
+    } else m.stuck = 0;
+    m.still = moved > 0.02 ? 0 : m.still + dt;
+  }
+
+  function arrive(game, s) {
+    s.moving = false; s.path = null; s.spotsDirty = true;
+    const o = s.order;
+    if (o.building >= 0 && !s.def.vehicle) {
+      const b = game.map.buildings[o.building];
+      const holder = buildingHolder(game, o.building);
+      if (b && !b.ruined && (holder < 0 || holder === s.team) && buildingFree(game, o.building) >= 1 &&
+          s.ax >= b.x - 2.5 && s.ax <= b.x + b.w + 2.5 && s.ay >= b.y - 2.5 && s.ay <= b.y + b.h + 2.5) {
+        s.building = o.building;
+        s.ax = b.x + b.w / 2; s.ay = b.y + b.h / 2;
+      }
+    }
+    if (o.type === 'retreat') s.reinforcing = !s.def.vehicle;
+    s.order = { type: 'hold', x: s.ax, y: s.ay, building: s.building };
+  }
+
+  function updateSquadMovement(game, s, dt) {
+    const def = s.def;
+    let speed = def.speed;
+    const rushing = game.time < s.rushUntil;
+    if (rushing) speed *= 1.5;
+    if (s.order.type === 'retreat' || s.broken) speed *= 1.25;
+    if (!def.vehicle && !s.broken && s.order.type !== 'retreat') {
+      if (s.supp > 70) speed *= rushing ? 0.6 : 0.12;
+      else if (s.supp > 40) speed *= rushing ? 0.85 : 0.55;
+    }
+
+    // Attack-move: stop and fight when the enemy is in good range.
+    if (s.moving && s.order.type === 'attack' && !rushing) {
+      const engage = s.threat && game.time - s.contactT < 1.2;
+      if (engage) {
+        if (!s.halted) { s.halted = true; s.spotsDirty = true; }
+      } else if (s.halted && game.time - s.contactT > 2.5) {
+        s.halted = false;
+        setPath(game, s, s.order.x, s.order.y);
+      }
+    } else s.halted = false;
+
+    if (s.moving && !s.halted && s.path) {
+      // Let stragglers catch up.
+      let far = 0, n = 0;
+      for (const m of s.men) if (m.alive) { far += dist(m.x, m.y, s.ax, s.ay); n++; }
+      if (n && far / n < 2.8) {
+        let remain = speed * tileSpeed(game, s.ax, s.ay, !!def.vehicle) * dt;
+        while (remain > 0 && s.pathI < s.path.length) {
+          const wp = s.path[s.pathI];
+          const d = dist(s.ax, s.ay, wp.x, wp.y);
+          if (d <= remain) { s.ax = wp.x; s.ay = wp.y; remain -= d; s.pathI++; }
+          else { s.ax += (wp.x - s.ax) / d * remain; s.ay += (wp.y - s.ay) / d * remain; remain = 0; }
+        }
+      }
+      if (s.pathI >= s.path.length) arrive(game, s);
+    }
+
+    const travelling = s.moving && !s.halted;
+    if (travelling) {
+      const wp = s.path && s.path[Math.min(s.pathI, s.path.length - 1)];
+      const heading = wp ? Math.atan2(wp.y - s.ay, wp.x - s.ax) : 0;
+      let i = 0;
+      for (const m of s.men) {
+        if (!m.alive) continue;
+        if (def.vehicle) { m.tx = s.ax; m.ty = s.ay; }
+        else {
+          // Loose two-abreast column.
+          const back = Math.floor(i / 2) * 0.75, side = (i % 2 ? 0.55 : -0.55);
+          let tx = s.ax - Math.cos(heading) * back - Math.sin(heading) * side;
+          let ty = s.ay - Math.sin(heading) * back + Math.cos(heading) * side;
+          if (!passable(game, s, tx, ty)) { tx = s.ax; ty = s.ay; }
+          m.tx = tx; m.ty = ty;
+        }
+        i++;
+      }
+    } else {
+      const turned = s.threat && Math.abs(angleDiff(Math.atan2(s.threat.y - s.ay, s.threat.x - s.ax), s.spotAngle)) > 1.0;
+      if (turned && game.time - (s.lastRespot || -9) > 3) s.spotsDirty = true;
+      if (s.spotsDirty) { s.lastRespot = game.time; assignSpots(game, s); }
+    }
+
+    let moved = false;
+    for (const m of s.men) {
+      if (!m.alive) continue;
+      let sp = speed * 1.15;
+      if (!def.vehicle && !s.broken && s.order.type !== 'retreat' && !rushing) {
+        if (m.supp > 70) sp *= 0.15; else if (m.supp > 40) sp *= 0.65;
+      }
+      if (s.building >= 0) { m.still += dt; continue; }
+      moveSoldier(game, s, m, sp, dt);
+      if (m.still === 0) moved = true;
+    }
+    s.stillT = moved ? 0 : s.stillT + dt;
+
+    // Vehicles flatten light obstacles.
+    if (def.vehicle && moved) {
+      const x = Math.floor(s.ax), y = Math.floor(s.ay), t = game.map.tiles[y * game.map.w + x];
+      if (t === DG.T.WALL || t === DG.T.SANDBAG) setTile(game, x, y, DG.T.RUBBLE);
+    }
+  }
+
+  function angleDiff(a, b) {
+    let d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  // ---------------------------------------------------------------- morale, supply, digging
+  function updateSquadState(game, s, dt, officers) {
+    let n = 0, sx = 0, sy = 0, supp = 0;
+    for (const m of s.men) if (m.alive) { n++; sx += m.x; sy += m.y; supp += m.supp; }
+    if (!n) {
+      // Nobody left standing to drag the wounded clear.
+      for (const m of s.men) if (m.down > 0) loseDowned(game, s, m);
+      s.building = -1;
+      return;
+    }
+    s.x = sx / n; s.y = sy / n; s.supp = supp / n;
+    if (s.abilityCd > 0) s.abilityCd = Math.max(0, s.abilityCd - dt);
+
+    const def = s.def;
+    let officer = false;
+    for (const o of officers) if (o.team === s.team && o !== s && dist(o.x, o.y, s.x, s.y) <= o.def.aura) { officer = true; break; }
+    s.officer = officer;
+
+    // Suppression wears off, faster when heads can stay down.
+    for (const m of s.men) {
+      if (!m.alive || m.supp <= 0) continue;
+      let rate = 11 * def.morale;
+      if (officer) rate *= 1.6;
+      if (DG.TILE[game.map.tiles[(m.y | 0) * game.map.w + (m.x | 0)]].cover > 0.3) rate *= 1.35;
+      m.supp = Math.max(0, m.supp - rate * dt);
+    }
+
+    const near = nearestSite(game, s.team, s.x, s.y);
+    const supplied = near.d <= DG.RULES.reinforceRadius;
+    if (supplied && s.ammo < 1) s.ammo = Math.min(1, s.ammo + dt * 0.09);
+    else if (s.ammo < 1 && game.points.some((p) => p.owner === s.team && dist(p.x, p.y, s.x, s.y) < 5)) s.ammo = Math.min(1, s.ammo + dt * 0.02);
+
+    if (def.vehicle) return;
+
+    // Morale
+    const cap = 35 + 65 * n / def.men.length;
+    if (game.time - s.crossfire < 0.2 || s.crossfireUntil > game.time) s.morale -= 4 * dt / def.morale;
+    if (s.supp > 75) s.morale -= 6 * dt / def.morale;
+    else if (s.supp > 50) s.morale -= 2.5 * dt / def.morale;
+    else if (s.supp < 30) s.morale += (supplied ? 9 : 3.5) * dt;
+    if (officer) s.morale = Math.max(s.morale + 5 * dt, 12);
+    s.morale = clamp(s.morale, 0, cap);
+
+    if (!s.broken && s.morale <= 0 && !officer && !s.fearless) {
+      s.broken = true; s.reinforcing = false; s.job = null; s.digT = -1; s.rushUntil = 0;
+      leaveBuilding(game, s);
+      const { site } = nearestSite(game, s.team, s.ax, s.ay);
+      s.order = { type: 'retreat', x: site.x, y: site.y, building: -1 };
+      setPath(game, s, site.x, site.y);
+      emit(game, { type: 'broke', x: s.x, y: s.y, team: s.team });
+    } else if (s.broken && s.morale > 38 && s.supp < 35) {
+      s.broken = false;
+      if (s.moving) { s.path = null; s.moving = false; }
+      s.order = { type: 'hold', x: s.ax, y: s.ay, building: -1 };
+      s.spotsDirty = true;
+      s.reinforcing = supplied;
+    }
+
+    // Broken soldiers with the enemy on top of them give up.
+    if (s.broken && game.tick % 10 === 0) {
+      for (const m of s.men) {
+        if (!m.alive) continue;
+        for (const e of game.squads) {
+          if (e.team === s.team || e.broken || e.def.vehicle || dist(e.x, e.y, m.x, m.y) > 6) continue;
+          if (e.men.some((o) => o.alive && dist(o.x, o.y, m.x, m.y) < 2.2) && game.rng.chance(0.3)) {
+            DG.removeSoldier(game, m, e, true);
+            emit(game, { type: 'surrender', x: m.x, y: m.y, team: s.team });
+            break;
+          }
+        }
+      }
+    }
+
+    // Reinforcement
+    if (s.reinforcing) {
+      if (n >= def.men.length) s.reinforcing = false;
+      else if (supplied && s.supp < 25) {
+        s.reinforceT += dt;
+        const price = Math.round(def.cost / def.men.length * 0.6);
+        if (s.reinforceT >= 2.2 && game.teams[s.team].req >= price) {
+          s.reinforceT = 0;
+          // Refill the first missing role.
+          const have = s.men.filter((m) => m.alive || m.down > 0).map((m) => m.spec);
+          const missing = def.men.slice();
+          for (const h of have) { const i = missing.indexOf(h); if (i >= 0) missing.splice(i, 1); }
+          if (missing.length) {
+            game.teams[s.team].req -= price;
+            game.teams[s.team].stats.spent += price;
+            const at = dist(near.site.x, near.site.y, s.x, s.y) < 3 ? near.site : s;
+            const o = DG.nearestOpen(game.map, at.x, at.y, false);
+            const man = makeSoldier(game, s, missing[0], o.x + 0.5, o.y + 0.5);
+            s.men = s.men.filter((m) => !m.dead);
+            s.men.push(man);
+            s.morale = Math.min(cap + 10, s.morale + 8);
+            s.spotsDirty = true;
+          }
+        }
+      }
+    }
+
+    // Digging foxholes
+    if (s.digT >= 0) {
+      if (s.moving || s.supp > 55) { /* too hot to dig */ }
+      else if (s.stillT > 0.3) {
+        s.digT += dt;
+        if (s.digT >= 9) {
+          for (const m of s.men) {
+            if (!m.alive) continue;
+            const x = m.x | 0, y = m.y | 0, t = game.map.tiles[y * game.map.w + x];
+            if (t === DG.T.GROUND || t === DG.T.FIELD || t === DG.T.ROAD) setTile(game, x, y, DG.T.CRATER);
+          }
+          s.digT = -1;
+        }
+      }
+    }
+
+    // Downed soldiers recover with help.
+    for (const m of s.men) {
+      if (m.down <= 0) continue;
+      m.down -= dt;
+      let helped = 0;
+      for (const o of game.squads) {
+        if (o.team !== s.team || o.broken || o.def.vehicle) continue;
+        if (o.def.medic) { if (o.men.some((h) => h.alive && h.supp < 50 && dist(h.x, h.y, m.x, m.y) < 4)) { helped = 3; break; } }
+        else if (o === s && s.supp < 15 && s.men.some((h) => h.alive && dist(h.x, h.y, m.x, m.y) < 2.5)) helped = 1;
+      }
+      if (helped) m.rescue = (m.rescue || 0) + dt * helped;
+      if ((m.rescue || 0) >= 8) {
+        m.down = 0; m.rescue = 0; m.alive = true; m.dead = false;
+        m.hp = m.maxHp * 0.5; m.tx = m.x; m.ty = m.y;
+        s.spotsDirty = true;
+      } else if (m.down <= 0) loseDowned(game, s, m);
+    }
+  }
+
+  function loseDowned(game, s, m) {
+    m.down = 0; m.dead = true;
+    game.teams[s.team].stats.lost++;
+    game.teams[s.team].tickets -= DG.RULES.ticketPerDeath;
+  }
+
+  function updateMedics(game, s, dt) {
+    if (s.broken) return;
+    for (const o of game.squads) {
+      if (o.team !== s.team || o.def.vehicle || dist(o.x, o.y, s.x, s.y) > 6) continue;
+      for (const m of o.men) if (m.alive && m.hp < m.maxHp) { m.hp = Math.min(m.maxHp, m.hp + 6 * dt); }
+    }
+  }
+
+  function updateEngineers(game, s, dt) {
+    const n = aliveMen(s);
+    if (!n || s.broken) return;
+    if (s.job) {
+      const st = game.structures.find((t) => t.id === s.job);
+      if (!st || st.done) s.job = null;
+      else if (!s.moving && s.building < 0 && dist(s.x, s.y, st.x, st.y) < 4.5) {
+        if (s.supp < 55) st.progress += dt * (0.4 + 0.15 * n) / DG.STRUCTURES[st.type].time;
+        if (st.progress >= 1) { finishStructure(game, st); s.job = null; }
+      } else if (!s.moving) {
+        setPath(game, s, st.x, st.y);
+        s.order = { type: 'move', x: st.x, y: st.y, building: -1 };
+      }
+    }
+    if (s.supp < 30) {
+      for (const v of game.squads) {
+        if (v.team === s.team && v.def.vehicle && dist(v.x, v.y, s.x, s.y) < 3.5) v.men[0].hp = Math.min(v.men[0].maxHp, v.men[0].hp + 9 * dt);
+      }
+      // Lift enemy mines
+      for (const mine of game.mines) if (mine.team !== s.team && dist(mine.x, mine.y, s.x, s.y) < 5) mine.spotted = true;
+      game.mines = game.mines.filter((mine) => !(mine.team !== s.team && mine.spotted && s.men.some((m) => m.alive && dist(m.x, m.y, mine.x, mine.y) < 1.6 && game.rng.chance(dt))));
+    }
+  }
+
+  function updateMines(game) {
+    if (!game.mines.length) return;
+    game.mines = game.mines.filter((mine) => {
+      for (const s of game.squads) {
+        if (s.team === mine.team) continue;
+        const r = s.def.vehicle ? 1.1 : 0.65;
+        for (const m of s.men) {
+          if (m.alive && dist(m.x, m.y, mine.x, mine.y) < r) {
+            if (mine.spotted && !s.def.vehicle && game.rng.chance(0.93)) return true;
+            DG.explode(game, mine.x, mine.y, { dmg: 95, blast: 1.7, ap: 110, supp: 60, key: 'mine' }, mine.team, null);
+            return false;
+          }
+        }
+      }
+      return true;
+    });
+  }
+
+  function updateStructures(game, dt) {
+    for (const st of game.structures) {
+      if (st.type !== 'fob' && st.type !== 'tunnel') continue;
+      for (const s of game.squads) {
+        if (s.team === st.team || s.def.vehicle || s.broken) continue;
+        if (dist(s.x, s.y, st.x, st.y) < 3) st.hp -= dt * 8 * aliveMen(s);
+      }
+    }
+    game.structures = game.structures.filter((st) => !st.dead && st.hp > 0);
+  }
+
+  function updatePoints(game, dt) {
+    const R = DG.RULES.captureRadius;
+    for (const p of game.points) {
+      const count = [0, 0];
+      for (const s of game.squads) {
+        if (s.broken || s.def.vehicle || s.order.type === 'retreat') continue;
+        if (s.men.some((m) => m.alive && dist(m.x, m.y, p.x, p.y) <= R)) count[s.team]++;
+      }
+      p.contested = count[0] > 0 && count[1] > 0;
+      if (p.contested) continue;
+      const t = count[0] ? 0 : count[1] ? 1 : -1;
+      if (t < 0 || t === p.owner) {
+        if (p.progress > 0) p.progress = Math.max(0, p.progress - dt / DG.RULES.captureTime);
+        if (p.progress === 0) p.capturing = -1;
+        continue;
+      }
+      if (p.capturing !== t) { p.capturing = t; p.progress = 0; }
+      p.progress += dt / DG.RULES.captureTime * Math.min(1.6, 0.8 + 0.2 * count[t]);
+      if (p.progress >= 1) {
+        p.progress = 0;
+        if (p.owner >= 0) p.owner = -1;
+        else { p.owner = t; p.capturing = -1; }
+        emit(game, { type: 'point', id: p.id, owner: p.owner, by: t });
+      }
+    }
+  }
+
+  function updateEconomy(game, dt) {
+    const owned = [0, 0];
+    for (const p of game.points) if (p.owner >= 0) owned[p.owner]++;
+    for (const T of game.teams) {
+      T.req += (DG.RULES.baseIncome + DG.RULES.pointIncome * owned[T.id]) * T.difficulty.income * dt;
+      if (T.supportCd > 0) T.supportCd = Math.max(0, T.supportCd - dt);
+      const q = T.queue[0];
+      if (q) {
+        q.t -= dt;
+        if (q.t <= 0) {
+          T.queue.shift();
+          const sites = supplySites(game, T.id);
+          const site = sites.find((s) => s.id === T.spawnAt) || sites[0];
+          const squad = spawnSquad(game, T.id, q.key, site.x + game.rng.range(-2, 2), site.y + game.rng.range(-1, 1));
+          squad.fresh = true;
+          T.stats.recruited++;
+          T.stats.bought[q.key] = (T.stats.bought[q.key] || 0) + 1;
+          emit(game, { type: 'deployed', squad: squad.id, team: T.id });
+        }
+      }
+    }
+    const diff = owned[0] - owned[1];
+    if (diff > 0) game.teams[1].tickets -= diff * DG.RULES.ticketDrain * dt;
+    else if (diff < 0) game.teams[0].tickets += diff * DG.RULES.ticketDrain * dt;
+  }
+
+  function checkVictory(game) {
+    const [a, b] = game.teams;
+    if (a.tickets <= 0 || b.tickets <= 0) {
+      game.over = true;
+      game.winner = a.tickets > b.tickets ? 0 : 1;
+      game.reason = 'morale';
+    } else if (game.time >= DG.RULES.timeLimit) {
+      game.over = true;
+      game.winner = a.tickets === b.tickets ? -1 : a.tickets > b.tickets ? 0 : 1;
+      game.reason = 'time';
+    }
+    if (game.over) {
+      a.tickets = Math.max(0, a.tickets); b.tickets = Math.max(0, b.tickets);
+      emit(game, { type: 'over', winner: game.winner });
+    }
+  }
+
+  function step(game) {
+    if (game.over) return;
+    const dt = DG.RULES.dt;
+    game.time += dt; game.tick++;
+
+    if (game.tick % 4 === 1) DG.updateVisibility(game);
+    const officers = game.squads.filter((s) => s.def.aura && !s.broken);
+    for (const s of game.squads) updateSquadState(game, s, dt, officers);
+    for (const s of game.squads) {
+      if (!aliveMen(s)) continue;
+      updateSquadMovement(game, s, dt);
+      if (s.def.medic) updateMedics(game, s, dt);
+      if (s.def.builds) updateEngineers(game, s, dt);
+    }
+    DG.updateCombat(game, dt);
+    updateMines(game);
+    updateStructures(game, dt);
+    if (game.tick % 3 === 0) updatePoints(game, dt * 3);
+    updateEconomy(game, dt);
+    if (game.tick % 5 === 0) {
+      game.squads = game.squads.filter((s) => s.men.some((m) => m.alive || m.down > 0));
+    }
+    checkVictory(game);
+  }
+
+  Object.assign(DG, {
+    createGame, step, order, spawnSquad, coverAt, setTile, emit, aliveMen, fullSize,
+    popUsed, popCap, supplySites, nearestSite, buildingHolder, buildingFree, squadById,
+    leaveBuilding, threatFor, angleDiff,
+  });
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/sim/combat.js
+// Spotting, target choice, shooting, suppression, explosions and support strikes.
+(function (DG) {
+  'use strict';
+
+  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+
+  // Smoke blocks sight as a circle across the line.
+  function smokeBlocks(game, x0, y0, x1, y1) {
+    for (const z of game.zones) {
+      if (z.type !== 'smoke') continue;
+      const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1;
+      let t = ((z.x - x0) * dx + (z.y - y0) * dy) / l2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      if ((z.x - x0 - dx * t) ** 2 + (z.y - y0 - dy * t) ** 2 < z.r * z.r * 0.8) {
+        // Point blank still works.
+        if (l2 > 6) return true;
+      }
+    }
+    return false;
+  }
+  function canSee(game, x0, y0, x1, y1) {
+    if (game.zones.length && smokeBlocks(game, x0, y0, x1, y1)) return 0;
+    return DG.lineOfSight(game.map, x0, y0, x1, y1);
+  }
+
+  function sample(s) {
+    const alive = s.men.filter((m) => m.alive);
+    if (alive.length <= 3) return alive;
+    return [alive[0], alive[alive.length >> 1], alive[alive.length - 1]];
+  }
+
+  // How much harder this squad is to spot right now.
+  function concealment(game, s) {
+    const stealth = s.def.stealth || 0;
+    const still = s.stillT > 1.2 && game.time - s.lastFired > 3.5;
+    let c = stealth ? (still ? stealth : stealth * 0.3) : 0;
+    if (still) {
+      let covered = 0, n = 0;
+      for (const m of s.men) if (m.alive) {
+        n++;
+        const t = game.map.tiles[(m.y | 0) * game.map.w + (m.x | 0)];
+        if (t === DG.T.TREE || t === DG.T.BUILDING || t === DG.T.TRENCH || t === DG.T.RUBBLE) covered++;
+      }
+      if (n && covered / n > 0.5) c = 1 - (1 - c) * 0.72;
+    }
+    if (game.time - s.lastFired < 2) c = 0;
+    return c;
+  }
+
+  function updateVisibility(game) {
+    const live = game.squads.filter((s) => s.men.some((m) => m.alive));
+    const eyes = live.map((s) => ({ s, men: sample(s), sight: s.broken ? s.def.sight * 0.5 : s.def.sight }));
+    for (const s of live) {
+      const conceal = concealment(game, s);
+      s.hidden = !!s.def.stealth && conceal >= s.def.stealth * 0.9;
+      const enemy = 1 - s.team;
+      let seen = false;
+      const loud = game.time - s.lastFired < 2;
+      const targets = sample(s);
+      const hq = game.map.hq[enemy];
+      if (dist(s.x, s.y, hq.x, hq.y) < 10) seen = true;
+      for (const e of eyes) {
+        if (seen) break;
+        if (e.s.team !== enemy) continue;
+        let range = e.sight * (1 - conceal) * (loud ? 1.3 : 1);
+        range = Math.max(range, 2.5);
+        if (dist(e.s.x, e.s.y, s.x, s.y) > range + 5) continue;
+        for (const a of e.men) {
+          for (const b of targets) {
+            const d = dist(a.x, a.y, b.x, b.y);
+            if (d <= range && (d < 2.5 || canSee(game, a.x, a.y, b.x, b.y) > 0)) { seen = true; break; }
+          }
+          if (seen) break;
+        }
+      }
+      if (seen) s.seenUntil[enemy] = game.time + 1.6;
+      s.visible[enemy] = s.seenUntil[enemy] > game.time;
+      s.visible[s.team] = true;
+    }
+    for (const s of live) {
+      s.threat = DG.threatFor(game, s);
+    }
+  }
+
+  // Chance that one aimed shot connects.
+  function hitChance(game, m, weapon, target, d) {
+    const w = weapon.w, s = m.squad, t = target.squad;
+    let p = w.acc;
+    const near = w.range * 0.35;
+    if (d > near) p *= 1 - 0.55 * (d - near) / (w.range - near);
+    if (!t.def.vehicle) {
+      let cover = DG.coverAt(game.map, target.x, target.y, m.x, m.y);
+      // Point-blank fire goes over and round most obstacles.
+      if (d < 2) cover *= 0.45;
+      p *= 1 - cover;
+      if (target.still === 0 && t.moving) p *= cover < 0.2 ? 1.2 : 1;
+      if (target.supp > 55) p *= 0.72;
+      if (d < 3) p *= 1.25;
+    } else p = Math.min(0.97, p * 1.6);
+    if (m.still === 0 && !s.def.vehicle) p *= w.range < 7 ? 0.75 : 0.45;
+    else if (s.def.vehicle && s.stillT === 0) p *= 0.7;
+    p *= 1 - Math.min(0.65, m.supp / 140);
+    if (s.ambushUntil > game.time) p *= s.def.ambush;
+    p *= 1 + 0.08 * s.vet;
+    return Math.min(0.97, p);
+  }
+
+  function weaponCanHurt(weapon, targetSquad) {
+    const w = weapon.w;
+    if (targetSquad.def.vehicle) return w.ap > 0 && (!w.lob || w.indirect || w.ap >= 9);
+    return !w.atOnly || targetSquad.building >= 0;
+  }
+
+  function chooseTarget(game, m, weapon, candidates) {
+    const w = weapon.w, s = m.squad;
+    let best = null, bestScore = 0;
+    for (const c of candidates) {
+      const e = c.squad;
+      if (c.d > w.range + 4) continue;
+      if (!weaponCanHurt(weapon, e)) continue;
+      // Spread fire across a few soldiers instead of everyone checking all.
+      for (const t of e.men) {
+        if (!t.alive) continue;
+        const d = dist(m.x, m.y, t.x, t.y);
+        if (d > w.range || (w.minRange && d < w.minRange)) continue;
+        let score;
+        if (w.indirect) {
+          // Prefer big, stationary, clustered targets and avoid hitting friends.
+          score = (e.stillT > 2 ? 2 : 1) * DG.aliveMen(e) * (e.building >= 0 ? 1.4 : 1) * (e.def.vehicle ? 1.5 : 1);
+          let friendly = false;
+          for (const f of game.squads) if (f.team === s.team && dist(f.x, f.y, t.x, t.y) < w.blast + 2.2) { friendly = true; break; }
+          if (friendly) continue;
+          score *= 0.6 + game.rng() * 0.8;
+        } else {
+          let cover = e.def.vehicle ? 0 : DG.coverAt(game.map, t.x, t.y, m.x, m.y);
+          if (w.flame) cover = 0;
+          score = (1.15 - cover) / (3 + d) * (0.6 + game.rng() * 0.8);
+          if (e.def.vehicle) score *= w.atOnly ? 4 : w.ap >= 9 ? 1.6 : 0.3;
+          else if (w.atOnly) score *= 0.3;
+          if (e.broken) score *= 0.4;
+        }
+        if (score <= bestScore) continue;
+        if (!w.indirect && canSee(game, m.x, m.y, t.x, t.y) <= 0) continue;
+        bestScore = score; best = t;
+      }
+    }
+    return best;
+  }
+
+  function addSupp(game, x, y, amount, victimTeam, radius, fromX, fromY) {
+    for (const e of game.squads) {
+      if (e.team !== victimTeam || e.def.vehicle || dist(e.x, e.y, x, y) > 7) continue;
+      for (const m of e.men) {
+        if (!m.alive) continue;
+        const d = dist(m.x, m.y, x, y);
+        if (d > radius) continue;
+        const cover = DG.coverAt(game.map, m.x, m.y, fromX, fromY);
+        const resist = e.def.morale * (e.officer ? 1.4 : 1) * (1 + 0.1 * e.vet) * (game.time < e.rushUntil ? 1.6 : 1);
+        m.supp = Math.min(100, m.supp + amount * (1 - cover * 0.55) * (1 - d / radius * 0.5) / resist);
+      }
+    }
+  }
+
+  // Fire arriving from two widely separated bearings unsettles a squad.
+  function noteIncoming(game, squad, fromX, fromY) {
+    if (squad.def.vehicle) return;
+    const a = Math.atan2(fromY - squad.y, fromX - squad.x);
+    const list = squad.hitDirs;
+    for (let i = list.length - 1; i >= 0; i--) if (game.time - list[i].t > 3) list.splice(i, 1);
+    if (list.some((h) => Math.abs(DG.angleDiff(h.a, a)) > 1.6)) squad.crossfireUntil = game.time + 2;
+    if (list.length < 6) list.push({ a, t: game.time });
+  }
+
+  function removeSoldier(game, m, attacker, surrendered) {
+    if (!m.alive) return;
+    const s = m.squad, team = game.teams[s.team];
+    m.alive = false; m.target = null; m.path = null;
+    const f = DG.FACTIONS[team.faction];
+    if (s.def.vehicle) {
+      m.dead = true;
+      const x = m.x | 0, y = m.y | 0;
+      explode(game, m.x, m.y, { dmg: 60, blast: 2, ap: 0, supp: 40, key: 'wreck' }, -1, null);
+      if (DG.moveCost(game.map, x, y, false) > 0) DG.setTile(game, x, y, DG.T.WRECK);
+      team.tickets -= DG.RULES.ticketPerDeath * s.def.pop;
+      team.stats.lost++;
+    } else if (!surrendered && game.rng.chance(f.reviveChance)) {
+      m.down = 25; m.rescue = 0;
+    } else {
+      m.dead = true;
+      team.stats.lost++;
+      team.tickets -= DG.RULES.ticketPerDeath;
+    }
+    s.morale -= (surrendered ? 0 : 58 / Math.max(4, DG.fullSize(s))) / s.def.morale;
+    team.stats.lostByUnit[s.key] = (team.stats.lostByUnit[s.key] || 0) + 1;
+    s.spotsDirty = s.spotsDirty || s.def.medic;
+    if (attacker && attacker.team !== s.team) {
+      const at = game.teams[attacker.team];
+      at.stats.killed++;
+      at.stats.killsByUnit[attacker.key] = (at.stats.killsByUnit[attacker.key] || 0) + 1;
+      attacker.kills++;
+      const need = [6, 14, 26];
+      if (attacker.vet < 3 && attacker.kills >= need[attacker.vet]) attacker.vet++;
+    }
+    DG.emit(game, { type: 'death', x: m.x, y: m.y, team: s.team, vehicle: !!s.def.vehicle });
+  }
+
+  function damage(game, m, amount, attacker) {
+    if (!m.alive || amount <= 0) return;
+    const before = m.hp;
+    m.hp -= amount;
+    if (attacker) {
+      const st = game.teams[attacker.team].stats.dmgByUnit;
+      st[attacker.key] = (st[attacker.key] || 0) + Math.min(before, amount);
+    }
+    if (m.hp <= 0) removeSoldier(game, m, attacker, false);
+  }
+
+  function damageBuilding(game, b, amount) {
+    if (b.ruined) return;
+    b.hp -= amount;
+    if (b.hp > 0) return;
+    b.ruined = true;
+    for (const s of game.squads) {
+      if (s.building !== b.id) continue;
+      DG.leaveBuilding(game, s);
+      s.spotsDirty = true;
+      for (const m of s.men) if (m.alive) { m.supp = 90; damage(game, m, game.rng.range(20, 80), null); }
+    }
+    for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) {
+      game.map.buildingAt[y * game.map.w + x] = -1;
+      DG.setTile(game, x, y, DG.T.RUBBLE);
+    }
+    DG.emit(game, { type: 'collapse', x: b.x + b.w / 2, y: b.y + b.h / 2 });
+  }
+
+  const STRUCT_MULT = { fieldgun: 2.2, tankgun: 1.6, atgm: 1.4, rpg: 1.2, atlauncher: 1.3, mortar: 0.9, grenade: 0.35, ugl: 0.35, bomb: 2.4, rocket: 1.2, molotov: 0.6, mine: 0.5, wreck: 0 };
+
+  function explode(game, x, y, w, team, attacker) {
+    const R = w.blast || 1.5;
+    const map = game.map;
+    DG.emit(game, { type: 'boom', x, y, r: R, key: w.key });
+    for (const s of game.squads) {
+      if (dist(s.x, s.y, x, y) > 8 + R) continue;
+      for (const m of s.men) {
+        if (!m.alive) continue;
+        const d = dist(m.x, m.y, x, y);
+        if (s.def.vehicle) {
+          if (d < R * 0.75 + s.def.vehicle.radius * 0.5 && w.ap > 0) {
+            damage(game, m, w.ap * (w.ap >= 90 ? 1 : 1 - s.def.vehicle.armor * 0.55), attacker);
+          }
+          continue;
+        }
+        if (d > R) continue;
+        let cover = DG.coverAt(map, m.x, m.y, x, y);
+        const inside = s.building >= 0 && map.buildingAt[(y | 0) * map.w + (x | 0)] === s.building;
+        if (inside) cover = map.buildings[s.building].kind === 'bunker' ? 0.75 : 0.35;
+        let dmg = w.dmg * (1 - 0.6 * d / R) * (1 - cover * 0.8) * game.rng.range(0.6, 1.3);
+        // Friendly soldiers flinch and duck: reduced, but not zero.
+        if (s.team === team) dmg *= 0.5;
+        damage(game, m, dmg, s.team === team ? null : attacker);
+      }
+    }
+    for (let t = 0; t < 2; t++) addSupp(game, x, y, w.supp || 30, t, R + 1.4, x, y - 0.01);
+
+    const mult = STRUCT_MULT[w.key] === undefined ? 1 : STRUCT_MULT[w.key];
+    if (mult > 0) {
+      for (const b of map.buildings) {
+        if (b.ruined) continue;
+        const nx = Math.max(b.x, Math.min(x, b.x + b.w)), ny = Math.max(b.y, Math.min(y, b.y + b.h));
+        if (dist(nx, ny, x, y) < R * 0.6) damageBuilding(game, b, w.dmg * mult * (b.kind === 'bunker' ? 0.7 : 1));
+      }
+      for (const st of game.structures) {
+        if ((st.type === 'fob' || st.type === 'tunnel') && st.team !== team && dist(st.x, st.y, x, y) < R + 0.5) st.hp -= w.dmg * mult;
+      }
+    }
+
+    // Heavy shells chew up the ground.
+    if (w.crater || w.key === 'bomb' || w.key === 'rocket' || w.key === 'tankgun') {
+      const T = DG.T;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const tx = Math.floor(x + dx), ty = Math.floor(y + dy);
+        if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) continue;
+        const k = ty * map.w + tx, t = map.tiles[k];
+        const centre = !dx && !dy;
+        if ((t === T.GROUND || t === T.FIELD) && game.rng.chance(centre ? 0.8 : 0.12)) DG.setTile(game, tx, ty, T.CRATER);
+        else if ((t === T.WALL || t === T.SANDBAG) && game.rng.chance(centre ? 0.9 : 0.3)) DG.setTile(game, tx, ty, T.RUBBLE);
+        else if (t === T.TREE && game.rng.chance(centre ? 0.8 : 0.25)) DG.setTile(game, tx, ty, T.GROUND);
+      }
+    }
+  }
+
+  function fire(game, m, weapon, target) {
+    const w = weapon.w, s = m.squad, t = target.squad;
+    const d = dist(m.x, m.y, target.x, target.y);
+    m.facing = Math.atan2(target.y - m.y, target.x - m.x);
+    if (game.time - s.lastFired > 5 && s.def.ambush && s.hidden) s.ambushUntil = game.time + 3;
+    s.lastFired = game.time;
+    s.hidden = false;
+    m.flash = game.time;
+    if (weapon.left !== Infinity) weapon.left--;
+    const size = Math.max(1, DG.fullSize(s));
+    s.ammo = Math.max(0, s.ammo - 1 / (w.rof * size * 150));
+    noteIncoming(game, t, m.x, m.y);
+
+    if (w.flame) {
+      const a = m.facing;
+      for (const e of game.squads) {
+        if (e.team === s.team || dist(e.x, e.y, m.x, m.y) > w.range + 5) continue;
+        for (const v of e.men) {
+          if (!v.alive) continue;
+          const dv = dist(m.x, m.y, v.x, v.y);
+          if (dv > w.range || Math.abs(DG.angleDiff(Math.atan2(v.y - m.y, v.x - m.x), a)) > 0.3) continue;
+          if (e.def.vehicle) damage(game, v, w.ap, s);
+          else { damage(game, v, w.dmg * (e.building >= 0 ? 0.8 : 1), s); v.supp = Math.min(100, v.supp + w.supp / e.def.morale); }
+        }
+      }
+      if (t.building >= 0) damageBuilding(game, game.map.buildings[t.building], 6);
+      DG.emit(game, { type: 'flame', x: m.x, y: m.y, a, r: Math.min(w.range, d + 0.8) });
+      return;
+    }
+
+    if (w.blast || w.lob || w.atOnly) {
+      let tx = target.x, ty = target.y;
+      const p = w.indirect ? w.acc : hitChance(game, m, weapon, target, d);
+      const direct = game.rng() < p;
+      if (!direct) {
+        const sc = w.indirect ? 1 + d * 0.11 : 0.7 + d * 0.13;
+        tx += game.rng.range(-sc, sc); ty += game.rng.range(-sc, sc);
+      }
+      tx = Math.max(0.1, Math.min(game.map.w - 0.1, tx));
+      ty = Math.max(0.1, Math.min(game.map.h - 0.1, ty));
+      const dur = Math.max(0.15, d / (w.speed || 14));
+      game.projectiles.push({ x0: m.x, y0: m.y, x1: tx, y1: ty, t: 0, dur, w, key: weapon.key, team: s.team, by: s, homing: direct && !w.indirect && t.def.vehicle ? target : null });
+      DG.emit(game, { type: 'launch', x: m.x, y: m.y, x1: tx, y1: ty, dur, key: weapon.key, snd: w.snd });
+      return;
+    }
+
+    const p = hitChance(game, m, weapon, target, d);
+    const hit = game.rng() < p;
+    if (hit) {
+      if (t.def.vehicle) damage(game, target, w.ap * (1 - t.def.vehicle.armor * 0.55), s);
+      else damage(game, target, w.dmg * game.rng.range(0.7, 1.45), s);
+    }
+    addSupp(game, target.x, target.y, w.supp, t.team, 1.8, m.x, m.y);
+    DG.emit(game, { type: 'shot', x: m.x, y: m.y, x1: target.x + (hit ? 0 : game.rng.range(-0.7, 0.7)), y1: target.y + (hit ? 0 : game.rng.range(-0.7, 0.7)), snd: w.snd, hit });
+  }
+
+  function squadCombat(game, s, dt, candidates) {
+    const def = s.def;
+    const rushing = game.time < s.rushUntil;
+    for (const m of s.men) {
+      if (!m.alive) continue;
+      for (const wp of m.weapons) if (wp.cd > 0) wp.cd -= dt * (m.supp > 70 ? 0.4 : m.supp > 40 ? 0.75 : 1) * (s.ammo <= 0 ? 0.35 : 1);
+      if (s.broken || rushing || s.order.type === 'retreat') continue;
+      if (!candidates.length) continue;
+
+      for (let i = 0; i < m.weapons.length; i++) {
+        const wp = m.weapons[i], w = wp.w;
+        if (wp.cd > 0 || wp.left <= 0) continue;
+        if (w.setup && !def.vehicle && m.still < w.setup) continue;
+        let target = wp.target;
+        if (target && (!target.alive || !target.squad.visible[s.team] || game.time > wp.retarget)) target = null;
+        if (target) {
+          const d = dist(m.x, m.y, target.x, target.y);
+          if (d > w.range || (w.minRange && d < w.minRange) || (!w.indirect && canSee(game, m.x, m.y, target.x, target.y) <= 0)) target = null;
+        }
+        if (!target) {
+          target = chooseTarget(game, m, wp, candidates);
+          wp.retarget = game.time + 2 + game.rng() * 2;
+          wp.target = target;
+          if (!target) { wp.cd = 0.4 + game.rng() * 0.3; continue; }
+          // Time to bring the weapon onto a new target.
+          wp.cd = 0.15 + game.rng() * 0.35;
+          continue;
+        }
+        // Heavy weapons on mounts can only cover an arc; turning re-lays the gun.
+        if (w.arc) {
+          const a = Math.atan2(target.y - m.y, target.x - m.x);
+          if (wp.laid === undefined) wp.laid = a;
+          if (Math.abs(DG.angleDiff(a, wp.laid)) > w.arc) { wp.laid = a; wp.cd = 1.6; continue; }
+        }
+        // Do not waste grenades on a lone straggler.
+        if (wp.left !== Infinity && DG.aliveMen(target.squad) < 2 && target.squad.building < 0 && !target.squad.def.vehicle) { wp.cd = 1; continue; }
+        fire(game, m, wp, target);
+        wp.cd = (1 / w.rof) * game.rng.range(0.8, 1.25);
+        break;
+      }
+    }
+  }
+
+  function updateCombat(game, dt) {
+    for (const s of game.squads) {
+      if (!s.men.some((m) => m.alive)) continue;
+      let maxR = 0, primary = 0;
+      for (const m of s.men) if (m.alive) {
+        for (const wp of m.weapons) if (wp.w.range > maxR && !wp.w.atOnly) maxR = wp.w.range;
+        for (const wp of m.weapons) if (wp.w.range > maxR && wp.w.atOnly) maxR = wp.w.range;
+        primary = Math.max(primary, m.weapons[0].w.range);
+      }
+      const candidates = [];
+      for (const e of game.squads) {
+        if (e.team === s.team || !e.visible[s.team]) continue;
+        const d = dist(s.x, s.y, e.x, e.y);
+        if (d <= maxR + 4) candidates.push({ squad: e, d });
+      }
+      // Has this squad got a fight on its hands? Drives attack-move halting.
+      if (game.tick % 5 === s.id % 5 && candidates.length) {
+        const assault = s.def.role === 'assault';
+        const engage = assault ? Math.max(3.5, primary * 0.7) : primary * 0.85;
+        for (const c of candidates) {
+          if (c.d > engage || c.squad.broken) continue;
+          if (c.squad.def.vehicle && !s.men.some((m) => m.alive && m.weapons.some((wp) => weaponCanHurt(wp, c.squad)))) continue;
+          const lead = s.men.find((m) => m.alive);
+          const tgt = c.squad.men.find((m) => m.alive);
+          if (lead && tgt && (s.def.role === 'arty' || canSee(game, lead.x, lead.y, tgt.x, tgt.y) > 0)) { s.contactT = game.time; break; }
+        }
+      }
+      squadCombat(game, s, dt, candidates);
+    }
+
+    hqDefence(game, dt);
+    updateProjectiles(game, dt);
+    updateStrikes(game, dt);
+    for (const z of game.zones) {
+      z.t -= dt;
+      if (z.type === 'fire' && game.tick % 5 === 0) {
+        for (const s of game.squads) for (const m of s.men) {
+          if (m.alive && !s.def.vehicle && dist(m.x, m.y, z.x, z.y) < z.r) { damage(game, m, 5, null); m.supp = Math.min(100, m.supp + 12); }
+        }
+      }
+    }
+    game.zones = game.zones.filter((z) => z.t > 0);
+  }
+
+  // The headquarters defends itself so nobody camps the deployment area.
+  function hqDefence(game, dt) {
+    if (!game.hqCd) game.hqCd = [0, 0];
+    for (let team = 0; team < 2; team++) {
+      game.hqCd[team] -= dt;
+      if (game.hqCd[team] > 0) continue;
+      game.hqCd[team] = 0.25;
+      const hq = game.map.hq[team];
+      for (const e of game.squads) {
+        if (e.team === team || dist(e.x, e.y, hq.x, hq.y) > 11) continue;
+        const men = e.men.filter((m) => m.alive);
+        if (!men.length) continue;
+        const m = game.rng.pick(men);
+        const hit = game.rng.chance(0.5);
+        if (hit) damage(game, m, e.def.vehicle ? 30 : 45, null);
+        m.supp = Math.min(100, m.supp + 14);
+        DG.emit(game, { type: 'shot', x: hq.x, y: hq.y, x1: m.x, y1: m.y, snd: 'hmg', hit });
+        break;
+      }
+    }
+  }
+
+  function updateProjectiles(game, dt) {
+    const done = [];
+    for (const p of game.projectiles) {
+      p.t += dt;
+      if (p.homing && p.homing.alive) { p.x1 = p.homing.x; p.y1 = p.homing.y; }
+      if (p.t >= p.dur) done.push(p);
+    }
+    if (!done.length) return;
+    game.projectiles = game.projectiles.filter((p) => p.t < p.dur);
+    for (const p of done) {
+      explode(game, p.x1, p.y1, { dmg: p.w.dmg, blast: p.w.blast || 1.1, ap: p.w.ap, supp: p.w.supp, key: p.key, crater: p.w.crater }, p.team, p.by);
+      if (p.w.fire) game.zones.push({ type: 'fire', x: p.x1, y: p.y1, r: 1.4, t: p.w.fire, born: game.time });
+    }
+  }
+
+  function updateStrikes(game, dt) {
+    for (const st of game.strikes) {
+      st.t -= dt;
+      if (st.t > 0) continue;
+      if (st.id === 'uprising') {
+        const sq = DG.spawnSquad(game, st.team, 'f_militia', st.x, st.y);
+        sq.free = true; sq.fearless = false; st.done = true;
+        DG.emit(game, { type: 'deployed', squad: sq.id, team: st.team });
+      } else if (st.id === 'airstrike') {
+        const k = st.shots - 2.5;
+        const x = st.x + Math.cos(st.angle) * k * 1.8 + game.rng.range(-0.5, 0.5);
+        const y = st.y + Math.sin(st.angle) * k * 1.8 + game.rng.range(-0.5, 0.5);
+        explode(game, x, y, { dmg: 135, blast: 2.3, ap: 140, supp: 70, key: 'bomb' }, st.team, null);
+        st.shots++; st.t = 0.12; if (st.shots >= 6) st.done = true;
+      } else {
+        const a = game.rng.range(0, Math.PI * 2), r = Math.sqrt(game.rng()) * 5;
+        explode(game, st.x + Math.cos(a) * r, st.y + Math.sin(a) * r, { dmg: 85, blast: 1.9, ap: 60, supp: 55, key: 'rocket' }, st.team, null);
+        st.shots++; st.t = 0.22; if (st.shots >= 18) st.done = true;
+      }
+    }
+    game.strikes = game.strikes.filter((s) => !s.done);
+  }
+
+  Object.assign(DG, { updateVisibility, updateCombat, explode, damage, removeSoldier, damageBuilding, canSee, hitChance });
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/sim/ai.js
+// The computer commander. It only issues the same orders a player can, and only
+// reacts to enemy squads its own side has spotted.
+(function (DG) {
+  'use strict';
+
+  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+
+  // Army each commander tries to field: unit -> target number of squads.
+  const DOCTRINE = {
+    compact: {
+      core: { c_rifles: 3, c_gpmg: 1, c_engineers: 1, c_marksman: 1, c_medics: 1, c_mortar: 1, c_warden: 1, c_javelin: 0 },
+      extra: ['c_rifles', 'c_gpmg', 'c_marksman', 'c_rifles', 'c_warden'],
+      at: ['c_javelin', 'c_warden'],
+    },
+    cantons: {
+      core: { f_militia: 3, f_ambushers: 2, f_dshk: 1, f_hunters: 1, f_sappers: 1, f_technical: 1, f_rpg: 0 },
+      extra: ['f_militia', 'f_ambushers', 'f_militia', 'f_dshk', 'f_hunters', 'f_technical'],
+      at: ['f_rpg'],
+    },
+    directorate: {
+      core: { d_line: 2, d_shock: 2, d_mg: 1, d_pioneers: 1, d_officer: 1, d_flamer: 1, d_howitzer: 0, d_mauler: 1, d_gunners: 0 },
+      extra: ['d_line', 'd_shock', 'd_mg', 'd_howitzer', 'd_flamer'],
+      at: ['d_gunners'],
+    },
+  };
+
+  function createAI(game, team, opts) {
+    const rng = DG.makeRng(game.seed * 101 + team * 17 + 3);
+    const f = game.teams[team].faction;
+    const personality = (opts && opts.personality) || rng.pick(['balanced', 'aggressive', 'methodical']);
+    return {
+      team, rng, personality, t: rng.range(0, 1), want: null,
+      doctrine: DOCTRINE[f], tasks: new Map(), lastMain: -1, mainSince: -99,
+    };
+  }
+
+  function visibleEnemies(game, team) {
+    return game.squads.filter((s) => s.team !== team && s.visible[team] && DG.aliveMen(s));
+  }
+
+  function countOwn(game, team, key) {
+    let n = 0;
+    for (const s of game.squads) if (s.team === team && s.key === key) n++;
+    for (const q of game.teams[team].queue) if (q.key === key) n++;
+    return n;
+  }
+
+  function chooseBuy(game, ai, enemies) {
+    const T = game.teams[ai.team], d = ai.doctrine;
+    const armour = enemies.filter((e) => e.def.vehicle);
+    if (armour.length) ai.armourSeen = game.time;
+    const atHave = d.at.reduce((n, k) => n + countOwn(game, ai.team, k), 0);
+    const heavy = armour.some((e) => e.def.hp > 600);
+    const atNeed = ai.armourSeen !== undefined && game.time - ai.armourSeen < 120 ? Math.min(heavy ? 3 : 2, armour.length + (heavy ? 2 : 0)) : 0;
+    if (atHave < atNeed) return d.at[atHave % d.at.length];
+
+    // Fill the biggest gap in the core army, otherwise add from the extras.
+    let best = null, bestGap = 0;
+    for (const key in d.core) {
+      const want = d.core[key];
+      if (!want) continue;
+      const have = countOwn(game, ai.team, key);
+      let gap = (want - have) / want;
+      if (DG.UNITS[key].role === 'line' && have < 2) gap += 1;
+      if (DG.UNITS[key].vehicle && game.time < 120) gap = 0;
+      if (DG.UNITS[key].role === 'arty' && game.time < 90) gap = 0;
+      gap += ai.rng() * 0.25;
+      if (gap > bestGap) { bestGap = gap; best = key; }
+    }
+    if (best && bestGap > 0.3) return best;
+    return ai.rng.pick(d.extra);
+  }
+
+  function economy(game, ai, enemies) {
+    const T = game.teams[ai.team];
+    if (!ai.want || !DG.UNITS[ai.want]) ai.want = chooseBuy(game, ai, enemies);
+    // Do not sit on a dream unit while the line collapses.
+    const squads = game.squads.filter((s) => s.team === ai.team).length + T.queue.length;
+    const cheap = DG.FACTIONS[T.faction].units[0];
+    if (squads < 3 && DG.UNITS[ai.want].cost > T.req) ai.want = cheap;
+    const def = DG.UNITS[ai.want];
+    if (DG.popUsed(game, ai.team) + def.pop > DG.popCap(game, ai.team)) {
+      // Find something that still fits.
+      const fits = DG.FACTIONS[T.faction].units.filter((k) => DG.popUsed(game, ai.team) + DG.UNITS[k].pop <= DG.popCap(game, ai.team));
+      if (fits.length && T.req > 500) ai.want = ai.rng.pick(fits); else return;
+    }
+    if (DG.order(game, ai.team, { type: 'buy', unit: ai.want })) ai.want = null;
+  }
+
+  function useSupport(game, ai, enemies) {
+    const T = game.teams[ai.team], f = DG.FACTIONS[T.faction];
+    if (!T.difficulty.support || T.supportCd > 0 || T.req < f.support.cost + 60) return;
+    if (f.support.id === 'uprising') {
+      // Raise militia on a contested or enemy point.
+      const targets = game.points.filter((p) => p.owner !== ai.team && !enemies.some((e) => dist(e.x, e.y, p.x, p.y) < 7));
+      if (targets.length && ai.rng.chance(0.5)) {
+        const p = ai.rng.pick(targets);
+        DG.order(game, ai.team, { type: 'support', x: p.x + ai.rng.range(-2, 2), y: p.y + ai.rng.range(-2, 2) });
+        return;
+      }
+    }
+    let best = null, bestV = 0;
+    const R = f.support.id === 'barrage' ? 5 : 4;
+    for (const e of enemies) {
+      let v = 0;
+      for (const o of enemies) if (dist(o.x, o.y, e.x, e.y) < R) {
+        v += (o.def.cost / Math.max(1, DG.fullSize(o))) * DG.aliveMen(o) * (o.stillT > 2 ? 1 : 0.4) * (o.def.vehicle ? 0.8 : 1);
+      }
+      if (game.squads.some((s) => s.team === ai.team && dist(s.x, s.y, e.x, e.y) < R + 3)) v = 0;
+      if (v > bestV) { bestV = v; best = e; }
+    }
+    if (best && bestV > f.support.cost * 1.3) {
+      const angle = Math.atan2(game.map.hq[ai.team].y - best.y, game.map.hq[ai.team].x - best.x) + Math.PI / 2;
+      if (f.support.id !== 'uprising') DG.order(game, ai.team, { type: 'support', x: best.x, y: best.y, angle });
+    }
+  }
+
+  // How much the commander wants troops on each objective.
+  function rankPoints(game, ai, enemies) {
+    const hq = game.map.hq[ai.team];
+    return game.points.map((p) => {
+      let threat = 0;
+      for (const e of enemies) if (dist(e.x, e.y, p.x, p.y) < 10) threat += DG.aliveMen(e) * (e.def.vehicle ? 5 : 1);
+      const d = dist(hq.x, hq.y, p.x, p.y);
+      let score = 100 - d * 1.1;
+      if (p.owner !== ai.team) score += 26; else score -= 14;
+      if (p.contested || (p.owner === ai.team && threat)) score += 30;
+      if (p.owner === ai.team && !threat) score -= 20;
+      if (ai.personality === 'aggressive' && p.owner === 1 - ai.team) score += 12;
+      if (ai.personality === 'methodical') score -= d * 0.3;
+      if (p.id === ai.lastMain && game.time - ai.mainSince < 60) score += 22;
+      return { p, score, threat };
+    }).sort((a, b) => b.score - a.score);
+  }
+
+  function holdPosition(game, ai, p, back, spread) {
+    const hq = game.map.hq[ai.team], foe = game.map.hq[1 - ai.team];
+    const a = Math.atan2(foe.y - hq.y, foe.x - hq.x);
+    return {
+      x: p.x - Math.cos(a) * back + ai.rng.range(-spread, spread),
+      y: p.y - Math.sin(a) * back + ai.rng.range(-spread, spread),
+    };
+  }
+
+  function findBuilding(game, ai, x, y, r) {
+    let best = -1, bd = r;
+    for (const b of game.map.buildings) {
+      if (b.ruined) continue;
+      const h = DG.buildingHolder(game, b.id);
+      if (h >= 0) continue;
+      if (b.claim && b.claim.team === ai.team && game.time - b.claim.t < 12) continue;
+      const d = dist(b.x + b.w / 2, b.y + b.h / 2, x, y);
+      if (d < bd) { bd = d; best = b.id; }
+    }
+    return best;
+  }
+
+  function sendTo(game, ai, s, x, y, type, building) {
+    const task = ai.tasks.get(s.id);
+    if (task && dist(task.x, task.y, x, y) < 5 && task.type === type && game.time - task.t < 25) {
+      if (s.moving || dist(s.x, s.y, task.x, task.y) < 7) return false;
+    }
+    const cmd = { type, squad: s.id, x, y };
+    if (building >= 0) {
+      cmd.building = building;
+      const b = game.map.buildings[building];
+      cmd.x = b.x + b.w / 2; cmd.y = b.y + b.h / 2;
+      b.claim = { team: ai.team, t: game.time };
+    }
+    if (DG.order(game, ai.team, cmd)) { ai.tasks.set(s.id, { x, y, type, t: game.time }); return true; }
+    return false;
+  }
+
+  function engineerTask(game, ai, s, ranked) {
+    const T = game.teams[ai.team];
+    if (s.job) return true;
+    const builds = s.def.builds;
+    const fobType = builds.includes('fob') ? 'fob' : 'tunnel';
+    const mine = game.structures.filter((st) => st.team === ai.team && (st.type === 'fob' || st.type === 'tunnel'));
+    const owned = ranked.filter((r) => r.p.owner === ai.team);
+    if (game.time > 60 && mine.length < 1 && T.req > DG.STRUCTURES[fobType].cost + 120) {
+      const r = owned.sort((a, b) => dist(b.p.x, b.p.y, game.map.hq[ai.team].x, game.map.hq[ai.team].y) - dist(a.p.x, a.p.y, game.map.hq[ai.team].x, game.map.hq[ai.team].y))[0];
+      if (r) {
+        const pos = holdPosition(game, ai, r.p, 5, 2);
+        if (DG.order(game, ai.team, { type: 'build', squad: s.id, what: fobType, x: pos.x, y: pos.y })) return true;
+      }
+    }
+    if (owned.length && T.req > 420 && ai.rng.chance(0.25)) {
+      const r = ai.rng.pick(owned);
+      const options = builds.filter((b) => b !== 'fob' && b !== 'tunnel');
+      const what = ai.rng.pick(options);
+      const pos = holdPosition(game, ai, r.p, what === 'mine' ? -5 : -1.5, 3);
+      if (DG.order(game, ai.team, { type: 'build', squad: s.id, what, x: pos.x, y: pos.y })) return true;
+    }
+    return false;
+  }
+
+  function command(game, ai, enemies) {
+    const squads = game.squads.filter((s) => s.team === ai.team && DG.aliveMen(s) && !s.broken);
+    const ranked = rankPoints(game, ai, enemies);
+    if (ranked[0].p.id !== ai.lastMain) { ai.lastMain = ranked[0].p.id; ai.mainSince = game.time; }
+    const micro = game.teams[ai.team].difficulty.micro;
+    const armour = enemies.filter((e) => e.def.vehicle);
+    let lineIndex = 0;
+
+    for (const s of squads) {
+      const role = s.def.role;
+      const n = DG.aliveMen(s), full = DG.fullSize(s);
+      const busy = s.order.type === 'retreat' || s.reinforcing;
+
+      // Pull back badly hurt squads and refill them.
+      if (!s.def.vehicle) {
+        if (s.reinforcing) {
+          if (DG.nearestSite(game, ai.team, s.x, s.y).d <= DG.RULES.reinforceRadius) continue;
+          s.reinforcing = false;
+        }
+        if (n <= full * 0.45 && full > 2 && micro) {
+          if (s.order.type !== 'retreat') {
+            const near = DG.nearestSite(game, ai.team, s.x, s.y);
+            if (near.d <= DG.RULES.reinforceRadius - 1) DG.order(game, ai.team, { type: 'reinforce', squad: s.id });
+            else DG.order(game, ai.team, { type: 'retreat', squad: s.id });
+          }
+          continue;
+        }
+      } else if (s.men[0].hp < s.def.hp * 0.3 && micro) {
+        if (s.order.type !== 'retreat') DG.order(game, ai.team, { type: 'retreat', squad: s.id });
+        continue;
+      }
+      if (busy && s.order.type === 'retreat') continue;
+
+      if (micro && s.def.abilities) {
+        if (s.def.abilities.includes('smoke') && s.supp > 50 && s.threat) DG.order(game, ai.team, { type: 'ability', ability: 'smoke', squad: s.id });
+        if (s.def.abilities.includes('rush') && s.threat && !s.threat.def.vehicle) {
+          const d = dist(s.x, s.y, s.threat.x, s.threat.y);
+          if (d > 5 && d < 11) {
+            DG.order(game, ai.team, { type: 'rush', squad: s.id, x: s.threat.x, y: s.threat.y, building: -1 });
+            continue;
+          }
+        }
+      }
+
+      if (role === 'engineer' && engineerTask(game, ai, s, ranked)) continue;
+
+      if (role === 'at' && armour.length) {
+        const e = armour.reduce((a, b) => (dist(s.x, s.y, a.x, a.y) < dist(s.x, s.y, b.x, b.y) ? a : b));
+        const range = s.men[0].weapons[0].w.range * 0.8;
+        const d = dist(s.x, s.y, e.x, e.y);
+        if (d > range) sendTo(game, ai, s, e.x + (s.x - e.x) * range / d, e.y + (s.y - e.y) * range / d, 'attack', -1);
+        continue;
+      }
+
+      if (role === 'medic' || role === 'officer') {
+        let host = null, hv = -1;
+        for (const o of squads) {
+          if (o === s || o.def.vehicle || o.def.role === 'medic' || o.def.role === 'officer' || o.def.role === 'arty') continue;
+          const hurt = o.men.filter((m) => m.down > 0 || (m.alive && m.hp < m.maxHp)).length;
+          const v = hurt * 4 + (o.threat ? 3 : 0) + DG.aliveMen(o) - dist(o.x, o.y, s.x, s.y) * 0.15;
+          if (v > hv) { hv = v; host = o; }
+        }
+        if (host && dist(s.x, s.y, host.x, host.y) > 3) {
+          const back = holdPosition(game, ai, host, 2.5, 1);
+          sendTo(game, ai, s, back.x, back.y, 'move', -1);
+        }
+        continue;
+      }
+
+      // Everyone else goes to an objective: most to the main effort, the rest to the next two.
+      let target;
+      if (role === 'line' || role === 'assault') {
+        const plan = [0, 0, 1, 0, 2, 0, 1];
+        target = ranked[plan[lineIndex++ % plan.length]] || ranked[0];
+      } else target = ranked[role === 'vehicle' ? 0 : s.id % 2];
+      // A squad already capturing should finish the job.
+      const here = game.points.find((p) => dist(p.x, p.y, s.x, s.y) < 5 && p.owner !== ai.team);
+      if (here && (role === 'line' || role === 'assault')) target = ranked.find((r) => r.p === here) || target;
+
+      const p = target.p;
+      if (role === 'arty') {
+        const pos = holdPosition(game, ai, p, 14, 3);
+        if (dist(s.x, s.y, pos.x, pos.y) > 8 && !s.men.some((m) => m.flash && game.time - m.flash < 12)) sendTo(game, ai, s, pos.x, pos.y, 'move', -1);
+        continue;
+      }
+      const back = role === 'sniper' ? 7 : role === 'mg' || role === 'at' ? 4 : role === 'vehicle' ? 3.5 : 0;
+      const pos = holdPosition(game, ai, p, back, back ? 3 : 2);
+      const arrived = dist(s.x, s.y, pos.x, pos.y) < 6 + back;
+      const task = ai.tasks.get(s.id);
+      if (arrived && task && !s.moving && dist(task.x, task.y, pos.x, pos.y) < 7) {
+        // Settled in: take a building, or dig.
+        if (micro && !s.def.vehicle) {
+          if (s.building < 0 && !s.threat && (role === 'mg' || role === 'sniper' || p.owner === ai.team)) {
+            const b = findBuilding(game, ai, pos.x, pos.y, 5);
+            if (b >= 0 && role !== 'assault') { sendTo(game, ai, s, pos.x, pos.y, 'attack', b); continue; }
+            if (s.stillT > 6 && s.digT < 0 && !s.dug) { DG.order(game, ai.team, { type: 'dig', squad: s.id }); s.dug = true; }
+          }
+        }
+        continue;
+      }
+      let building = -1;
+      if (!s.def.vehicle && (role === 'mg' || role === 'sniper')) building = findBuilding(game, ai, pos.x, pos.y, 6);
+      if (sendTo(game, ai, s, pos.x, pos.y, 'attack', building)) s.dug = false;
+    }
+  }
+
+  function updateAI(game, ai) {
+    if (game.over) return;
+    ai.t -= DG.RULES.dt;
+    if (ai.t > 0) return;
+    ai.t = game.teams[ai.team].difficulty.think * ai.rng.range(0.85, 1.15);
+    const enemies = visibleEnemies(game, ai.team);
+    economy(game, ai, enemies);
+    useSupport(game, ai, enemies);
+    command(game, ai, enemies);
+  }
+
+  // Play a whole match between two computer commanders.
+  function runMatch(opts) {
+    const game = DG.createGame(opts);
+    const ais = [createAI(game, 0, opts.ai && opts.ai[0]), createAI(game, 1, opts.ai && opts.ai[1])];
+    while (!game.over) {
+      // Alternate who thinks first so neither seat gets the drop.
+      const first = game.tick & 1;
+      updateAI(game, ais[first]);
+      updateAI(game, ais[1 - first]);
+      DG.step(game);
+      if (opts.onTick) opts.onTick(game, ais);
+    }
+    return game;
+  }
+
+  Object.assign(DG, { createAI, updateAI, runMatch, DOCTRINE });
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/ui/render.js
+// Everything drawn on the battlefield canvas. All art is procedural.
+(function (DG) {
+  'use strict';
+
+  const TS = 32; // pixels per tile on the baked terrain layer
+
+  function hash(x, y, n) {
+    let h = (x * 374761393 + y * 668265263 + (n || 0) * 2246822519) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  const GROUND = ['#56603a', '#5a643d', '#525c37', '#5d663e'];
+
+  function paintGround(c, map, x, y) {
+    const px = x * TS, py = y * TS;
+    c.fillStyle = GROUND[(hash(x >> 2, y >> 2) * 4) | 0];
+    c.fillRect(px, py, TS, TS);
+    for (let i = 0; i < 9; i++) {
+      c.fillStyle = hash(x, y, i) > 0.5 ? 'rgba(255,245,200,0.06)' : 'rgba(0,0,0,0.09)';
+      c.fillRect(px + hash(x, y, i + 20) * TS, py + hash(x, y, i + 40) * TS, 2 + hash(x, y, i + 60) * 3, 2);
+    }
+  }
+
+  function paintTile(c, map, x, y) {
+    const T = DG.T;
+    const t = map.tiles[y * map.w + x];
+    const px = x * TS, py = y * TS;
+    const at = (i, j) => (i < 0 || j < 0 || i >= map.w || j >= map.h ? -1 : map.tiles[j * map.w + i]);
+    paintGround(c, map, x, y);
+    const rnd = (n) => hash(x, y, n);
+    const disc = (cx, cy, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(cx, cy, r, 0, 6.3); c.fill(); };
+
+    if (t === T.ROAD || t === T.BRIDGE) {
+      c.fillStyle = t === T.BRIDGE ? '#7b6a51' : '#7d7259';
+      c.fillRect(px, py, TS, TS);
+      if (t === T.BRIDGE) {
+        c.fillStyle = 'rgba(0,0,0,0.25)';
+        for (let i = 0; i < 4; i++) c.fillRect(px, py + i * 8 + 6, TS, 2);
+      } else {
+        for (let i = 0; i < 12; i++) disc(px + rnd(i) * TS, py + rnd(i + 30) * TS, 1 + rnd(i + 60) * 1.5, rnd(i + 90) > 0.5 ? '#8d8268' : '#6c634d');
+      }
+    } else if (t === T.WATER) {
+      c.fillStyle = '#2f5261'; c.fillRect(px, py, TS, TS);
+      c.strokeStyle = 'rgba(180,220,235,0.25)'; c.lineWidth = 1.5;
+      for (let i = 0; i < 2; i++) {
+        const yy = py + 7 + i * 15 + rnd(i) * 5;
+        c.beginPath(); c.moveTo(px + 4, yy); c.quadraticCurveTo(px + 14, yy - 4, px + 26, yy); c.stroke();
+      }
+      c.fillStyle = 'rgba(190,175,130,0.55)';
+      if (at(x, y - 1) !== T.WATER && at(x, y - 1) !== T.BRIDGE) c.fillRect(px, py, TS, 3);
+      if (at(x, y + 1) !== T.WATER && at(x, y + 1) !== T.BRIDGE) c.fillRect(px, py + TS - 3, TS, 3);
+    } else if (t === T.FIELD) {
+      c.fillStyle = '#8a7c3f'; c.fillRect(px, py, TS, TS);
+      c.strokeStyle = 'rgba(225,200,110,0.45)'; c.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        c.beginPath(); c.moveTo(px + 3 + i * 6.5, py + 1); c.lineTo(px + 4 + i * 6.5 + rnd(i) * 2, py + TS - 1); c.stroke();
+      }
+    } else if (t === T.TREE) {
+      disc(px + 19, py + 20, 13, 'rgba(0,0,0,0.3)');
+      disc(px + 16 + rnd(1) * 4 - 2, py + 15 + rnd(2) * 4 - 2, 12 + rnd(3) * 3, '#2f4526');
+      disc(px + 13, py + 12, 7, '#3d5a2e');
+      disc(px + 12 + rnd(4) * 8, py + 10 + rnd(5) * 6, 3.5, '#4c6d37');
+    } else if (t === T.WALL) {
+      const h = at(x - 1, y) === T.WALL || at(x + 1, y) === T.WALL;
+      const v = at(x, y - 1) === T.WALL || at(x, y + 1) === T.WALL;
+      const stones = (dx, dy) => {
+        for (let i = 0; i < 5; i++) {
+          const cx = px + 16 + dx * (i * 6.6 - 13), cy = py + 16 + dy * (i * 6.6 - 13);
+          disc(cx + 2, cy + 3, 4.6, 'rgba(0,0,0,0.3)');
+          disc(cx, cy, 4.6, rnd(i) > 0.5 ? '#98917f' : '#847e6e');
+          disc(cx - 1, cy - 1, 1.8, '#aba493');
+        }
+      };
+      if (h || !v) stones(1, 0);
+      if (v) stones(0, 1);
+    } else if (t === T.RUBBLE) {
+      for (let i = 0; i < 13; i++) {
+        const cx = px + 3 + rnd(i) * 26, cy = py + 3 + rnd(i + 20) * 26, s = 2 + rnd(i + 40) * 4;
+        c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(cx - s / 2 + 1.5, cy - s / 2 + 2, s, s);
+        c.fillStyle = ['#8c8577', '#73695c', '#9b7a62', '#a49d8d'][(rnd(i + 60) * 4) | 0];
+        c.fillRect(cx - s / 2, cy - s / 2, s, s);
+      }
+    } else if (t === T.CRATER) {
+      disc(px + 16, py + 16, 14, '#6b5d40');
+      disc(px + 16, py + 16, 10.5, '#43382a');
+      disc(px + 17, py + 18, 6, '#322a20');
+      for (let i = 0; i < 6; i++) disc(px + 16 + Math.cos(i + rnd(i) * 3) * 13, py + 16 + Math.sin(i + rnd(i) * 3) * 13, 1.8, '#7d6c4a');
+    } else if (t === T.TRENCH) {
+      const joins = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].filter(([i, j]) => at(x + i, y + j) === T.TRENCH);
+      const stroke = (w, col) => {
+        c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(px + 16, py + 16); c.lineTo(px + 16.1, py + 16);
+        for (const [i, j] of joins) { c.moveTo(px + 16, py + 16); c.lineTo(px + 16 + i * 17, py + 16 + j * 17); }
+        c.stroke();
+      };
+      stroke(28, '#8a764c'); stroke(21, '#5a4a30'); stroke(14, '#2e261a');
+    } else if (t === T.SANDBAG) {
+      for (let i = 0; i < 6; i++) {
+        const cx = px + 6 + (i % 3) * 10 + (i > 2 ? 3 : 0), cy = py + (i > 2 ? 20 : 11);
+        c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(cx + 2, cy + 3, 6.5, 4.5, 0, 0, 6.3); c.fill();
+        c.fillStyle = rnd(i) > 0.5 ? '#b3a071' : '#9f8c60'; c.beginPath(); c.ellipse(cx, cy, 6.5, 4.5, 0, 0, 6.3); c.fill();
+      }
+    } else if (t === T.WRECK) {
+      disc(px + 16, py + 16, 15, '#2c2a25');
+      c.fillStyle = '#4b4339'; c.fillRect(px + 5, py + 7, 22, 18);
+      c.fillStyle = '#2a2621'; c.fillRect(px + 10, py + 11, 11, 9);
+      c.strokeStyle = '#66594a'; c.lineWidth = 3; c.beginPath(); c.moveTo(px + 16, py + 15); c.lineTo(px + 29, py + 3 + rnd(1) * 8); c.stroke();
+    }
+  }
+
+  // Simple glyphs that identify what a squad is, used on the map and the HUD.
+  function drawIcon(c, role, x, y, s, color) {
+    c.save();
+    c.translate(x, y);
+    c.strokeStyle = color; c.fillStyle = color; c.lineWidth = Math.max(1.4, s * 0.14); c.lineCap = 'round'; c.lineJoin = 'round';
+    const line = (...p) => { c.beginPath(); c.moveTo(p[0] * s, p[1] * s); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i] * s, p[i + 1] * s); c.stroke(); };
+    const ring = (r) => { c.beginPath(); c.arc(0, 0, r * s, 0, 6.3); c.stroke(); };
+    switch (role) {
+      case 'line': line(-0.32, 0, 0, -0.28, 0.32, 0); line(-0.32, 0.28, 0, 0, 0.32, 0.28); break;
+      case 'mg': line(-0.25, 0.3, -0.25, -0.3); line(0, 0.3, 0, -0.3); line(0.25, 0.3, 0.25, -0.3); break;
+      case 'sniper': ring(0.24); line(-0.42, 0, 0.42, 0); line(0, -0.42, 0, 0.42); break;
+      case 'at': line(-0.3, 0.3, 0.3, -0.3); line(0.02, -0.34, 0.34, -0.34, 0.34, -0.02); line(-0.34, 0.1, -0.1, 0.34); break;
+      case 'engineer': line(-0.3, 0.3, 0.12, -0.12); ring(0); c.beginPath(); c.arc(0.2 * s, -0.2 * s, 0.17 * s, 0.6, 5.5); c.stroke(); break;
+      case 'medic': c.fillRect(-0.11 * s, -0.34 * s, 0.22 * s, 0.68 * s); c.fillRect(-0.34 * s, -0.11 * s, 0.68 * s, 0.22 * s); break;
+      case 'arty': ring(0.3); c.beginPath(); c.arc(0, 0, 0.11 * s, 0, 6.3); c.fill(); break;
+      case 'vehicle': c.strokeRect(-0.36 * s, -0.08 * s, 0.72 * s, 0.3 * s); line(-0.12, -0.08, -0.12, -0.27, 0.14, -0.27, 0.14, -0.08); line(0.14, -0.2, 0.42, -0.2); break;
+      case 'officer': c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = (i % 2 ? 0.17 : 0.4) * s; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); break;
+      case 'assault': c.beginPath(); c.moveTo(0, -0.38 * s); c.lineTo(0.34 * s, 0.28 * s); c.lineTo(0, 0.1 * s); c.lineTo(-0.34 * s, 0.28 * s); c.closePath(); c.fill(); break;
+      default: ring(0.25);
+    }
+    c.restore();
+  }
+
+  function createRenderer(canvas) {
+    const ctx = canvas.getContext('2d');
+    const R = {
+      canvas, ctx, TS,
+      cam: { x: 26, y: 62, zoom: 22 },
+      w: 0, h: 0, dpr: 1, insets: { top: 0, bottom: 0 },
+      terrain: null, fog: null, particles: [], tracers: [], blasts: [], markers: [], shake: 0,
+      game: null, me: 0,
+    };
+
+    R.resize = function () {
+      R.dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      R.w = canvas.clientWidth; R.h = canvas.clientHeight;
+      canvas.width = Math.round(R.w * R.dpr); canvas.height = Math.round(R.h * R.dpr);
+      R.clampCamera();
+    };
+
+    R.setGame = function (game, me) {
+      R.game = game; R.me = me || 0;
+      const map = game.map;
+      R.terrain = document.createElement('canvas');
+      R.terrain.width = map.w * TS; R.terrain.height = map.h * TS;
+      const c = R.terrain.getContext('2d');
+      for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) paintTile(c, map, x, y);
+      map.dirty = [];
+      R.fog = document.createElement('canvas');
+      R.fog.width = map.w * 4; R.fog.height = map.h * 4;
+      R.particles = []; R.tracers = []; R.blasts = []; R.markers = [];
+      const hq = map.hq[R.me];
+      R.cam.x = hq.x; R.cam.y = hq.y - 8;
+      R.cam.zoom = Math.max(R.minZoom(), Math.min(30, R.w / 19));
+      R.clampCamera();
+    };
+
+    R.minZoom = () => (R.game ? Math.max(5, Math.min(R.w / R.game.map.w, R.h / R.game.map.h)) : 5);
+    R.clampCamera = function () {
+      if (!R.game) return;
+      const map = R.game.map, cam = R.cam;
+      cam.zoom = Math.max(R.minZoom(), Math.min(64, cam.zoom));
+      const hw = R.w / 2 / cam.zoom, hh = R.h / 2 / cam.zoom;
+      const padT = R.insets.top / cam.zoom, padB = R.insets.bottom / cam.zoom;
+      cam.x = hw * 2 >= map.w ? map.w / 2 : Math.max(hw, Math.min(map.w - hw, cam.x));
+      cam.y = hh * 2 >= map.h + padT + padB ? map.h / 2 + (padB - padT) / 2 : Math.max(hh - padT, Math.min(map.h - hh + padB, cam.y));
+    };
+    R.toWorld = (sx, sy) => ({ x: (sx - R.w / 2) / R.cam.zoom + R.cam.x, y: (sy - R.h / 2) / R.cam.zoom + R.cam.y });
+    R.toScreen = (x, y) => ({ x: (x - R.cam.x) * R.cam.zoom + R.w / 2, y: (y - R.cam.y) * R.cam.zoom + R.h / 2 });
+
+    R.marker = (x, y, color) => R.markers.push({ x, y, color, t: 0.9 });
+
+    function puff(x, y, n, color, speed, life, size) {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * 6.3, v = Math.random() * speed;
+        R.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: life * (0.5 + Math.random()), size: size * (0.5 + Math.random()), color });
+      }
+      if (R.particles.length > 700) R.particles.splice(0, R.particles.length - 700);
+    }
+
+    R.consume = function (events) {
+      const game = R.game, me = R.me;
+      for (const e of events) {
+        if (e.type === 'shot') {
+          if (!R.visibleAt(e.x, e.y) && !R.visibleAt(e.x1, e.y1)) continue;
+          R.tracers.push({ x0: e.x, y0: e.y, x1: e.x1, y1: e.y1, t: 0.09, heavy: e.snd === 'hmg' || e.snd === 'cannon' || e.snd === 'sniper' });
+          if (e.hit) puff(e.x1, e.y1, 2, '#7e2d22', 1.2, 0.3, 0.09);
+          else puff(e.x1, e.y1, 1, '#b8a878', 0.6, 0.35, 0.1);
+        } else if (e.type === 'boom') {
+          R.blasts.push({ x: e.x, y: e.y, r: e.r, t: 0 });
+          puff(e.x, e.y, 10 + (e.r * 5) | 0, '#55493a', e.r * 3, 0.7, 0.22);
+          puff(e.x, e.y, 6, '#ffb347', e.r * 2.5, 0.25, 0.2);
+          puff(e.x, e.y, 4, 'rgba(70,70,70,0.7)', 0.7, 1.8, 0.5);
+          const d = Math.hypot(e.x - R.cam.x, e.y - R.cam.y);
+          if (e.r > 1.5 && d < 18) R.shake = Math.min(7, R.shake + e.r * 1.4 * (1 - d / 18));
+        } else if (e.type === 'flame') {
+          for (let i = 0; i < 6; i++) {
+            const a = e.a + (Math.random() - 0.5) * 0.45, v = e.r * (1.5 + Math.random() * 1.6);
+            R.particles.push({ x: e.x + Math.cos(e.a) * 0.4, y: e.y + Math.sin(e.a) * 0.4, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.3 + Math.random() * 0.25, size: 0.16 + Math.random() * 0.2, color: Math.random() < 0.6 ? '#ff8a1f' : '#ffd34d' });
+          }
+        } else if (e.type === 'death') {
+          if (e.vehicle) continue;
+          const c = R.terrain.getContext('2d');
+          c.save();
+          c.translate(e.x * TS, e.y * TS); c.rotate(Math.random() * 6.3);
+          c.fillStyle = 'rgba(90,20,15,0.45)'; c.beginPath(); c.ellipse(1, 1, 8, 6, 0, 0, 6.3); c.fill();
+          c.fillStyle = 'rgba(28,30,24,0.75)'; c.fillRect(-6, -2.5, 11, 5);
+          c.beginPath(); c.arc(7, 0, 2.8, 0, 6.3); c.fill();
+          c.restore();
+        } else if (e.type === 'collapse') {
+          puff(e.x, e.y, 40, '#8f877a', 5, 1.4, 0.4);
+          R.shake = Math.min(8, R.shake + 4);
+        } else if (e.type === 'point' && e.by === me) {
+          R.marker(game.points[e.id].x, game.points[e.id].y, '#fff');
+        }
+      }
+    };
+
+    // ------------------------------------------------------------ fog of war
+    let fogTimer = 0;
+    function updateFog(dt) {
+      fogTimer -= dt;
+      if (fogTimer > 0) return;
+      fogTimer = 0.25;
+      const c = R.fog.getContext('2d'), game = R.game, map = game.map;
+      c.globalCompositeOperation = 'source-over';
+      c.clearRect(0, 0, R.fog.width, R.fog.height);
+      c.fillStyle = 'rgba(6,10,16,0.46)';
+      c.fillRect(0, 0, R.fog.width, R.fog.height);
+      c.globalCompositeOperation = 'destination-out';
+      const reveal = (x, y, r) => {
+        // Cast rays so walls and buildings throw real shadows.
+        const N = 36;
+        c.beginPath();
+        for (let i = 0; i <= N; i++) {
+          const a = i / N * 6.2832, dx = Math.cos(a), dy = Math.sin(a);
+          let d = 1, block = 0, last = -1;
+          for (; d < r; d += 0.8) {
+            const tx = (x + dx * d) | 0, ty = (y + dy * d) | 0;
+            if (tx < 0 || ty < 0 || tx >= map.w || ty >= map.h) break;
+            const k = ty * map.w + tx;
+            if (k === last) continue;
+            last = k;
+            const s = DG.TILE[map.tiles[k]].sight;
+            if (s >= 1) { d += 1.2; break; }
+            if (d > 2) block += s;
+            if (block >= 1) break;
+          }
+          const px = (x + dx * d) * 4, py = (y + dy * d) * 4;
+          if (i) c.lineTo(px, py); else c.moveTo(px, py);
+        }
+        c.fill();
+      };
+      c.fillStyle = 'rgba(0,0,0,1)';
+      for (const s of game.squads) if (s.team === R.me && DG.aliveMen(s)) reveal(s.x, s.y, s.def.sight);
+      for (const site of DG.supplySites(game, R.me)) reveal(site.x, site.y, 11);
+    }
+    R.visibleAt = function (x, y) {
+      const g = R.game;
+      for (const s of g.squads) if (s.team === R.me && Math.hypot(s.x - x, s.y - y) < s.def.sight + 1) return true;
+      const hq = g.map.hq[R.me];
+      return Math.hypot(hq.x - x, hq.y - y) < 12;
+    };
+
+    // ------------------------------------------------------------ pieces
+    function drawBuildings(c) {
+      const game = R.game, map = game.map;
+      for (const b of map.buildings) {
+        if (b.ruined) continue;
+        const x = b.x * TS, y = b.y * TS, w = b.w * TS, h = b.h * TS;
+        let holder = DG.buildingHolder(game, b.id);
+        if (holder >= 0 && holder !== R.me && !game.squads.some((s) => s.building === b.id && s.visible[R.me])) holder = -1;
+        c.fillStyle = 'rgba(0,0,0,0.32)';
+        c.fillRect(x + 8, y + 9, w, h);
+        if (b.kind === 'bunker') {
+          c.fillStyle = '#8b8d86'; c.fillRect(x, y, w, h);
+          c.fillStyle = '#777a72'; c.fillRect(x + 7, y + 7, w - 14, h - 14);
+          c.fillStyle = '#23241f';
+          c.fillRect(x + 12, y + 2, w - 24, 4); c.fillRect(x + 12, y + h - 6, w - 24, 4);
+        } else {
+          c.globalAlpha = holder >= 0 ? 0.42 : 1;
+          const tones = [['#8e4f39', '#a15c43'], ['#5d626c', '#6f747f'], ['#8a7050', '#9d825f'], ['#6e4a45', '#83595300']];
+          const tone = tones[(hash(b.x, b.y) * 3) | 0];
+          const horiz = w >= h;
+          c.fillStyle = tone[0]; c.fillRect(x, y, w, h);
+          c.fillStyle = tone[1]; c.fillRect(x, y, horiz ? w : w / 2, horiz ? h / 2 : h);
+          c.strokeStyle = 'rgba(0,0,0,0.22)'; c.lineWidth = 1;
+          c.beginPath();
+          if (horiz) for (let i = 8; i < w; i += 9) { c.moveTo(x + i, y); c.lineTo(x + i, y + h); }
+          else for (let i = 8; i < h; i += 9) { c.moveTo(x, y + i); c.lineTo(x + w, y + i); }
+          c.stroke();
+          c.strokeStyle = 'rgba(255,255,255,0.3)'; c.lineWidth = 2; c.beginPath();
+          if (horiz) { c.moveTo(x + 2, y + h / 2); c.lineTo(x + w - 2, y + h / 2); }
+          else { c.moveTo(x + w / 2, y + 2); c.lineTo(x + w / 2, y + h - 2); }
+          c.stroke();
+          c.fillStyle = '#4b4440'; c.fillRect(x + w * 0.7, y + h * 0.18, 8, 10);
+          c.globalAlpha = 1;
+        }
+        const hurt = b.hp / b.maxHp;
+        if (hurt < 0.7) {
+          c.fillStyle = 'rgba(15,10,8,0.6)';
+          for (let i = 0; i < (1 - hurt) * 9; i++) { c.beginPath(); c.arc(x + hash(b.id, i, 1) * w, y + hash(b.id, i, 2) * h, 4 + hash(b.id, i, 3) * 6, 0, 6.3); c.fill(); }
+        }
+        c.lineWidth = holder >= 0 ? 3 : 1.5;
+        c.strokeStyle = holder >= 0 ? DG.FACTIONS[game.teams[holder].faction].color : 'rgba(0,0,0,0.55)';
+        c.strokeRect(x, y, w, h);
+      }
+    }
+
+    function drawStructures(c) {
+      const game = R.game;
+      for (const st of game.structures) {
+        const x = st.x * TS, y = st.y * TS;
+        const col = DG.FACTIONS[game.teams[st.team].faction].color;
+        if (st.team !== R.me && (!R.visibleAt(st.x, st.y) || (st.type === 'mine'))) continue;
+        if (!st.done) {
+          c.setLineDash([6, 5]); c.strokeStyle = col; c.lineWidth = 2;
+          c.strokeRect(x - 26, y - 26, 52, 52); c.setLineDash([]);
+          c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(x - 26, y + 30, 52, 6);
+          c.fillStyle = col; c.fillRect(x - 25, y + 31, 50 * st.progress, 4);
+          continue;
+        }
+        if (st.type === 'fob') {
+          c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(x - 26, y - 20, 58, 48);
+          c.fillStyle = '#7a7652'; c.fillRect(x - 30, y - 24, 56, 46);
+          c.strokeStyle = '#b3a071'; c.lineWidth = 6; c.setLineDash([9, 3]); c.strokeRect(x - 30, y - 24, 56, 46); c.setLineDash([]);
+          c.fillStyle = '#5b5a3f'; c.beginPath(); c.moveTo(x - 20, y + 12); c.lineTo(x - 2, y - 14); c.lineTo(x + 16, y + 12); c.fill();
+          c.strokeStyle = '#ddd'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + 18, y + 8); c.lineTo(x + 18, y - 34); c.stroke();
+          c.fillStyle = col; c.fillRect(x + 19, y - 34, 18, 12);
+        } else if (st.type === 'tunnel') {
+          c.fillStyle = '#6b5a3c'; c.beginPath(); c.arc(x, y, 22, 0, 6.3); c.fill();
+          c.fillStyle = '#15110c'; c.beginPath(); c.arc(x, y + 2, 12, 0, 6.3); c.fill();
+          c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.arc(x, y + 2, 14, Math.PI, 0); c.stroke();
+        }
+      }
+      for (const mine of game.mines) {
+        if (mine.team !== R.me && !mine.spotted) continue;
+        const x = mine.x * TS, y = mine.y * TS;
+        c.fillStyle = '#222'; c.beginPath(); c.arc(x, y, 6, 0, 6.3); c.fill();
+        c.fillStyle = mine.team === R.me ? '#d8c24a' : '#e33'; c.beginPath(); c.arc(x, y, 2.5, 0, 6.3); c.fill();
+      }
+    }
+
+    function drawSoldier(c, game, s, m, alpha) {
+      const f = DG.FACTIONS[game.teams[s.team].faction];
+      const x = (m.px === undefined ? m.x : m.px + (m.x - m.px) * alpha) * TS;
+      const y = (m.py === undefined ? m.y : m.py + (m.y - m.py) * alpha) * TS;
+      const a = m.facing;
+      const prone = m.supp > 55 && m.still > 0.2;
+      const w = m.weapons[0].w;
+      c.save();
+      c.translate(x, y);
+      c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(2.5, 3.5, 7.5, 6, 0, 0, 6.3); c.fill();
+      c.rotate(a);
+      if (s.hidden && s.team === R.me) c.globalAlpha = 0.55;
+      // weapon
+      const long = w.snd === 'hmg' || w.indirect ? 15 : w.atOnly ? 14 : w.snd === 'sniper' || w.snd === 'mg' ? 13 : w.snd === 'smg' ? 8 : 11;
+      c.strokeStyle = '#15140f'; c.lineWidth = w.atOnly || w.indirect ? 4.5 : w.snd === 'hmg' || w.flame ? 3.5 : 2.4;
+      c.beginPath(); c.moveTo(1, 2.5); c.lineTo(long, 2.5); c.stroke();
+      // body and helmet
+      c.fillStyle = f.dark; c.beginPath(); c.ellipse(0, 0, prone ? 9 : 5.5, prone ? 4.8 : 6.8, 0, 0, 6.3); c.fill();
+      c.strokeStyle = f.color; c.lineWidth = 1.8; c.stroke();
+      c.fillStyle = f.helmet; c.beginPath(); c.arc(prone ? 3 : 0.5, 0, 3.6, 0, 6.3); c.fill();
+      if (game.time - m.flash < 0.09 && !w.lob) {
+        c.fillStyle = '#ffe58a'; c.beginPath(); c.moveTo(long, 2.5); c.lineTo(long + 9, -0.5); c.lineTo(long + 9, 5.5); c.fill();
+      }
+      c.restore();
+    }
+
+    function drawVehicle(c, game, s, alpha) {
+      const m = s.men[0];
+      if (!m.alive) return;
+      const f = DG.FACTIONS[game.teams[s.team].faction];
+      const x = (m.px === undefined ? m.x : m.px + (m.x - m.px) * alpha) * TS;
+      const y = (m.py === undefined ? m.y : m.py + (m.y - m.py) * alpha) * TS;
+      if (s.heading === undefined || m.still === 0) s.heading = m.facing;
+      const tank = s.key === 'd_mauler', truck = s.key === 'f_technical';
+      const L = tank ? 62 : truck ? 40 : 52, W = tank ? 36 : truck ? 22 : 30;
+      c.save(); c.translate(x, y);
+      c.fillStyle = 'rgba(0,0,0,0.35)'; c.save(); c.translate(5, 7); c.rotate(s.heading); c.fillRect(-L / 2, -W / 2, L, W); c.restore();
+      c.rotate(s.heading);
+      c.fillStyle = '#1d1c18';
+      if (truck) for (const [i, j] of [[-14, -13], [10, -13], [-14, 8], [10, 8]]) c.fillRect(i, j, 9, 5);
+      else { c.fillRect(-L / 2, -W / 2, L, 7); c.fillRect(-L / 2, W / 2 - 7, L, 7); }
+      c.fillStyle = f.dark; c.fillRect(-L / 2 + 2, -W / 2 + 4, L - 4, W - 8);
+      c.fillStyle = 'rgba(255,255,255,0.13)'; c.fillRect(L / 2 - 14, -W / 2 + 5, 10, W - 10);
+      c.strokeStyle = f.color; c.lineWidth = 2; c.strokeRect(-L / 2 + 2, -W / 2 + 4, L - 4, W - 8);
+      c.restore();
+      const turret = game.time - m.flash < 2 ? m.facing : s.heading;
+      c.save(); c.translate(x, y); c.rotate(turret);
+      c.strokeStyle = '#1d1c18'; c.lineWidth = tank ? 7 : 4;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(tank ? 46 : 28, 0); c.stroke();
+      c.fillStyle = f.color; c.beginPath(); c.arc(0, 0, tank ? 13 : truck ? 6 : 10, 0, 6.3); c.fill();
+      c.fillStyle = f.dark; c.beginPath(); c.arc(-2, 0, tank ? 7 : 4, 0, 6.3); c.fill();
+      if (game.time - m.flash < 0.12) { c.fillStyle = '#ffe58a'; c.beginPath(); c.arc(tank ? 52 : 34, 0, tank ? 10 : 5, 0, 6.3); c.fill(); }
+      c.restore();
+    }
+
+    function drawBadge(c, game, s, selected) {
+      const me = s.team === R.me;
+      const f = DG.FACTIONS[game.teams[s.team].faction];
+      const p = R.toScreen(s.x, s.y);
+      if (p.x < -40 || p.y < -40 || p.x > R.w + 40 || p.y > R.h + 40) return;
+      const size = selected ? 26 : 22;
+      const bx = p.x, by = p.y - Math.max(20, R.cam.zoom * 1.5);
+      c.save();
+      c.fillStyle = s.broken ? '#eee' : me ? f.dark : '#4a0f0f';
+      c.strokeStyle = selected ? '#fff' : me ? f.color : '#ff5a4d';
+      c.lineWidth = selected ? 2.5 : 1.8;
+      c.beginPath();
+      if (me) c.roundRect(bx - size / 2, by - size / 2, size, size, 6);
+      else { c.moveTo(bx, by - size * 0.62); c.lineTo(bx + size * 0.62, by); c.lineTo(bx, by + size * 0.62); c.lineTo(bx - size * 0.62, by); c.closePath(); }
+      c.fill(); c.stroke();
+      drawIcon(c, s.def.role, bx, by, size * 0.82, s.broken ? '#333' : '#fff');
+      // strength bar
+      const full = DG.fullSize(s), n = DG.aliveMen(s);
+      const frac = s.def.vehicle ? s.men[0].hp / s.def.hp : n / full;
+      const barW = size + 4, barY = by + size / 2 + (me ? 2 : 6);
+      c.fillStyle = 'rgba(0,0,0,0.65)'; c.fillRect(bx - barW / 2, barY, barW, 4);
+      c.fillStyle = frac > 0.6 ? '#6ddc5a' : frac > 0.3 ? '#f2c94c' : '#ff5a4d';
+      c.fillRect(bx - barW / 2 + 0.5, barY + 0.5, (barW - 1) * frac, 3);
+      if (me && !s.def.vehicle && s.morale < 95) {
+        c.fillStyle = 'rgba(0,0,0,0.65)'; c.fillRect(bx - barW / 2, barY + 5, barW, 3);
+        c.fillStyle = '#7fc8ff'; c.fillRect(bx - barW / 2 + 0.5, barY + 5.5, (barW - 1) * s.morale / 100, 2);
+      }
+      let tag = s.broken ? 'BROKEN' : s.supp > 70 ? 'PINNED' : '';
+      if (!tag && me) tag = s.reinforcing ? 'REFILL' : s.digT >= 0 ? 'DIGGING' : s.ammo < 0.15 ? 'LOW AMMO' : s.job ? 'BUILDING' : '';
+      if (tag) {
+        c.font = '700 9px system-ui, sans-serif'; c.textAlign = 'center';
+        const tw = c.measureText(tag).width + 8;
+        c.fillStyle = s.broken || s.supp > 70 ? '#ffdf5e' : '#cfe3ff';
+        c.fillRect(bx - tw / 2, by - size / 2 - 14, tw, 11);
+        c.fillStyle = '#111'; c.fillText(tag, bx, by - size / 2 - 5.5);
+      }
+      if (s.vet) {
+        c.fillStyle = '#ffd34d';
+        for (let i = 0; i < s.vet; i++) c.fillRect(bx + size / 2 + 2, by - size / 2 + i * 5, 5, 3);
+      }
+      c.restore();
+    }
+
+    function drawPoints(c, game) {
+      const zoom = R.cam.zoom;
+      for (const p of game.points) {
+        const s = R.toScreen(p.x, p.y);
+        const col = p.owner < 0 ? '#d8d8d0' : DG.FACTIONS[game.teams[p.owner].faction].color;
+        const r = DG.RULES.captureRadius * zoom;
+        c.strokeStyle = col; c.globalAlpha = 0.55; c.lineWidth = 2; c.setLineDash([8, 8]);
+        c.beginPath(); c.arc(s.x, s.y, r, 0, 6.3); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+        c.strokeStyle = '#e8e4d6'; c.lineWidth = 2; c.beginPath(); c.moveTo(s.x, s.y + 4); c.lineTo(s.x, s.y - 24); c.stroke();
+        c.fillStyle = col; c.beginPath(); c.moveTo(s.x + 1, s.y - 24); c.lineTo(s.x + 20, s.y - 19); c.lineTo(s.x + 1, s.y - 13); c.fill();
+        if (p.progress > 0 && p.capturing >= 0) {
+          c.strokeStyle = DG.FACTIONS[game.teams[p.capturing].faction].color; c.lineWidth = 4;
+          c.beginPath(); c.arc(s.x, s.y, 11, -Math.PI / 2, -Math.PI / 2 + p.progress * 6.283); c.stroke();
+        }
+        if (zoom > 13) {
+          c.font = '600 11px system-ui, sans-serif'; c.textAlign = 'center';
+          c.fillStyle = 'rgba(0,0,0,0.65)'; c.fillText(p.name + (p.contested ? ' ⚔' : ''), s.x + 1, s.y + 18);
+          c.fillStyle = col; c.fillText(p.name + (p.contested ? ' ⚔' : ''), s.x, s.y + 17);
+        }
+      }
+    }
+
+    R.draw = function (view, dt, alpha) {
+      const game = R.game;
+      if (!game) return;
+      const map = game.map, c = ctx, cam = R.cam;
+      if (map.dirty && map.dirty.length) {
+        const tc = R.terrain.getContext('2d');
+        const done = new Set();
+        for (const k of map.dirty) {
+          const x = k % map.w, y = (k / map.w) | 0;
+          // Neighbours too, so joined shapes (trenches, walls) stay connected.
+          for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 1; i++) {
+            const n = j * map.w + i;
+            if (i < 0 || j < 0 || i >= map.w || j >= map.h || done.has(n)) continue;
+            if (n !== k && map.tiles[n] !== DG.T.TRENCH && map.tiles[n] !== DG.T.WALL) continue;
+            done.add(n);
+            paintTile(tc, map, i, j);
+          }
+        }
+        map.dirty = [];
+      }
+      updateFog(dt);
+
+      R.shake = Math.max(0, R.shake - dt * 22);
+      const sx = (Math.random() - 0.5) * R.shake, sy = (Math.random() - 0.5) * R.shake;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillStyle = '#10140f'; c.fillRect(0, 0, canvas.width, canvas.height);
+      const scale = cam.zoom / TS * R.dpr;
+      c.setTransform(scale, 0, 0, scale, (R.w / 2 - cam.x * cam.zoom + sx) * R.dpr, (R.h / 2 - cam.y * cam.zoom + sy) * R.dpr);
+      c.drawImage(R.terrain, 0, 0);
+
+      drawStructures(c);
+
+      // Soldiers in the open, then roofs, then soldiers inside buildings.
+      const shown = game.squads.filter((s) => s.team === R.me || s.visible[R.me]);
+      for (const s of shown) {
+        if (s.building >= 0) continue;
+        if (s.def.vehicle) drawVehicle(c, game, s, alpha);
+        else for (const m of s.men) {
+          if (m.alive) drawSoldier(c, game, s, m, alpha);
+          else if (m.down > 0) {
+            c.fillStyle = 'rgba(120,25,20,0.55)'; c.beginPath(); c.arc(m.x * TS, m.y * TS, 8, 0, 6.3); c.fill();
+            c.fillStyle = '#fff'; c.fillRect(m.x * TS - 1.5, m.y * TS - 5, 3, 10); c.fillRect(m.x * TS - 5, m.y * TS - 1.5, 10, 3);
+          }
+        }
+      }
+      drawBuildings(c);
+      for (const s of shown) if (s.building >= 0) for (const m of s.men) if (m.alive) drawSoldier(c, game, s, m, alpha);
+
+      // Projectiles
+      for (const p of game.projectiles) {
+        const f = Math.min(1, (p.t + alpha * DG.RULES.dt) / p.dur);
+        const x = (p.x0 + (p.x1 - p.x0) * f) * TS;
+        let y = (p.y0 + (p.y1 - p.y0) * f) * TS;
+        const lift = p.w.lob ? Math.sin(f * Math.PI) * (p.w.indirect ? 110 : 34) : 0;
+        if (lift) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.arc(x, y, 3, 0, 6.3); c.fill(); }
+        y -= lift;
+        if (p.w.snd === 'rocket' || p.key === 'tankgun') {
+          c.strokeStyle = 'rgba(255,200,110,0.85)'; c.lineWidth = 3;
+          const a = Math.atan2(p.y1 - p.y0, p.x1 - p.x0);
+          c.beginPath(); c.moveTo(x - Math.cos(a) * 18, y - Math.sin(a) * 18); c.lineTo(x, y); c.stroke();
+        }
+        c.fillStyle = p.w.fire ? '#ff9a2e' : '#1b1a15'; c.beginPath(); c.arc(x, y, p.w.indirect ? 5 : 3.5, 0, 6.3); c.fill();
+      }
+
+      c.lineCap = 'round';
+      for (let i = R.tracers.length - 1; i >= 0; i--) {
+        const t = R.tracers[i];
+        t.t -= dt;
+        if (t.t <= 0) { R.tracers.splice(i, 1); continue; }
+        c.strokeStyle = t.heavy ? 'rgba(255,215,120,0.95)' : 'rgba(255,240,180,0.7)';
+        c.lineWidth = t.heavy ? 2.6 : 1.5;
+        const k = 1 - t.t / 0.09;
+        const a = k * 0.6, b = Math.min(1, a + 0.45);
+        c.beginPath();
+        c.moveTo((t.x0 + (t.x1 - t.x0) * a) * TS, (t.y0 + (t.y1 - t.y0) * a) * TS);
+        c.lineTo((t.x0 + (t.x1 - t.x0) * b) * TS, (t.y0 + (t.y1 - t.y0) * b) * TS);
+        c.stroke();
+      }
+
+      for (const z of game.zones) {
+        const age = game.time - z.born;
+        if (z.type === 'smoke') {
+          for (let i = 0; i < 7; i++) {
+            const a = i * 0.9 + age * 0.12;
+            c.fillStyle = `rgba(205,208,200,${0.34 * Math.min(1, z.t / 3)})`;
+            c.beginPath(); c.arc((z.x + Math.cos(a) * z.r * 0.45) * TS, (z.y + Math.sin(a * 1.3) * z.r * 0.4) * TS, z.r * TS * 0.55 * Math.min(1, age + 0.3), 0, 6.3); c.fill();
+          }
+        } else {
+          for (let i = 0; i < 9; i++) {
+            const a = i * 0.7;
+            c.fillStyle = i % 2 ? 'rgba(255,140,30,0.7)' : 'rgba(255,210,70,0.6)';
+            c.beginPath(); c.arc((z.x + Math.cos(a) * z.r * 0.6 * hash(i, 1)) * TS, (z.y + Math.sin(a) * z.r * 0.6) * TS, 5 + Math.abs(Math.sin(age * 9 + i)) * 7, 0, 6.3); c.fill();
+          }
+        }
+      }
+
+      for (let i = R.blasts.length - 1; i >= 0; i--) {
+        const b = R.blasts[i];
+        b.t += dt;
+        if (b.t > 0.35) { R.blasts.splice(i, 1); continue; }
+        const k = b.t / 0.35;
+        c.fillStyle = `rgba(255,${200 - k * 120 | 0},80,${0.85 * (1 - k)})`;
+        c.beginPath(); c.arc(b.x * TS, b.y * TS, b.r * TS * (0.35 + k * 0.6), 0, 6.3); c.fill();
+      }
+      for (let i = R.particles.length - 1; i >= 0; i--) {
+        const p = R.particles[i];
+        p.t += dt;
+        if (p.t > p.life) { R.particles.splice(i, 1); continue; }
+        p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 3 * dt; p.vy *= 1 - 3 * dt;
+        c.globalAlpha = 1 - p.t / p.life;
+        c.fillStyle = p.color; c.beginPath(); c.arc(p.x * TS, p.y * TS, p.size * TS, 0, 6.3); c.fill();
+      }
+      c.globalAlpha = 1;
+
+      c.imageSmoothingEnabled = true;
+      c.drawImage(R.fog, 0, 0, map.w * TS, map.h * TS);
+
+      // ---- overlay in screen coordinates
+      c.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
+      drawPoints(c, game);
+
+      for (const id of view.selected) {
+        const s = DG.squadById(game, id);
+        if (!s) continue;
+        const p = R.toScreen(s.x, s.y);
+        if (s.order.type !== 'hold') {
+          const d = R.toScreen(s.order.x, s.order.y);
+          c.strokeStyle = s.order.type === 'retreat' ? '#f2c94c' : s.order.type === 'move' ? '#9fd8ff' : '#8cf07a';
+          c.lineWidth = 2; c.setLineDash([6, 6]);
+          c.beginPath(); c.moveTo(p.x, p.y);
+          if (s.path) for (let i = s.pathI; i < s.path.length; i++) { const w = R.toScreen(s.path[i].x, s.path[i].y); c.lineTo(w.x, w.y); }
+          else c.lineTo(d.x, d.y);
+          c.stroke(); c.setLineDash([]);
+          c.beginPath(); c.arc(d.x, d.y, 7, 0, 6.3); c.stroke();
+        }
+        const reach = Math.max(...s.men.filter((m) => m.alive).map((m) => m.weapons[0].w.range), 0);
+        c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 1;
+        c.beginPath(); c.arc(p.x, p.y, reach * cam.zoom, 0, 6.3); c.stroke();
+      }
+
+      for (const s of shown) if (DG.aliveMen(s)) drawBadge(c, game, s, view.selected.has(s.id));
+
+      for (const st of game.strikes) {
+        if (st.team !== R.me && st.t < 0) continue;
+        const p = R.toScreen(st.x, st.y);
+        const col = st.team === R.me ? '#8cf07a' : '#ff5a4d';
+        c.strokeStyle = col; c.lineWidth = 2;
+        const r = (st.id === 'barrage' ? 5 : st.id === 'airstrike' ? 6 : 1.5) * cam.zoom;
+        c.beginPath();
+        if (st.id === 'airstrike') {
+          c.moveTo(p.x - Math.cos(st.angle) * r, p.y - Math.sin(st.angle) * r);
+          c.lineTo(p.x + Math.cos(st.angle) * r, p.y + Math.sin(st.angle) * r);
+          c.lineWidth = cam.zoom * 2.5; c.globalAlpha = 0.25;
+        } else c.arc(p.x, p.y, r, 0, 6.3);
+        c.stroke(); c.globalAlpha = 1;
+      }
+
+      for (let i = R.markers.length - 1; i >= 0; i--) {
+        const m = R.markers[i];
+        m.t -= dt;
+        if (m.t <= 0) { R.markers.splice(i, 1); continue; }
+        const p = R.toScreen(m.x, m.y);
+        c.strokeStyle = m.color; c.globalAlpha = Math.min(1, m.t * 2); c.lineWidth = 2.5;
+        c.beginPath(); c.arc(p.x, p.y, 6 + m.t * 18, 0, 6.3); c.stroke(); c.globalAlpha = 1;
+      }
+
+      if (view.box) {
+        const b = view.box;
+        c.fillStyle = 'rgba(140,240,122,0.14)'; c.strokeStyle = '#8cf07a'; c.lineWidth = 1.5;
+        c.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); c.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      }
+      if (view.drag) {
+        c.strokeStyle = '#8cf07a'; c.lineWidth = 3; c.setLineDash([8, 6]);
+        c.beginPath(); c.moveTo(view.drag.x0, view.drag.y0); c.lineTo(view.drag.x1, view.drag.y1); c.stroke(); c.setLineDash([]);
+        c.beginPath(); c.arc(view.drag.x1, view.drag.y1, 12, 0, 6.3); c.stroke();
+      }
+    };
+
+    R.drawMinimap = function (mc) {
+      const game = R.game;
+      if (!game) return;
+      const map = game.map, c = mc.getContext('2d');
+      const k = mc.width / map.w;
+      c.drawImage(R.terrain, 0, 0, mc.width, mc.height);
+      c.drawImage(R.fog, 0, 0, mc.width, mc.height);
+      c.fillStyle = '#d9d3c0';
+      for (const b of map.buildings) if (!b.ruined) c.fillRect(b.x * k, b.y * k, b.w * k, b.h * k);
+      for (const p of game.points) {
+        c.fillStyle = p.owner < 0 ? '#ddd' : DG.FACTIONS[game.teams[p.owner].faction].color;
+        c.beginPath(); c.arc(p.x * k, p.y * k, 4.5, 0, 6.3); c.fill();
+        c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke();
+      }
+      for (const s of game.squads) {
+        if (s.team !== R.me && !s.visible[R.me]) continue;
+        c.fillStyle = s.team === R.me ? '#9dff8a' : '#ff5a4d';
+        const r = s.def.vehicle ? 3.5 : 2.5;
+        c.fillRect(s.x * k - r, s.y * k - r, r * 2, r * 2);
+      }
+      const a = R.toWorld(0, 0), b = R.toWorld(R.w, R.h);
+      c.strokeStyle = '#fff'; c.lineWidth = 1.5;
+      c.strokeRect(a.x * k, a.y * k, (b.x - a.x) * k, (b.y - a.y) * k);
+    };
+
+    return R;
+  }
+
+  DG.createRenderer = createRenderer;
+  DG.drawIcon = drawIcon;
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/ui/audio.js
+// Sound effects synthesised with WebAudio, so the game ships no audio files.
+(function (DG) {
+  'use strict';
+
+  function createAudio() {
+    let ctx = null, master = null, noise = null;
+    const last = {};
+    const A = { muted: false };
+
+    // Browsers only allow audio after a touch.
+    A.unlock = function () {
+      if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
+      noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    };
+
+    function burst(freq, q, dur, vol, type, sweep) {
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource(); src.buffer = noise;
+      const f = ctx.createBiquadFilter(); f.type = type || 'bandpass'; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+      if (sweep) f.frequency.exponentialRampToValueAtTime(sweep, t + dur);
+      const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(f); f.connect(g); g.connect(master);
+      src.start(t, Math.random() * 0.5, dur + 0.05);
+    }
+    function tone(f0, f1, dur, vol, type) {
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator(); o.type = type || 'sine';
+      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+    }
+
+    const SOUNDS = {
+      rifle: (v) => burst(1500, 0.8, 0.09, 0.45 * v),
+      smg: (v) => burst(2200, 1, 0.05, 0.3 * v),
+      mg: (v) => burst(1100, 1, 0.07, 0.4 * v),
+      hmg: (v) => { burst(700, 1.1, 0.09, 0.55 * v); tone(160, 60, 0.07, 0.15 * v); },
+      sniper: (v) => { burst(2600, 0.6, 0.22, 0.55 * v); tone(220, 70, 0.14, 0.2 * v); },
+      shotgun: (v) => burst(600, 0.5, 0.18, 0.6 * v),
+      cannon: (v) => { burst(500, 0.8, 0.13, 0.5 * v); tone(130, 45, 0.12, 0.3 * v); },
+      boom: (v) => { burst(900, 0.3, 0.7, 0.8 * v, 'lowpass', 80); tone(90, 30, 0.45, 0.55 * v); },
+      rocket: (v) => burst(500, 2, 0.5, 0.4 * v, 'bandpass', 2400),
+      mortar: (v) => { tone(200, 60, 0.16, 0.45 * v); burst(400, 1, 0.1, 0.3 * v); },
+      thump: (v) => tone(180, 70, 0.1, 0.35 * v),
+      fire: (v) => burst(700, 0.4, 0.3, 0.3 * v, 'lowpass'),
+      click: (v) => tone(900, 700, 0.05, 0.14 * v, 'triangle'),
+      order: (v) => { tone(520, 620, 0.07, 0.12 * v, 'triangle'); },
+      deploy: (v) => { tone(392, 392, 0.1, 0.14 * v, 'square'); setTimeout(() => ctx && tone(523, 523, 0.14, 0.14 * v, 'square'), 110); },
+      alert: (v) => { tone(660, 440, 0.25, 0.16 * v, 'sawtooth'); },
+      point: (v) => { tone(523, 784, 0.25, 0.18 * v, 'triangle'); },
+    };
+
+    A.play = function (name, vol) {
+      if (!ctx || A.muted || ctx.state !== 'running') return;
+      const v = vol === undefined ? 1 : vol;
+      if (v < 0.04 || !SOUNDS[name]) return;
+      const now = performance.now();
+      const gap = name === 'boom' ? 60 : 45;
+      if (now - (last[name] || 0) < gap) return;
+      last[name] = now;
+      SOUNDS[name](v);
+    };
+    return A;
+  }
+
+  DG.createAudio = createAudio;
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/ui/input.js
+// Touch and mouse gestures on the battlefield.
+//   tap: select / order      drag: pan        pinch: zoom
+//   drag from a selected squad: order         hold then drag: box select
+(function (DG) {
+  'use strict';
+
+  function createInput(canvas, R, handlers) {
+    const pointers = new Map();
+    let mode = null, start = null, holdTimer = 0, pinch = null, lastTap = null;
+
+    const pos = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const cancelHold = () => { clearTimeout(holdTimer); holdTimer = 0; };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      const p = pos(e);
+      pointers.set(e.pointerId, p);
+      handlers.touched();
+      if (pointers.size === 2) {
+        cancelHold();
+        const [a, b] = [...pointers.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: R.cam.zoom, mid: R.toWorld((a.x + b.x) / 2, (a.y + b.y) / 2) };
+        mode = 'pinch';
+        handlers.view.box = null; handlers.view.drag = null;
+        return;
+      }
+      if (pointers.size > 2) return;
+      start = { x: p.x, y: p.y, camX: R.cam.x, camY: R.cam.y, t: performance.now() };
+      mode = e.button === 2 ? 'alt' : 'press';
+      if (mode === 'press' && handlers.dragOrigin(p)) mode = 'onSquad';
+      cancelHold();
+      holdTimer = setTimeout(() => {
+        if (mode === 'press' || mode === 'onSquad') {
+          mode = 'box';
+          handlers.view.box = { x0: start.x, y0: start.y, x1: start.x, y1: start.y };
+          if (navigator.vibrate) navigator.vibrate(18);
+        }
+      }, 340);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      const p = pos(e);
+      pointers.set(e.pointerId, p);
+      if (mode === 'pinch' && pointers.size >= 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        R.cam.zoom = pinch.zoom * d / Math.max(20, pinch.d);
+        R.clampCamera();
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        R.cam.x = pinch.mid.x - (mx - R.w / 2) / R.cam.zoom;
+        R.cam.y = pinch.mid.y - (my - R.h / 2) / R.cam.zoom;
+        R.clampCamera();
+        return;
+      }
+      if (!start) return;
+      const dx = p.x - start.x, dy = p.y - start.y;
+      if (mode === 'box') { handlers.view.box.x1 = p.x; handlers.view.box.y1 = p.y; return; }
+      if ((mode === 'press' || mode === 'onSquad' || mode === 'alt') && Math.hypot(dx, dy) > 11) {
+        cancelHold();
+        mode = mode === 'onSquad' ? 'orderDrag' : 'pan';
+      }
+      if (mode === 'pan') {
+        R.cam.x = start.camX - dx / R.cam.zoom;
+        R.cam.y = start.camY - dy / R.cam.zoom;
+        R.clampCamera();
+      } else if (mode === 'orderDrag') {
+        handlers.view.drag = { x0: start.x, y0: start.y, x1: p.x, y1: p.y };
+      }
+    });
+
+    function end(e) {
+      if (!pointers.has(e.pointerId)) return;
+      const p = pos(e);
+      pointers.delete(e.pointerId);
+      cancelHold();
+      if (mode === 'pinch') {
+        if (pointers.size === 0) { mode = null; start = null; }
+        return;
+      }
+      if (e.type === 'pointerup') {
+        if (mode === 'press' || mode === 'onSquad') {
+          const now = performance.now();
+          const dbl = lastTap && now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 24;
+          lastTap = { t: now, x: p.x, y: p.y };
+          handlers.tap(p, dbl);
+        } else if (mode === 'alt') handlers.altTap(p);
+        else if (mode === 'box') {
+          const b = handlers.view.box;
+          if (Math.hypot(b.x1 - b.x0, b.y1 - b.y0) < 14) handlers.longPress(p);
+          else handlers.boxSelect(b);
+        } else if (mode === 'orderDrag') handlers.orderDrag({ x: start.x, y: start.y }, p);
+      }
+      handlers.view.box = null; handlers.view.drag = null;
+      mode = null; start = null;
+    }
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const p = pos(e), before = R.toWorld(p.x, p.y);
+      R.cam.zoom *= Math.exp(-e.deltaY * 0.0015);
+      R.clampCamera();
+      const after = R.toWorld(p.x, p.y);
+      R.cam.x += before.x - after.x; R.cam.y += before.y - after.y;
+      R.clampCamera();
+    }, { passive: false });
+  }
+
+  DG.createInput = createInput;
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+// ---- src/ui/main.js
+// Menus, HUD and the frame loop.
+(function (DG) {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('deadground.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('deadground.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
+  };
+
+  const setup = Object.assign({ faction: 'compact', enemy: 'random', difficulty: 'normal', theme: 'random' }, store.get('setup', {}));
+  const app = {
+    game: null, ai: null, me: 0, paused: false, speed: 1, acc: 0, last: 0,
+    view: { selected: new Set(), box: null, drag: null },
+    targeting: null, moveMode: 'attack', sheet: null, hudTimer: 0, warned: {},
+  };
+  let R, audio;
+  const iconCache = {};
+
+  function iconURL(role, color) {
+    const key = role + color;
+    if (!iconCache[key]) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      DG.drawIcon(c.getContext('2d'), role, 32, 32, 58, color);
+      iconCache[key] = c.toDataURL();
+    }
+    return iconCache[key];
+  }
+
+  // ---------------------------------------------------------------- menus
+  function screen(name) {
+    for (const id of ['menu', 'help', 'result', 'pausemenu']) $(id).classList.toggle('show', id === name);
+    $('hud').classList.toggle('show', !!app.game && name !== 'menu');
+  }
+
+  function chips(container, options, current, onPick) {
+    container.innerHTML = '';
+    for (const [value, label] of options) {
+      const b = document.createElement('button');
+      b.className = 'chip' + (value === current ? ' on' : '');
+      b.textContent = label;
+      b.onclick = () => { audio.unlock(); audio.play('click'); onPick(value); };
+      container.appendChild(b);
+    }
+  }
+
+  function renderMenu() {
+    const box = $('factions');
+    box.innerHTML = '';
+    for (const f of Object.values(DG.FACTIONS)) {
+      const d = document.createElement('button');
+      d.className = 'faction' + (setup.faction === f.id ? ' on' : '');
+      d.style.setProperty('--c', f.color);
+      const units = f.units.map((k) => `<img alt="" title="${esc(DG.UNITS[k].name)}" src="${iconURL(DG.UNITS[k].role, f.color)}">`).join('');
+      d.innerHTML = `<b>${esc(f.name)}</b><i>${esc(f.tagline)}</i>` + (setup.faction === f.id ? `<span>${esc(f.blurb)}</span><span class="icons">${units}</span><span><u>${esc(f.support.name)}:</u> ${esc(f.support.desc)}</span>` : '');
+      d.onclick = () => { audio.unlock(); audio.play('click'); setup.faction = f.id; renderMenu(); };
+      box.appendChild(d);
+    }
+    const factionOpts = [['random', 'Random'], ...Object.values(DG.FACTIONS).map((f) => [f.id, f.short])];
+    chips($('enemyChips'), factionOpts, setup.enemy, (v) => { setup.enemy = v; renderMenu(); });
+    chips($('diffChips'), Object.entries(DG.DIFFICULTY).map(([k, d]) => [k, d.name]), setup.difficulty, (v) => { setup.difficulty = v; renderMenu(); });
+    chips($('mapChips'), [['random', 'Random'], ...DG.THEMES.map((t) => [t, t[0].toUpperCase() + t.slice(1)])], setup.theme, (v) => { setup.theme = v; renderMenu(); });
+    const rec = store.get('record', { won: 0, lost: 0 });
+    $('record').textContent = rec.won + rec.lost ? `Your record: ${rec.won} won, ${rec.lost} lost` : 'New here? Read “How to play” first.';
+  }
+
+  function startMatch(opts) {
+    opts = opts || {};
+    store.set('setup', setup);
+    const seed = opts.seed || (Math.random() * 1e9) | 0;
+    const ids = Object.keys(DG.FACTIONS);
+    const enemy = setup.enemy === 'random' ? ids[Math.floor(Math.random() * ids.length)] : setup.enemy;
+    app.game = DG.createGame({
+      seed, theme: setup.theme, factions: [setup.faction, enemy],
+      difficulty: ['normal', setup.difficulty], recordEvents: true,
+    });
+    app.ai = DG.createAI(app.game, 1);
+    app.view.selected.clear();
+    app.paused = false; app.speed = 1; app.acc = 0; app.targeting = null; app.moveMode = 'attack'; app.warned = {};
+    closeSheet();
+    screen(null);
+    layout();
+    R.setGame(app.game, app.me);
+    $('speed').textContent = '1×';
+    buildSquadStrip(true);
+    updateHud(true);
+    toast(`${DG.FACTIONS[setup.faction].name} vs ${DG.FACTIONS[enemy].name}. Capture and hold the flags.`, 4200);
+    if (!store.get('coached', false)) coach();
+  }
+
+  function coach() {
+    const tips = [
+      'Tap one of your squads (or its card below), then tap the ground to send it.',
+      'Drag to scroll, pinch to zoom. Hold, then drag, to box-select.',
+      'Soldiers pick their own cover. Tap a building to garrison it.',
+      'Tap “Recruit” to call up more squads. Flags earn you requisition.',
+    ];
+    let i = 0;
+    const next = () => {
+      if (!app.game || app.game.over || i >= tips.length) { store.set('coached', true); return; }
+      toast(tips[i++], 5200);
+      setTimeout(next, 6200);
+    };
+    setTimeout(next, 4600);
+  }
+
+  let toastTimer = 0;
+  function toast(msg, ms) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2200);
+  }
+
+  // ---------------------------------------------------------------- selection and orders
+  const mySquads = () => app.game.squads.filter((s) => s.team === app.me && DG.aliveMen(s));
+
+  function squadAt(p, team) {
+    let best = null, bd = 34;
+    for (const s of app.game.squads) {
+      if (!DG.aliveMen(s)) continue;
+      if (team !== undefined && (team === app.me) !== (s.team === app.me)) continue;
+      if (s.team !== app.me && !s.visible[app.me]) continue;
+      const badge = R.toScreen(s.x, s.y);
+      let d = Math.hypot(badge.x - p.x, badge.y - Math.max(20, R.cam.zoom * 1.5) - p.y);
+      for (const m of s.men) if (m.alive) {
+        const q = R.toScreen(m.x, m.y);
+        d = Math.min(d, Math.hypot(q.x - p.x, q.y - p.y) + 6);
+      }
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+
+  function select(ids) {
+    app.view.selected = new Set(ids);
+    app.targeting = null;
+    closeSheet();
+    updateHud(true);
+  }
+
+  function selectedSquads() {
+    return [...app.view.selected].map((id) => DG.squadById(app.game, id)).filter((s) => s && DG.aliveMen(s));
+  }
+
+  function buildingAtWorld(w) {
+    const map = app.game.map;
+    if (w.x < 0 || w.y < 0 || w.x >= map.w || w.y >= map.h) return -1;
+    return map.buildingAt[(w.y | 0) * map.w + (w.x | 0)];
+  }
+
+  function issueMove(world, type, squads) {
+    squads = squads || selectedSquads();
+    if (!squads.length) return;
+    type = type || app.moveMode;
+    const bid = buildingAtWorld(world);
+    let room = bid >= 0 ? DG.buildingFree(app.game, bid) : 0;
+    // Keep the group's shape loosely so squads do not stack on one spot.
+    const n = squads.length;
+    const cx = squads.reduce((a, s) => a + s.x, 0) / n, cy = squads.reduce((a, s) => a + s.y, 0) / n;
+    const dir = Math.atan2(world.y - cy, world.x - cx) + Math.PI / 2;
+    const order = squads.slice().sort((a, b) => ((a.x - cx) * Math.cos(dir) + (a.y - cy) * Math.sin(dir)) - ((b.x - cx) * Math.cos(dir) + (b.y - cy) * Math.sin(dir)));
+    let ok = false, broken = 0;
+    order.forEach((s, i) => {
+      if (s.broken) { broken++; return; }
+      const row = Math.floor(i / 4), col = (i % 4) - (Math.min(4, n - row * 4) - 1) / 2;
+      let x = world.x + Math.cos(dir) * col * 3.2 - Math.sin(dir) * row * 3;
+      let y = world.y + Math.sin(dir) * col * 3.2 + Math.cos(dir) * row * 3;
+      let building = -1;
+      if (bid >= 0 && !s.def.vehicle && room >= 1) { building = bid; room -= DG.aliveMen(s); x = world.x; y = world.y; }
+      ok = DG.order(app.game, app.me, { type, squad: s.id, x, y, building }) || ok;
+    });
+    if (broken) toast('Broken squads will not take orders until they rally.');
+    if (ok) {
+      R.marker(world.x, world.y, type === 'move' ? '#9fd8ff' : type === 'rush' ? '#f2c94c' : '#8cf07a');
+      audio.play('order');
+    }
+    app.moveMode = 'attack';
+    updateHud(true);
+  }
+
+  const handlers = {
+    view: app.view,
+    touched() { audio.unlock(); },
+    dragOrigin(p) {
+      if (!app.game || app.targeting) return false;
+      const s = squadAt(p, app.me);
+      return !!s && app.view.selected.has(s.id);
+    },
+    tap(p, dbl) {
+      if (!app.game || app.game.over) return;
+      const world = R.toWorld(p.x, p.y);
+      if (app.targeting) return finishTargeting(world);
+      if (app.sheet) { closeSheet(); return; }
+      const own = squadAt(p, app.me);
+      if (own) {
+        audio.play('click');
+        if (dbl) select(mySquads().filter((s) => s.key === own.key).map((s) => s.id));
+        else if (app.view.selected.size && !app.view.selected.has(own.id) && buildingAtWorld(world) >= 0 && own.building === buildingAtWorld(world)) issueMove(world);
+        else select([own.id]);
+        return;
+      }
+      if (!app.view.selected.size) return;
+      const foe = squadAt(p, 1 - app.me);
+      issueMove(foe ? { x: foe.x, y: foe.y } : world);
+    },
+    altTap(p) { if (app.game && app.view.selected.size) issueMove(R.toWorld(p.x, p.y)); },
+    longPress(p) {
+      const s = squadAt(p);
+      if (s) showUnitInfo(s);
+    },
+    boxSelect(b) {
+      const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
+      const ids = mySquads().filter((s) => { const p = R.toScreen(s.x, s.y); return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1; }).map((s) => s.id);
+      if (ids.length) { audio.play('click'); select(ids); }
+    },
+    orderDrag(from, to) {
+      const world = R.toWorld(to.x, to.y);
+      const foe = squadAt(to, 1 - app.me);
+      issueMove(foe ? { x: foe.x, y: foe.y } : world);
+    },
+  };
+
+  function finishTargeting(world) {
+    const t = app.targeting, game = app.game;
+    app.targeting = null;
+    $('banner').classList.remove('show');
+    if (t.kind === 'support') {
+      const hq = game.map.hq[app.me];
+      const angle = Math.atan2(hq.y - world.y, hq.x - world.x) + Math.PI / 2;
+      if (DG.order(game, app.me, { type: 'support', x: world.x, y: world.y, angle })) audio.play('alert');
+      else toast('Cannot call support there (too close to the enemy base, or not ready).');
+    } else if (t.kind === 'build') {
+      if (DG.order(game, app.me, { type: 'build', squad: t.squad, what: t.what, x: world.x, y: world.y })) { R.marker(world.x, world.y, '#f2c94c'); audio.play('order'); }
+      else toast('Cannot build there.');
+    } else if (t.kind === 'smoke') {
+      DG.order(game, app.me, { type: 'ability', ability: 'smoke', squad: t.squad, x: world.x, y: world.y });
+    }
+    updateHud(true);
+  }
+
+  function startTargeting(t, text) {
+    app.targeting = t;
+    closeSheet();
+    $('bannerText').textContent = text;
+    $('banner').classList.add('show');
+  }
+
+  // ---------------------------------------------------------------- HUD
+  function buildSquadStrip(force) {
+    const strip = $('squads');
+    const squads = mySquads();
+    const sig = squads.map((s) => s.id).join(',') + '|' + app.game.teams[app.me].queue.map((q) => q.key).join(',');
+    if (!force && sig === strip.dataset.sig) return;
+    strip.dataset.sig = sig;
+    strip.innerHTML = '';
+    const f = DG.FACTIONS[app.game.teams[app.me].faction];
+    for (const s of squads) {
+      const b = document.createElement('button');
+      b.className = 'card';
+      b.dataset.id = s.id;
+      b.setAttribute('aria-label', s.def.name);
+      b.innerHTML = `<img alt="" src="${iconURL(s.def.role, '#fff')}"><small></small><i class="hp"><em></em></i><i class="mo"><em></em></i><span></span>`;
+      let lastTap = 0;
+      b.onclick = () => {
+        audio.unlock(); audio.play('click');
+        const now = performance.now();
+        const sq = DG.squadById(app.game, s.id);
+        if (!sq) return;
+        if (now - lastTap < 350) { R.cam.x = sq.x; R.cam.y = sq.y; R.clampCamera(); }
+        lastTap = now;
+        select([s.id]);
+      };
+      strip.appendChild(b);
+    }
+    for (const q of app.game.teams[app.me].queue) {
+      const d = document.createElement('div');
+      d.className = 'card queued';
+      d.innerHTML = `<img alt="" src="${iconURL(DG.UNITS[q.key].role, f.color)}"><small></small><i class="hp"><em></em></i>`;
+      strip.appendChild(d);
+    }
+  }
+
+  function updateSquadStrip() {
+    buildSquadStrip(false);
+    const queue = app.game.teams[app.me].queue;
+    let qi = 0;
+    for (const el of $('squads').children) {
+      if (el.classList.contains('queued')) {
+        const q = queue[qi++];
+        if (!q) continue;
+        el.querySelector('small').textContent = qi === 1 ? Math.ceil(q.t) + 's' : 'wait';
+        el.querySelector('em').style.width = (qi === 1 ? 100 * (1 - q.t / q.total) : 0) + '%';
+        continue;
+      }
+      const s = DG.squadById(app.game, +el.dataset.id);
+      if (!s) continue;
+      const n = DG.aliveMen(s), full = DG.fullSize(s);
+      el.classList.toggle('on', app.view.selected.has(s.id));
+      el.classList.toggle('hurt', s.broken || s.supp > 55);
+      el.querySelector('small').textContent = s.def.vehicle ? Math.round(100 * s.men[0].hp / s.def.hp) + '%' : n + '/' + full;
+      el.querySelector('.hp em').style.width = 100 * (s.def.vehicle ? s.men[0].hp / s.def.hp : n / full) + '%';
+      el.querySelector('.mo em').style.width = (s.def.vehicle ? 100 : s.morale) + '%';
+      el.querySelector('span').textContent = s.broken ? 'broken' : s.supp > 70 ? 'pinned' : s.supp > 40 ? 'fire!' : s.threat && s.contactT > app.game.time - 2 ? 'contact' : '';
+    }
+  }
+
+  function commandButtons() {
+    const squads = selectedSquads();
+    const bar = $('commands');
+    if (!squads.length) {
+      bar.classList.remove('show');
+      bar.dataset.sig = '';
+      return;
+    }
+    const inf = squads.filter((s) => !s.def.vehicle);
+    const one = squads.length === 1 ? squads[0] : null;
+    const items = [];
+    items.push({ id: 'attack', label: 'Advance', on: app.moveMode === 'attack', hint: 'Move and stop to fight', act: () => { app.moveMode = 'attack'; toast('Advance: tap where to go. They halt to fight.'); } });
+    items.push({ id: 'move', label: 'Move', on: app.moveMode === 'move', act: () => { app.moveMode = 'move'; toast('Move: they keep going and fire on the run.'); } });
+    items.push({ id: 'rush', label: 'Sprint', on: app.moveMode === 'rush', act: () => { app.moveMode = 'rush'; toast('Sprint: fast, no shooting. Tap a destination.'); } });
+    items.push({ id: 'hold', label: 'Halt', act: () => squads.forEach((s) => DG.order(app.game, app.me, { type: 'hold', squad: s.id })) });
+    items.push({ id: 'retreat', label: 'Retreat', cls: 'warn', act: () => squads.forEach((s) => DG.order(app.game, app.me, { type: 'retreat', squad: s.id })) });
+    if (inf.length) items.push({ id: 'dig', label: 'Dig in', act: () => { inf.forEach((s) => DG.order(app.game, app.me, { type: 'dig', squad: s.id })); toast('Digging foxholes. Stay put for a few seconds.'); } });
+    const short = inf.filter((s) => DG.aliveMen(s) < DG.fullSize(s));
+    if (short.length) {
+      const near = short.some((s) => DG.nearestSite(app.game, app.me, s.x, s.y).d <= DG.RULES.reinforceRadius);
+      items.push({ id: 'reinf', label: 'Refill', off: !near, act: () => {
+        if (!near) return toast('Refill works next to your base or a forward post. Retreat there first.');
+        short.forEach((s) => DG.order(app.game, app.me, { type: 'reinforce', squad: s.id }));
+      } });
+    }
+    const smoker = squads.find((s) => s.def.abilities && s.def.abilities.includes('smoke'));
+    if (smoker) items.push({ id: 'smoke', label: smoker.abilityCd > 0 ? `Smoke ${Math.ceil(smoker.abilityCd)}` : 'Smoke', off: smoker.abilityCd > 0, act: () => startTargeting({ kind: 'smoke', squad: smoker.id }, 'Tap where to throw smoke') });
+    const rushers = squads.filter((s) => s.def.abilities && s.def.abilities.includes('rush'));
+    if (rushers.length) items.push({ id: 'charge', label: rushers[0].abilityCd > 0 ? `Charge ${Math.ceil(rushers[0].abilityCd)}` : 'Charge', off: rushers[0].abilityCd > 0, act: () => rushers.forEach((s) => DG.order(app.game, app.me, { type: 'ability', ability: 'rush', squad: s.id })) });
+    const builder = squads.find((s) => s.def.builds);
+    if (builder) for (const what of builder.def.builds) {
+      const spec = DG.STRUCTURES[what];
+      items.push({ id: 'b' + what, label: `${spec.name}<b>${spec.cost}</b>`, cls: 'build', off: app.game.teams[app.me].req < spec.cost, act: () => startTargeting({ kind: 'build', squad: builder.id, what }, `Tap where to put the ${spec.name.toLowerCase()}`) });
+    }
+    if (one) items.push({ id: 'info', label: 'Info', act: () => showUnitInfo(one) });
+    items.push({ id: 'clear', label: '✕', act: () => select([]) });
+
+    bar.classList.add('show');
+    const sig = items.map((i) => i.id + i.label + (i.off ? 0 : 1) + (i.on ? 1 : 0)).join('|');
+    if (bar.dataset.sig === sig) return;
+    bar.dataset.sig = sig;
+    const scroll = bar.scrollLeft;
+    bar.innerHTML = '';
+    for (const it of items) {
+      const b = document.createElement('button');
+      b.className = 'cmd ' + (it.cls || '') + (it.off ? ' off' : '') + (it.on ? ' on' : '');
+      b.innerHTML = it.label;
+      b.onclick = () => { audio.unlock(); audio.play('click'); it.act(); updateHud(true); };
+      bar.appendChild(b);
+    }
+    bar.scrollLeft = scroll;
+  }
+
+  function updateHud(force) {
+    const game = app.game;
+    if (!game) return;
+    const mine = game.teams[app.me], theirs = game.teams[1 - app.me];
+    $('req').textContent = Math.floor(mine.req);
+    $('pop').textContent = `${DG.popUsed(game, app.me)}/${DG.popCap(game, app.me)}`;
+    $('t0').textContent = Math.ceil(Math.max(0, mine.tickets));
+    $('t1').textContent = Math.ceil(Math.max(0, theirs.tickets));
+    const max = DG.RULES.tickets;
+    const bar0 = $('bar0'), bar1 = $('bar1');
+    bar0.style.width = 100 * Math.max(0, mine.tickets) / max + '%';
+    bar1.style.width = 100 * Math.max(0, theirs.tickets) / max + '%';
+    bar0.style.background = DG.FACTIONS[mine.faction].color;
+    bar1.style.background = DG.FACTIONS[theirs.faction].color;
+    const flags = $('flags');
+    if (flags.children.length !== game.points.length) flags.innerHTML = game.points.map(() => '<i></i>').join('');
+    game.points.forEach((p, i) => {
+      const el = flags.children[i];
+      el.style.background = p.owner < 0 ? '#777' : DG.FACTIONS[game.teams[p.owner].faction].color;
+      el.classList.toggle('fight', p.contested);
+    });
+    const left = Math.max(0, DG.RULES.timeLimit - game.time);
+    $('clock').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+    const sp = DG.FACTIONS[mine.faction].support;
+    const sb = $('support');
+    sb.innerHTML = mine.supportCd > 0 ? `${sp.name}<b>${Math.ceil(mine.supportCd)}s</b>` : `${sp.name}<b>${sp.cost}</b>`;
+    sb.classList.toggle('off', mine.supportCd > 0 || mine.req < sp.cost);
+    updateSquadStrip();
+    commandButtons();
+    if (app.sheet === 'recruit') updateRecruit();
+    if (force) app.hudTimer = 0;
+  }
+
+  // ---------------------------------------------------------------- sheets
+  function closeSheet() {
+    app.sheet = null;
+    $('sheet').classList.remove('show');
+  }
+
+  function openRecruit() {
+    if (app.sheet === 'recruit') return closeSheet();
+    app.sheet = 'recruit';
+    app.targeting = null;
+    $('banner').classList.remove('show');
+    const game = app.game, T = game.teams[app.me], f = DG.FACTIONS[T.faction];
+    const sheet = $('sheet');
+    sheet.innerHTML = `<header><b>Recruit — ${esc(f.name)}</b><button id="sheetClose">✕</button></header><div id="sites" class="chips"></div><div id="roster"></div>`;
+    const roster = sheet.querySelector('#roster');
+    for (const key of f.units) {
+      const u = DG.UNITS[key];
+      const b = document.createElement('button');
+      b.className = 'unit';
+      b.dataset.key = key;
+      b.innerHTML = `<img alt="" src="${iconURL(u.role, f.color)}"><span><b>${esc(u.name)}</b><small>${esc(u.desc)}</small></span><span class="price"><b>${u.cost}</b><small>${u.pop} pop</small></span>`;
+      b.onclick = () => {
+        if (DG.order(game, app.me, { type: 'buy', unit: key })) { audio.play('order'); toast(`${u.name} is on the way.`); }
+        else if (T.req < u.cost) toast('Not enough requisition yet.');
+        else if (T.queue.length >= 4) toast('The queue is full.');
+        else toast('No room: you are at your population limit.');
+        updateHud(true);
+      };
+      roster.appendChild(b);
+    }
+    sheet.querySelector('#sheetClose').onclick = closeSheet;
+    sheet.classList.add('show');
+    renderSites();
+    updateRecruit();
+  }
+
+  function renderSites() {
+    const game = app.game, box = document.querySelector('#sites');
+    if (!box) return;
+    const sites = DG.supplySites(game, app.me);
+    box.dataset.n = sites.length;
+    if (sites.length < 2) { box.innerHTML = ''; return; }
+    const current = sites.some((s) => s.id === game.teams[app.me].spawnAt) ? game.teams[app.me].spawnAt : 0;
+    let n = 0;
+    chips(box, sites.map((s) => [s.id, s.hq ? 'Arrive at base' : `${DG.STRUCTURES[s.type].name} ${++n}`]), current, (v) => {
+      DG.order(game, app.me, { type: 'spawnAt', id: v });
+      renderSites();
+    });
+  }
+
+  function updateRecruit() {
+    const game = app.game, T = game.teams[app.me];
+    const used = DG.popUsed(game, app.me), cap = DG.popCap(game, app.me);
+    for (const b of document.querySelectorAll('#roster .unit')) {
+      const u = DG.UNITS[b.dataset.key];
+      b.classList.toggle('off', T.req < u.cost || used + u.pop > cap);
+    }
+    const box = document.querySelector('#sites');
+    if (box && +box.dataset.n !== DG.supplySites(game, app.me).length) renderSites();
+  }
+
+  function showUnitInfo(s) {
+    const def = s.def, f = DG.FACTIONS[app.game.teams[s.team].faction];
+    app.sheet = 'info';
+    const weapons = [...new Set(def.men.concat(def.extra || []).join('+').split('+'))].map((k) => DG.WEAPONS[k]);
+    const sheet = $('sheet');
+    sheet.innerHTML = `<header><b>${esc(def.name)}</b><button id="sheetClose">✕</button></header>
+      <p><img alt="" src="${iconURL(def.role, f.color)}"> ${esc(def.desc)}</p>
+      <p>${esc(f.name)} · ${def.vehicle ? 'vehicle' : DG.aliveMen(s) + ' of ' + DG.fullSize(s) + ' soldiers'}${s.vet ? ' · veteran ' + '★'.repeat(s.vet) : ''}</p>
+      <table><tr><th>Weapon</th><th>Range</th><th>Good against</th></tr>${weapons.map((w) => `<tr><td>${esc(w.name)}</td><td>${w.range * 2} m</td><td>${w.atOnly ? 'armour, buildings' : w.flame ? 'trenches, buildings' : w.indirect ? 'dug-in troops' : w.blast ? 'clusters' : w.ap >= 1 ? 'infantry, light armour' : 'infantry'}</td></tr>`).join('')}</table>`;
+    sheet.querySelector('#sheetClose').onclick = closeSheet;
+    sheet.classList.add('show');
+  }
+
+  // ---------------------------------------------------------------- match events
+  function handleEvents(events) {
+    const game = app.game;
+    R.consume(events);
+    for (const e of events) {
+      const near = e.x === undefined ? 1 : Math.max(0, 1 - Math.hypot(e.x - R.cam.x, e.y - R.cam.y) / 30) * Math.min(1, R.cam.zoom / 16 + 0.35);
+      if (e.type === 'shot') { if (R.visibleAt(e.x, e.y) || R.visibleAt(e.x1, e.y1)) audio.play(e.snd, near * 0.8); }
+      else if (e.type === 'launch') audio.play(e.snd, near);
+      else if (e.type === 'boom') audio.play('boom', near);
+      else if (e.type === 'flame') audio.play('fire', near * 0.6);
+      else if (e.type === 'collapse') audio.play('boom', near);
+      else if (e.type === 'deployed' && e.team === app.me) audio.play('deploy', 0.8);
+      else if (e.type === 'broke' && e.team === app.me) { toast('A squad has broken and is falling back!'); audio.play('alert', 0.8); }
+      else if (e.type === 'surrender' && e.team === app.me) toast('Your soldiers are surrendering!');
+      else if (e.type === 'point') {
+        const name = game.points[e.id].name;
+        if (e.owner === app.me) { toast(`${name} captured.`); audio.play('point'); }
+        else if (e.owner < 0 && e.by !== app.me) toast(`We are losing ${name}!`);
+      } else if (e.type === 'built' && e.team === app.me) toast(`${DG.STRUCTURES[e.what].name} ready.`);
+      else if (e.type === 'support' && e.team !== app.me) { toast(`Incoming ${DG.FACTIONS[game.teams[e.team].faction].support.name}!`, 3000); audio.play('alert'); }
+      else if (e.type === 'over') setTimeout(showResult, 1400);
+    }
+    events.length = 0;
+  }
+
+  function showResult() {
+    const game = app.game;
+    if (!game || !game.over) return;
+    const won = game.winner === app.me;
+    const rec = store.get('record', { won: 0, lost: 0 });
+    if (game.winner >= 0) { won ? rec.won++ : rec.lost++; store.set('record', rec); }
+    $('resultTitle').textContent = game.winner < 0 ? 'Stalemate' : won ? 'Victory' : 'Defeat';
+    $('resultTitle').style.color = game.winner < 0 ? '#ddd' : won ? '#8cf07a' : '#ff6a5d';
+    const m = game.teams[app.me].stats, e = game.teams[1 - app.me].stats;
+    const best = mySquads().sort((a, b) => b.kills - a.kills)[0];
+    const rows = [['Enemy soldiers put down', m.killed, e.killed], ['Soldiers lost', m.lost, e.lost], ['Squads recruited', m.recruited, e.recruited], ['Requisition spent', m.spent, e.spent]];
+    $('resultBody').innerHTML = `<p>${game.reason === 'time' ? 'Time ran out.' : won ? 'The enemy’s will to fight is gone.' : 'Your army’s will to fight is gone.'} The battle lasted ${Math.floor(game.time / 60)}:${String(Math.floor(game.time % 60)).padStart(2, '0')}.</p>
+      <table><tr><th></th><th>You</th><th>Enemy</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>
+      ${best && best.kills ? `<p>Best squad: <b>${esc(best.def.name)}</b> with ${best.kills}.</p>` : ''}`;
+    closeSheet();
+    screen('result');
+  }
+
+  // ---------------------------------------------------------------- loop
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - (app.last || now)) / 1000);
+    app.last = now;
+    const game = app.game;
+    if (!game) return;
+    if (!app.paused && !game.over) {
+      app.acc += dt * app.speed;
+      let n = 0;
+      while (app.acc >= DG.RULES.dt && n++ < 8) {
+        for (const s of game.squads) for (const m of s.men) { m.px = m.x; m.py = m.y; }
+        DG.updateAI(game, app.ai);
+        DG.step(game);
+        app.acc -= DG.RULES.dt;
+      }
+      if (n >= 8) app.acc = 0;
+    }
+    handleEvents(game.events);
+    // Selected squads that died drop out of the selection.
+    for (const id of app.view.selected) {
+      const s = DG.squadById(game, id);
+      if (!s || !DG.aliveMen(s)) app.view.selected.delete(id);
+    }
+    R.draw(app.view, app.paused ? 0 : dt, app.paused ? 1 : Math.min(1, app.acc / DG.RULES.dt));
+    app.hudTimer -= dt;
+    if (app.hudTimer <= 0) {
+      app.hudTimer = 0.2;
+      updateHud();
+      R.drawMinimap($('minimap'));
+    }
+  }
+
+  function layout() {
+    R.insets.top = $('top').offsetHeight || 60;
+    R.insets.bottom = 150;
+    R.resize();
+  }
+
+  function setPaused(p) {
+    app.paused = p;
+    $('pauseBtn').textContent = p ? '▶' : '❚❚';
+    $('pausedTag').classList.toggle('show', p);
+  }
+
+  function init() {
+    audio = DG.createAudio();
+    audio.muted = store.get('muted', false);
+    R = DG.createRenderer($('field'));
+    DG.createInput($('field'), R, handlers);
+    window.addEventListener('resize', layout);
+    window.addEventListener('orientationchange', () => setTimeout(layout, 250));
+
+    $('start').onclick = () => { audio.unlock(); audio.play('deploy'); startMatch(); };
+    $('howto').onclick = () => { audio.unlock(); screen('help'); };
+    $('helpBack').onclick = () => screen(app.game && !app.game.over ? 'pausemenu' : 'menu');
+    $('pauseBtn').onclick = () => { setPaused(!app.paused); };
+    $('speed').onclick = () => {
+      app.speed = app.speed === 1 ? 2 : app.speed === 2 ? 0.5 : 1;
+      $('speed').textContent = app.speed === 0.5 ? '½×' : app.speed + '×';
+    };
+    $('menuBtn').onclick = () => { setPaused(true); screen('pausemenu'); $('mute').textContent = audio.muted ? 'Sound: off' : 'Sound: on'; };
+    $('resume').onclick = () => { setPaused(false); screen(null); };
+    $('mute').onclick = () => { audio.muted = !audio.muted; store.set('muted', audio.muted); $('mute').textContent = audio.muted ? 'Sound: off' : 'Sound: on'; };
+    $('pauseHelp').onclick = () => screen('help');
+    $('quit').onclick = () => { app.game = null; screen('menu'); renderMenu(); };
+    $('again').onclick = () => startMatch();
+    $('toMenu').onclick = () => { app.game = null; screen('menu'); renderMenu(); };
+    $('recruit').onclick = () => { audio.unlock(); audio.play('click'); openRecruit(); };
+    $('support').onclick = () => {
+      audio.unlock();
+      const T = app.game.teams[app.me], sp = DG.FACTIONS[T.faction].support;
+      if (T.supportCd > 0) return toast(`${sp.name} is ready in ${Math.ceil(T.supportCd)}s.`);
+      if (T.req < sp.cost) return toast(`${sp.name} needs ${sp.cost} requisition.`);
+      startTargeting({ kind: 'support' }, `Tap the target for ${sp.name}`);
+    };
+    $('selectAll').onclick = () => {
+      audio.unlock(); audio.play('click');
+      // Everyone who fights in the line; builders, medics and guns stay put.
+      select(mySquads().filter((s) => !s.def.builds && !s.def.medic && s.def.role !== 'arty').map((s) => s.id));
+    };
+    $('bannerCancel').onclick = () => { app.targeting = null; $('banner').classList.remove('show'); };
+    const mm = $('minimap');
+    const jump = (e) => {
+      if (!app.game) return;
+      const r = mm.getBoundingClientRect();
+      R.cam.x = (e.clientX - r.left) / r.width * app.game.map.w;
+      R.cam.y = (e.clientY - r.top) / r.height * app.game.map.h;
+      R.clampCamera();
+    };
+    mm.addEventListener('pointerdown', (e) => { mm.setPointerCapture(e.pointerId); jump(e); });
+    mm.addEventListener('pointermove', (e) => { if (e.buttons) jump(e); });
+
+    document.addEventListener('visibilitychange', () => { if (document.hidden && app.game && !app.game.over) setPaused(true); });
+    document.addEventListener('keydown', (e) => {
+      if (!app.game) return;
+      if (e.key === ' ') { e.preventDefault(); setPaused(!app.paused); }
+      if (e.key === 'Escape') { select([]); app.targeting = null; $('banner').classList.remove('show'); }
+    });
+
+    renderMenu();
+    screen('menu');
+    R.resize();
+    requestAnimationFrame(frame);
+  }
+
+  DG.app = app;
+  DG.ui = { init, startMatch, select, setup };
+  if (typeof document !== 'undefined') init();
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
+</script>
+</body>
+</html>
