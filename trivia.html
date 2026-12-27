@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1221">
+<title>Trivia Night</title>
+<style>
+/* ===== THEME: change these colors to restyle the game ===== */
+:root {
+  --bg: #0f1221;
+  --card: #191d33;
+  --card-2: #232845;
+  --line: #333a5e;
+  --text: #eef0fb;
+  --muted: #a3a9c9;
+  --accent: #8b7cff;
+  --accent-2: #38d6c4;
+  --good: #35c977;
+  --bad: #ff5d6c;
+  --warn: #ffb547;
+}
+
+/* ===== BASE LAYOUT ===== */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: radial-gradient(circle at top, #20254a 0%, var(--bg) 60%) fixed, var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 16px;
+}
+main {
+  width: 100%;
+  max-width: 620px;
+  margin: auto 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(18px, 5vw, 32px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .4);
+}
+h1 { font-size: clamp(1.7rem, 7vw, 2.4rem); text-align: center; }
+h2 { font-size: clamp(1.15rem, 4.5vw, 1.45rem); line-height: 1.35; }
+h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 22px 0 10px; }
+.sub { text-align: center; color: var(--muted); margin-top: 6px; }
+
+/* ===== SCREENS AND TRANSITIONS ===== */
+.screen { display: none; }
+.screen.active { display: block; animation: fadeUp .35s ease both; }
+.swap { animation: fadeUp .3s ease both; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* ===== BUTTONS ===== */
+button {
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  border: 2px solid var(--line);
+  background: var(--card-2);
+  border-radius: 12px;
+  transition: border-color .2s, background .2s, transform .1s, opacity .2s;
+}
+button:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 2px; }
+button:not(:disabled):active { transform: scale(.98); }
+@media (hover: hover) { button:not(:disabled):hover { border-color: var(--accent); } }
+button:disabled { cursor: default; }
+
+.choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.choices.three { grid-template-columns: repeat(3, 1fr); }
+.choice { padding: 14px 8px; font-weight: 600; }
+.choice[aria-pressed="true"] { border-color: var(--accent); background: rgba(139, 124, 255, .25); }
+
+.primary {
+  display: block;
+  width: 100%;
+  margin-top: 24px;
+  padding: 15px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  border: 0;
+  background: linear-gradient(90deg, var(--accent), #6a8dff);
+  color: #0f1221;
+}
+.primary:disabled { opacity: .4; }
+.secondary { display: block; width: 100%; margin-top: 10px; padding: 12px; background: transparent; }
+
+/* ===== GAME SCREEN ===== */
+.topbar { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .92rem; margin-bottom: 10px; }
+.topbar b { color: var(--text); font-variant-numeric: tabular-nums; }
+.bar { height: 8px; background: var(--card-2); border-radius: 99px; overflow: hidden; }
+.bar > div { height: 100%; border-radius: inherit; }
+#progress { background: linear-gradient(90deg, var(--accent), var(--accent-2)); width: 0; transition: width .4s ease; }
+.timer-row { display: flex; align-items: center; gap: 10px; margin: 14px 0 18px; }
+.timer-row .bar { flex: 1; height: 6px; }
+#timer-fill { background: var(--accent-2); width: 100%; transition: width .1s linear, background .3s; }
+#timer-text { min-width: 2.6em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.low #timer-fill { background: var(--bad); }
+.low #timer-text { color: var(--bad); }
+
+#answers { display: grid; gap: 10px; margin-top: 18px; }
+.answer { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px; min-height: 56px; }
+.answer .key { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: var(--bg); color: var(--muted); font-size: .85rem; font-weight: 700; }
+.answer .label { flex: 1; overflow-wrap: anywhere; }
+.answer .mark { flex: none; font-weight: 800; }
+.answer.correct { border-color: var(--good); background: rgba(53, 201, 119, .2); }
+.answer.wrong { border-color: var(--bad); background: rgba(255, 93, 108, .2); }
+.answer.dim { opacity: .45; }
+
+#feedback { margin-top: 16px; text-align: center; min-height: 3em; }
+#feedback strong { display: block; font-size: 1.15rem; }
+#feedback span { color: var(--muted); font-size: .92rem; }
+#next { margin-top: 10px; visibility: hidden; }
+
+/* ===== END SCREEN ===== */
+.big-score { font-size: clamp(3rem, 15vw, 4.5rem); font-weight: 800; text-align: center; margin: 12px 0 0; color: var(--accent-2); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 20px; }
+.stat { background: var(--card-2); border-radius: 12px; padding: 14px 6px; text-align: center; }
+.stat b { display: block; font-size: 1.4rem; }
+.stat span { color: var(--muted); font-size: .8rem; }
+
+@media (max-width: 360px) { .choices.three { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- ===== START SCREEN ===== -->
+  <section id="start" class="screen active">
+    <h1>Trivia Night</h1>
+    <p class="sub">10 questions. 15 seconds each.</p>
+    <h3>Category</h3>
+    <div id="categories" class="choices"></div>
+    <h3>Difficulty</h3>
+    <div id="difficulties" class="choices three"></div>
+    <button id="start-btn" class="primary" disabled>Pick a category and difficulty</button>
+  </section>
+
+  <!-- ===== GAME SCREEN ===== -->
+  <section id="game" class="screen">
+    <div class="topbar">
+      <span>Question <b id="q-num"></b></span>
+      <span>Streak <b id="streak"></b></span>
+      <span>Score <b id="score"></b></span>
+    </div>
+    <div class="bar" role="progressbar" aria-label="Round progress" aria-valuemin="0" aria-valuemax="10" id="progress-bar"><div id="progress"></div></div>
+    <div class="timer-row" id="timer">
+      <div class="bar"><div id="timer-fill"></div></div>
+      <span id="timer-text"></span>
+    </div>
+    <div id="question-box">
+      <h2 id="question"></h2>
+      <div id="answers"></div>
+    </div>
+    <div id="feedback" aria-live="polite"></div>
+    <button id="next" class="primary">Next question</button>
+    <button id="quit" class="secondary">Quit to menu</button>
+  </section>
+
+  <!-- ===== END SCREEN ===== -->
+  <section id="end" class="screen">
+    <h1 id="end-title"></h1>
+    <p class="sub" id="end-sub"></p>
+    <p class="big-score" id="final-score"></p>
+    <p class="sub">points</p>
+    <div class="stats">
+      <div class="stat"><b id="accuracy"></b><span>Accuracy</span></div>
+      <div class="stat"><b id="correct-count"></b><span>Correct</span></div>
+      <div class="stat"><b id="best-streak"></b><span>Best streak</span></div>
+    </div>
+    <button id="again" class="primary">Play Again</button>
+    <button id="menu" class="secondary">Change category or difficulty</button>
+  </section>
+
+</main>
+
+<script>
+/* =====================================================================
+   1. GAME SETTINGS: tweak the rules here
+   ===================================================================== */
+const SETTINGS = {
+  questionsPerRound: 10,
+  secondsPerQuestion: 15,
+  basePoints: 100,
+  maxSpeedBonus: 50,   // full bonus for an instant answer, shrinking to 0
+  streakStep: 20,      // extra points for each correct answer in a row after the first
+  maxStreakBonus: 100
+};
+
+/* =====================================================================
+   2. QUESTIONS
+   Format:  ["Question?", "CORRECT answer", "wrong", "wrong", "wrong"]
+   The correct answer is ALWAYS written first. The game shuffles the
+   answers on screen. Add as many questions as you like to any list;
+   each round picks 10 of them at random. To add a category, copy a
+   whole block (it needs Easy, Medium and Hard lists).
+   ===================================================================== */
+const QUESTIONS = {
+  "General Knowledge": {
+    Easy: [
+      ["How many days are there in a leap year?", "366", "365", "364", "367"],
+      ["What is the capital of France?", "Paris", "Lyon", "Marseille", "Nice"],
+      ["Which color do you get by mixing blue and yellow paint?", "Green", "Purple", "Orange", "Brown"],
+      ["How many sides does a hexagon have?", "6", "5", "7", "8"],
+      ["Which is the largest ocean on Earth?", "Pacific", "Atlantic", "Indian", "Arctic"],
+      ["In which country are the pyramids of Giza?", "Egypt", "Mexico", "Sudan", "Jordan"],
+      ["What is the currency of Japan?", "Yen", "Yuan", "Won", "Ringgit"],
+      ["How many letters are in the English alphabet?", "26", "24", "25", "28"],
+      ["Which animal is the tallest living land animal?", "Giraffe", "African elephant", "Ostrich", "Camel"],
+      ["Who wrote the play 'Romeo and Juliet'?", "William Shakespeare", "Charles Dickens", "Jane Austen", "Oscar Wilde"]
+    ],
+    Medium: [
+      ["What is the capital of Australia?", "Canberra", "Sydney", "Melbourne", "Perth"],
+      ["Who painted the 'Mona Lisa'?", "Leonardo da Vinci", "Michelangelo", "Raphael", "Botticelli"],
+      ["In which year did the Berlin Wall fall?", "1989", "1987", "1991", "1993"],
+      ["What is the smallest country in the world by area?", "Vatican City", "Monaco", "San Marino", "Liechtenstein"],
+      ["Which language has the most native speakers?", "Mandarin Chinese", "English", "Hindi", "Arabic"],
+      ["Who wrote the novel '1984'?", "George Orwell", "Aldous Huxley", "Ray Bradbury", "H. G. Wells"],
+      ["What is the Roman numeral for 50?", "L", "C", "D", "X"],
+      ["Which country gave the Statue of Liberty to the United States?", "France", "United Kingdom", "Spain", "Italy"],
+      ["On which continent is the Atacama Desert?", "South America", "Africa", "Asia", "Australia"],
+      ["How many strings does a standard violin have?", "4", "5", "6", "3"]
+    ],
+    Hard: [
+      ["What is the capital of Mongolia?", "Ulaanbaatar", "Astana", "Bishkek", "Tashkent"],
+      ["In which year did Constantinople fall to the Ottoman Turks?", "1453", "1492", "1204", "1517"],
+      ["Who wrote 'One Hundred Years of Solitude'?", "Gabriel García Márquez", "Mario Vargas Llosa", "Jorge Luis Borges", "Pablo Neruda"],
+      ["Which is the deepest lake in the world?", "Lake Baikal", "Lake Tanganyika", "Lake Superior", "Caspian Sea"],
+      ["What is the currency of Switzerland?", "Swiss franc", "Euro", "Krone", "Swiss mark"],
+      ["Which composer wrote 'The Four Seasons'?", "Antonio Vivaldi", "Johann Sebastian Bach", "Joseph Haydn", "George Frideric Handel"],
+      ["Which strait separates Spain from Morocco?", "Strait of Gibraltar", "Bosphorus", "Strait of Hormuz", "Strait of Messina"],
+      ["In what year was the Magna Carta first sealed?", "1215", "1066", "1348", "1415"],
+      ["Who painted 'The Persistence of Memory', with its melting clocks?", "Salvador Dalí", "René Magritte", "Joan Miró", "Pablo Picasso"],
+      ["Which country has the most time zones, counting overseas territories?", "France", "Russia", "United States", "United Kingdom"]
+    ]
+  },
+
+  "Sports": {
+    Easy: [
+      ["How many players from one soccer team are on the field at the start of a match?", "11", "10", "9", "12"],
+      ["In which sport would you perform a slam dunk?", "Basketball", "Volleyball", "Tennis", "Baseball"],
+      ["How many rings are on the Olympic flag?", "5", "4", "6", "7"],
+      ["What sport is played at Wimbledon?", "Tennis", "Golf", "Cricket", "Rugby"],
+      ["How many points is a touchdown worth in American football (before any extra point)?", "6", "7", "3", "5"],
+      ["In which sport is a shuttlecock used?", "Badminton", "Squash", "Table tennis", "Lacrosse"],
+      ["What is it called when a bowler knocks down all ten pins with the first ball?", "Strike", "Spare", "Turkey", "Split"],
+      ["How many strikes make an out in baseball?", "3", "2", "4", "5"],
+      ["Which sport uses a puck?", "Ice hockey", "Polo", "Curling", "Water polo"],
+      ["How often are the Summer Olympic Games normally held?", "Every 4 years", "Every 2 years", "Every 3 years", "Every 5 years"]
+    ],
+    Medium: [
+      ["Which country won the first FIFA World Cup, in 1930?", "Uruguay", "Brazil", "Argentina", "Italy"],
+      ["What is the official distance of a marathon?", "42.195 km", "40 km", "45 km", "41.5 km"],
+      ["In golf, what is one stroke under par on a hole called?", "Birdie", "Eagle", "Bogey", "Albatross"],
+      ["How many players per team are on the court in volleyball?", "6", "5", "7", "8"],
+      ["In which city were the first modern Olympic Games held, in 1896?", "Athens", "Paris", "London", "Rome"],
+      ["What is the maximum break in snooker with no free ball?", "147", "155", "180", "100"],
+      ["Which Grand Slam tennis tournament is played on clay?", "French Open", "Australian Open", "Wimbledon", "US Open"],
+      ["How high is a regulation NBA basketball rim?", "10 feet", "9 feet", "11 feet", "12 feet"],
+      ["The Stanley Cup is awarded in which sport?", "Ice hockey", "Baseball", "American football", "Basketball"],
+      ["What is the highest score possible with three darts?", "180", "150", "170", "200"]
+    ],
+    Hard: [
+      ["Who was the first person to run a mile in under four minutes?", "Roger Bannister", "John Landy", "Jesse Owens", "Paavo Nurmi"],
+      ["In which year were women first allowed to compete in the modern Olympics?", "1900", "1896", "1920", "1928"],
+      ["How long is an Olympic swimming pool?", "50 metres", "25 metres", "100 metres", "75 metres"],
+      ["Which player scored 100 points in a single NBA game in 1962?", "Wilt Chamberlain", "Bill Russell", "Kobe Bryant", "Oscar Robertson"],
+      ["In cricket, what is a batter's dismissal for zero runs called?", "A duck", "A goose", "A maiden", "A yorker"],
+      ["Which country hosted the 1950 FIFA World Cup?", "Brazil", "Switzerland", "Uruguay", "Sweden"],
+      ["How many gold medals did Michael Phelps win at the 2008 Beijing Olympics?", "8", "6", "7", "9"],
+      ["In which sport do teams compete for the Davis Cup?", "Tennis", "Golf", "Sailing", "Rugby"],
+      ["What is the name of the piste-based sport that uses the foil, épée and sabre?", "Fencing", "Kendo", "Archery", "Biathlon"],
+      ["How many holes are played in a standard round of golf?", "18", "9", "12", "21"]
+    ]
+  },
+
+  "Video Games": {
+    Easy: [
+      ["What is the name of Mario's brother?", "Luigi", "Wario", "Toad", "Yoshi"],
+      ["Which company makes the PlayStation?", "Sony", "Nintendo", "Microsoft", "Sega"],
+      ["In Minecraft, which green creature explodes near the player?", "Creeper", "Zombie", "Enderman", "Slime"],
+      ["What color is Sonic the Hedgehog?", "Blue", "Red", "Green", "Yellow"],
+      ["In Pac-Man, what chases you around the maze?", "Ghosts", "Aliens", "Spiders", "Robots"],
+      ["Which yellow creature is Ash's partner in the Pokémon anime?", "Pikachu", "Charmander", "Meowth", "Psyduck"],
+      ["What is the name of the hero in 'The Legend of Zelda' series?", "Link", "Zelda", "Ganon", "Epona"],
+      ["In Tetris, how many blocks make up each falling piece?", "4", "3", "5", "6"],
+      ["Which company makes the Xbox?", "Microsoft", "Sony", "Apple", "Valve"],
+      ["Which princess does Mario usually rescue?", "Peach", "Daisy", "Zelda", "Rosalina"]
+    ],
+    Medium: [
+      ["Who created the character Mario?", "Shigeru Miyamoto", "Hideo Kojima", "Satoru Iwata", "Yuji Naka"],
+      ["What is the name of the protagonist of the 'Halo' series?", "Master Chief", "Commander Shepard", "Marcus Fenix", "Doom Slayer"],
+      ["In which year was the original Super Mario Bros. first released?", "1985", "1980", "1989", "1991"],
+      ["Which studio developed 'The Witcher 3: Wild Hunt'?", "CD Projekt Red", "BioWare", "Bethesda Game Studios", "FromSoftware"],
+      ["What is the name of the AI antagonist in 'Portal'?", "GLaDOS", "SHODAN", "Cortana", "HAL 9000"],
+      ["Which Pokémon is number 001 in the National Pokédex?", "Bulbasaur", "Pikachu", "Charmander", "Mew"],
+      ["In 'The Elder Scrolls V: Skyrim', what is the hero known as?", "Dragonborn", "Nerevarine", "Vault Dweller", "Grey Warden"],
+      ["Which company created Sonic the Hedgehog?", "Sega", "Capcom", "Konami", "Namco"],
+      ["What is the currency in the 'Animal Crossing' series?", "Bells", "Rupees", "Gil", "Caps"],
+      ["Who is the main playable archaeologist in 'Tomb Raider'?", "Lara Croft", "Nathan Drake", "Jill Valentine", "Samus Aran"]
+    ],
+    Hard: [
+      ["What was Mario called in the original arcade 'Donkey Kong'?", "Jumpman", "Mr. Video", "Jump Boy", "Super Plumber"],
+      ["Who designed Tetris?", "Alexey Pajitnov", "Gunpei Yokoi", "Nolan Bushnell", "Toru Iwatani"],
+      ["Which company published the arcade game 'Pong' in 1972?", "Atari", "Magnavox", "Midway", "Taito"],
+      ["Who directed the original 'Metal Gear Solid'?", "Hideo Kojima", "Shinji Mikami", "Keiji Inafune", "Hironobu Sakaguchi"],
+      ["What is the name of the underwater city in 'BioShock'?", "Rapture", "Columbia", "Atlantis", "Arcadia"],
+      ["Which was Nintendo's first handheld console with interchangeable cartridges?", "Game Boy", "Game & Watch", "Virtual Boy", "Game Boy Color"],
+      ["What is the name of the main character in 'Metroid'?", "Samus Aran", "Ridley", "Metroid", "Joanna Dark"],
+      ["Which studio developed 'Dark Souls'?", "FromSoftware", "PlatinumGames", "Capcom", "Team Ninja"],
+      ["In 'Final Fantasy VII', what is the name of Cloud's giant sword?", "Buster Sword", "Masamune", "Gunblade", "Ragnarok"],
+      ["In what year was the Nintendo 64 released in North America?", "1996", "1994", "1998", "2000"]
+    ]
+  },
+
+  "Science": {
+    Easy: [
+      ["What is the chemical formula for water?", "H₂O", "CO₂", "O₂", "NaCl"],
+      ["Which planet is known as the Red Planet?", "Mars", "Venus", "Jupiter", "Mercury"],
+      ["Which gas do plants absorb from the air for photosynthesis?", "Carbon dioxide", "Oxygen", "Nitrogen", "Hydrogen"],
+      ["What force pulls objects toward the Earth?", "Gravity", "Friction", "Magnetism", "Tension"],
+      ["Which organ pumps blood around the human body?", "Heart", "Liver", "Lungs", "Kidneys"],
+      ["At sea level, at what temperature does pure water boil?", "100 °C", "90 °C", "120 °C", "80 °C"],
+      ["Which star is at the center of our solar system?", "The Sun", "Polaris", "Sirius", "Alpha Centauri"],
+      ["What is the largest planet in our solar system?", "Jupiter", "Saturn", "Neptune", "Earth"],
+      ["How many legs does an insect have?", "6", "8", "4", "10"],
+      ["What is frozen water called?", "Ice", "Steam", "Vapor", "Dew"]
+    ],
+    Medium: [
+      ["What is the chemical symbol for gold?", "Au", "Ag", "Gd", "Go"],
+      ["Which part of the cell is often called its powerhouse?", "Mitochondrion", "Nucleus", "Ribosome", "Golgi apparatus"],
+      ["What is the most abundant gas in Earth's atmosphere?", "Nitrogen", "Oxygen", "Argon", "Carbon dioxide"],
+      ["How many bones does a typical adult human have?", "206", "186", "226", "300"],
+      ["What is the SI unit of force?", "Newton", "Joule", "Watt", "Pascal"],
+      ["Which scientist proposed the theory of general relativity?", "Albert Einstein", "Isaac Newton", "Niels Bohr", "Max Planck"],
+      ["Which of these minerals is the hardest?", "Diamond", "Quartz", "Topaz", "Corundum"],
+      ["What is the atomic number of carbon?", "6", "8", "12", "14"],
+      ["Which blood type is known as the universal red cell donor?", "O negative", "AB positive", "A negative", "O positive"],
+      ["Approximately how fast does light travel in a vacuum?", "300,000 km/s", "150,000 km/s", "30,000 km/s", "3,000,000 km/s"]
+    ],
+    Hard: [
+      ["What is the chemical symbol for tungsten?", "W", "Tu", "Tg", "Tn"],
+      ["Which subatomic particle was discovered by J. J. Thomson in 1897?", "Electron", "Proton", "Neutron", "Photon"],
+      ["What is absolute zero in degrees Celsius?", "−273.15 °C", "−256.15 °C", "−300 °C", "−459.67 °C"],
+      ["Which planet in our solar system has the shortest day?", "Jupiter", "Saturn", "Earth", "Mercury"],
+      ["In DNA, which base pairs with adenine?", "Thymine", "Guanine", "Cytosine", "Uracil"],
+      ["What is the pH of pure water at 25 °C?", "7", "0", "5.5", "14"],
+      ["Besides mercury, which element is a liquid at 25 °C?", "Bromine", "Iodine", "Chlorine", "Gallium"],
+      ["Who discovered penicillin?", "Alexander Fleming", "Louis Pasteur", "Joseph Lister", "Howard Florey"],
+      ["What is the largest organ of the human body?", "Skin", "Liver", "Brain", "Lungs"],
+      ["What is the approximate value of Avogadro's number?", "6.022 × 10²³", "3.14 × 10²³", "6.022 × 10⁻²³", "9.81 × 10²³"]
+    ]
+  }
+};
+
+const DIFFICULTIES = ["Easy", "Medium", "Hard"];
+
+/* =====================================================================
+   3. GAME STATE AND HELPERS
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+
+let category = null;
+let difficulty = null;
+let round = [];          // the 10 questions for this round
+let index = 0;           // current question number (0-based)
+let score = 0;
+let correct = 0;
+let streak = 0;
+let bestStreak = 0;
+let deadline = 0;        // time (ms) when the current question expires
+let timerId = null;
+let answered = false;
+
+// Fisher-Yates shuffle: returns a new randomly ordered copy
+function shuffle(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
+  window.scrollTo(0, 0);
+}
+
+/* =====================================================================
+   4. START SCREEN
+   ===================================================================== */
+function buildChoices(containerId, names, onPick) {
+  const box = $(containerId);
+  names.forEach(name => {
+    const btn = document.createElement("button");
+    btn.className = "choice";
+    btn.textContent = name;
+    btn.setAttribute("aria-pressed", "false");
+    btn.onclick = () => {
+      [...box.children].forEach(b => b.setAttribute("aria-pressed", b === btn));
+      onPick(name);
+      updateStartButton();
+    };
+    box.appendChild(btn);
+  });
+}
+
+function updateStartButton() {
+  const ready = category && difficulty;
+  $("start-btn").disabled = !ready;
+  if (ready) $("start-btn").textContent = "Start game";
+}
+
+/* =====================================================================
+   5. PLAYING A ROUND
+   ===================================================================== */
+function startRound() {
+  round = shuffle(QUESTIONS[category][difficulty]).slice(0, SETTINGS.questionsPerRound);
+  index = score = correct = streak = bestStreak = 0;
+  $("progress-bar").setAttribute("aria-valuemax", round.length);
+  showScreen("game");
+  showQuestion();
+}
+
+function showQuestion() {
+  const [text, rightAnswer, ...wrong] = round[index];
+  answered = false;
+
+  $("q-num").textContent = `${index + 1}/${round.length}`;
+  $("score").textContent = score;
+  $("streak").textContent = streak;
+  setProgress(index);
+  $("question").textContent = text;
+  $("feedback").textContent = "";
+  $("next").style.visibility = "hidden";
+
+  const box = $("answers");
+  box.textContent = "";
+  shuffle([rightAnswer, ...wrong]).forEach((answer, i) => {
+    const btn = document.createElement("button");
+    btn.className = "answer";
+    btn.innerHTML = '<span class="key"></span><span class="label"></span><span class="mark"></span>';
+    btn.querySelector(".key").textContent = i + 1;
+    btn.querySelector(".label").textContent = answer;
+    btn.dataset.correct = answer === rightAnswer;
+    btn.onclick = () => finishQuestion(btn);
+    box.appendChild(btn);
+  });
+
+  // restart the fade-in animation
+  const qb = $("question-box");
+  qb.classList.remove("swap");
+  void qb.offsetWidth;
+  qb.classList.add("swap");
+
+  startTimer();
+}
+
+function setProgress(done) {
+  $("progress").style.width = `${(done / round.length) * 100}%`;
+  $("progress-bar").setAttribute("aria-valuenow", done);
+}
+
+/* =====================================================================
+   6. TIMER
+   Uses a fixed deadline, so it stays accurate even if the browser
+   slows down timers in a background tab.
+   ===================================================================== */
+function startTimer() {
+  stopTimer();
+  deadline = performance.now() + SETTINGS.secondsPerQuestion * 1000;
+  drawTimer(SETTINGS.secondsPerQuestion);
+  timerId = setInterval(() => {
+    const left = timeLeft();
+    drawTimer(left);
+    if (left <= 0) finishQuestion(null);
+  }, 100);
+}
+
+function stopTimer() { clearInterval(timerId); }
+
+function timeLeft() { return Math.max(0, (deadline - performance.now()) / 1000); }
+
+function drawTimer(seconds) {
+  $("timer-fill").style.width = `${(seconds / SETTINGS.secondsPerQuestion) * 100}%`;
+  $("timer-text").textContent = `${Math.ceil(seconds)}s`;
+  $("timer").classList.toggle("low", seconds <= 5);
+}
+
+/* =====================================================================
+   7. ANSWERING AND SCORING
+   `chosen` is the clicked button, or null if time ran out.
+   ===================================================================== */
+function finishQuestion(chosen) {
+  if (answered) return;
+  answered = true;
+  stopTimer();
+
+  const left = timeLeft();
+  drawTimer(left);
+  const timedOut = chosen === null || left <= 0;
+  const isRight = !timedOut && chosen.dataset.correct === "true";
+  let title, detail;
+
+  if (isRight) {
+    streak++;
+    correct++;
+    bestStreak = Math.max(bestStreak, streak);
+    const speed = Math.round(SETTINGS.maxSpeedBonus * left / SETTINGS.secondsPerQuestion);
+    const streakBonus = Math.min(SETTINGS.streakStep * (streak - 1), SETTINGS.maxStreakBonus);
+    const earned = SETTINGS.basePoints + speed + streakBonus;
+    score += earned;
+    title = `Correct! +${earned}`;
+    detail = `${SETTINGS.basePoints} base + ${speed} speed` + (streakBonus ? ` + ${streakBonus} streak` : "");
+  } else {
+    streak = 0;
+    title = timedOut ? "Time's up!" : "Not quite";
+    detail = `The answer is ${round[index][1]}.`;
+  }
+
+  // highlight the correct answer (and the wrong pick, if any)
+  [...$("answers").children].forEach(btn => {
+    btn.disabled = true;
+    if (btn.dataset.correct === "true") {
+      btn.classList.add("correct");
+      btn.querySelector(".mark").textContent = "✓";
+    } else if (btn === chosen) {
+      btn.classList.add("wrong");
+      btn.querySelector(".mark").textContent = "✗";
+    } else {
+      btn.classList.add("dim");
+    }
+  });
+
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  strong.style.color = isRight ? "var(--good)" : "var(--bad)";
+  const span = document.createElement("span");
+  span.textContent = detail;
+  $("feedback").replaceChildren(strong, span);
+
+  $("score").textContent = score;
+  $("streak").textContent = streak;
+  setProgress(index + 1);
+
+  const next = $("next");
+  next.textContent = index + 1 < round.length ? "Next question" : "See results";
+  next.style.visibility = "visible";
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function nextQuestion() {
+  if (!answered) return;
+  index++;
+  if (index < round.length) {
+    window.scrollTo(0, 0);
+    showQuestion();
+  } else {
+    showResults();
+  }
+}
+
+/* =====================================================================
+   8. END SCREEN
+   ===================================================================== */
+function showResults() {
+  const pct = Math.round((correct / round.length) * 100);
+  $("end-title").textContent =
+    pct === 100 ? "Perfect round!" : pct >= 70 ? "Great job!" : pct >= 40 ? "Not bad!" : "Keep practicing!";
+  $("end-sub").textContent = `${category} · ${difficulty}`;
+  $("final-score").textContent = score.toLocaleString();
+  $("accuracy").textContent = `${pct}%`;
+  $("correct-count").textContent = `${correct}/${round.length}`;
+  $("best-streak").textContent = bestStreak;
+  showScreen("end");
+}
+
+function goToMenu() {
+  stopTimer();
+  answered = true;
+  showScreen("start");
+}
+
+/* =====================================================================
+   9. BUTTONS AND KEYBOARD (keys 1-4 answer, Enter continues)
+   ===================================================================== */
+buildChoices("categories", Object.keys(QUESTIONS), name => category = name);
+buildChoices("difficulties", DIFFICULTIES, name => difficulty = name);
+
+$("start-btn").onclick = startRound;
+$("next").onclick = nextQuestion;
+$("again").onclick = startRound;
+$("menu").onclick = goToMenu;
+$("quit").onclick = goToMenu;
+
+document.addEventListener("keydown", e => {
+  if (!$("game").classList.contains("active") || e.repeat) return;
+  const btn = $("answers").children[Number(e.key) - 1];
+  if (btn && !answered) finishQuestion(btn);
+});
+</script>
+</body>
+</html>
