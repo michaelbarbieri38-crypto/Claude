@@ -514,12 +514,25 @@
   }
 
   // ---------------------------------------------------------------- loop
+  // If the phone cannot keep up, draw fewer pixels.
+  let slowFor = 0, average = 16;
+  function adaptResolution(dt) {
+    average += (dt * 1000 - average) * 0.05;
+    slowFor = average > 27 ? slowFor + dt : 0;
+    if (slowFor > 3 && Math.min(R.dprCap, window.devicePixelRatio || 1) > 1) {
+      R.dprCap = Math.max(1, Math.min(R.dprCap, window.devicePixelRatio || 1) - 0.25);
+      R.resize();
+      slowFor = 0; average = 16;
+    }
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - (app.last || now)) / 1000);
     app.last = now;
     const game = app.game;
     if (!game) return;
+    adaptResolution(dt);
     if (!app.paused && !game.over) {
       app.acc += dt * app.speed;
       let n = 0;
@@ -548,7 +561,7 @@
 
   function layout() {
     R.insets.top = $('top').offsetHeight || 60;
-    R.insets.bottom = 150;
+    R.insets.bottom = window.innerHeight < 520 && window.innerWidth > window.innerHeight ? 100 : 150;
     R.resize();
   }
 
@@ -561,7 +574,7 @@
   function init() {
     audio = DG.createAudio();
     audio.muted = store.get('muted', false);
-    R = DG.createRenderer($('field'));
+    R = DG.createRenderer($('field'), $('fog'));
     DG.createInput($('field'), R, handlers);
     window.addEventListener('resize', layout);
     window.addEventListener('orientationchange', () => setTimeout(layout, 250));
@@ -620,6 +633,7 @@
   }
 
   DG.app = app;
+  Object.defineProperty(app, 'renderer', { get: () => R });
   DG.ui = { init, startMatch, select, setup };
   if (typeof document !== 'undefined') init();
 })(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));

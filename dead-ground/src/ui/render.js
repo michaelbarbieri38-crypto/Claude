@@ -132,18 +132,18 @@
     c.restore();
   }
 
-  function createRenderer(canvas) {
-    const ctx = canvas.getContext('2d');
+  function createRenderer(canvas, fogLayer) {
+    const ctx = canvas.getContext('2d', { alpha: false });
     const R = {
       canvas, ctx, TS,
       cam: { x: 26, y: 62, zoom: 22 },
-      w: 0, h: 0, dpr: 1, insets: { top: 0, bottom: 0 },
+      w: 0, h: 0, dpr: 1, dprCap: 2, insets: { top: 0, bottom: 0 },
       terrain: null, fog: null, particles: [], tracers: [], blasts: [], markers: [], shake: 0,
       game: null, me: 0,
     };
 
     R.resize = function () {
-      R.dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      R.dpr = Math.min(R.dprCap, window.devicePixelRatio || 1);
       R.w = canvas.clientWidth; R.h = canvas.clientHeight;
       canvas.width = Math.round(R.w * R.dpr); canvas.height = Math.round(R.h * R.dpr);
       R.clampCamera();
@@ -157,7 +157,9 @@
       const c = R.terrain.getContext('2d');
       for (let y = 0; y < map.h; y++) for (let x = 0; x < map.w; x++) paintTile(c, map, x, y);
       map.dirty = [];
-      R.fog = document.createElement('canvas');
+      // As its own page element the fog is stretched by the graphics chip,
+      // which is far cheaper than redrawing it over the whole screen.
+      R.fog = fogLayer || document.createElement('canvas');
       R.fog.width = map.w * 4; R.fog.height = map.h * 4;
       R.particles = []; R.tracers = []; R.blasts = []; R.markers = [];
       const hq = map.hq[R.me];
@@ -586,8 +588,9 @@
       }
       c.globalAlpha = 1;
 
-      c.imageSmoothingEnabled = true;
-      c.drawImage(R.fog, 0, 0, map.w * TS, map.h * TS);
+      if (fogLayer) {
+        fogLayer.style.transform = `translate(${R.w / 2 - cam.x * cam.zoom + sx}px, ${R.h / 2 - cam.y * cam.zoom + sy}px) scale(${cam.zoom / 4})`;
+      } else c.drawImage(R.fog, 0, 0, map.w * TS, map.h * TS);
 
       // ---- overlay in screen coordinates
       c.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
