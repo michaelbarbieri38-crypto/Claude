@@ -39,7 +39,7 @@
   const UNITS = {
     // ---------------- The Compact: professional, accurate, combined arms ----------------
     c_rifles: {
-      faction: 'compact', name: 'Rifle Section', cost: 260, pop: 4, time: 8, speed: 2.0, sight: 13, morale: 1.15, hp: 105,
+      faction: 'compact', name: 'Rifle Section', cost: 240, pop: 4, time: 8, speed: 2.0, sight: 13, morale: 1.15, hp: 105,
       men: ['rifle', 'rifle', 'rifle', 'rifle', 'lmg', 'ugl+carbine'], abilities: ['smoke'],
       role: 'line', desc: 'Accurate all-rounders with a light machine gun and grenade launcher. Can pop smoke.',
     },
@@ -81,12 +81,12 @@
 
     // ---------------- The Free Cantons: numbers, ambush, tunnels ----------------
     f_militia: {
-      faction: 'cantons', name: 'Militia Band', cost: 170, pop: 4, time: 5, speed: 2.15, sight: 11, morale: 0.85, hp: 95,
-      men: ['oldrifle', 'oldrifle', 'oldrifle', 'oldrifle', 'oldrifle', 'carbine', 'carbine', 'smg', 'molotov+carbine'],
-      role: 'line', desc: 'Nine volunteers for the price of a section. Break sooner, but there are always more.',
+      faction: 'cantons', name: 'Militia Band', cost: 190, pop: 4, time: 5, speed: 2.15, sight: 11, morale: 0.85, hp: 95,
+      men: ['oldrifle', 'oldrifle', 'oldrifle', 'oldrifle', 'carbine', 'carbine', 'smg', 'molotov+carbine'],
+      role: 'line', desc: 'Eight volunteers for less than the price of a section. Break sooner, but there are always more.',
     },
     f_ambushers: {
-      faction: 'cantons', name: 'Ambushers', cost: 200, pop: 4, time: 8, speed: 2.45, sight: 12, morale: 1.0, hp: 110,
+      faction: 'cantons', name: 'Ambushers', cost: 215, pop: 4, time: 8, speed: 2.45, sight: 12, morale: 1.0, hp: 110,
       men: ['smg', 'smg', 'shotgun', 'shotgun', 'smg+grenade'], stealth: 0.62, ambush: 1.8, abilities: ['rush'], role: 'assault',
       desc: 'Invisible while still in cover. Their opening volley is devastating.',
     },
@@ -118,12 +118,12 @@
 
     // ---------------- The Directorate: armoured assault and heavy fire ----------------
     d_shock: {
-      faction: 'directorate', name: 'Shock Troopers', cost: 320, pop: 5, time: 10, speed: 1.85, sight: 11, morale: 1.2, hp: 135,
+      faction: 'directorate', name: 'Shock Troopers', cost: 305, pop: 5, time: 10, speed: 1.85, sight: 11, morale: 1.2, hp: 135,
       men: ['smg', 'smg', 'smg', 'shotgun', 'carbine+grenade', 'carbine+grenade', 'lmg'], abilities: ['rush'], role: 'assault',
       desc: 'Body armour, submachine guns and grenades. Built to take the trench.',
     },
     d_line: {
-      faction: 'directorate', name: 'Guard Riflemen', cost: 240, pop: 4, time: 8, speed: 1.9, sight: 12, morale: 1.05, hp: 115,
+      faction: 'directorate', name: 'Guard Riflemen', cost: 225, pop: 4, time: 8, speed: 1.9, sight: 12, morale: 1.05, hp: 115,
       men: ['rifle', 'rifle', 'rifle', 'rifle', 'rifle', 'rifle', 'lmg'], role: 'line',
       desc: 'Seven solid riflemen. Slower to shoot straight than the Compact, harder to kill.',
     },
@@ -158,7 +158,7 @@
       desc: 'Flattens whole buildings from across the map. Very slow to move.',
     },
     d_mauler: {
-      faction: 'directorate', name: 'Mauler Tank', cost: 850, pop: 9, time: 25, speed: 1.6, sight: 12, morale: 1, hp: 850,
+      faction: 'directorate', name: 'Mauler Tank', cost: 800, pop: 9, time: 25, speed: 1.6, sight: 12, morale: 1, hp: 850,
       vehicle: { armor: 1, radius: 1.0 }, men: ['tankgun'], extra: ['coax'], role: 'vehicle',
       desc: 'Heavy tank. Without anti-armour weapons you cannot stop it.',
     },
