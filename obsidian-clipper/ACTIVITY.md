@@ -21,3 +21,5 @@ Format: YYYY-MM-DD HH:MM:SS | agent | action | file or result
 2026-12-27 05:58:39 | main | mcp__claude-code-remote__list_sessions | done
 2026-12-27 05:58:44 | main | mcp__claude-code-remote__send_message | done
 2026-12-27 05:58:44 | main | mcp__claude-code-remote__send_later | done
+2026-12-27 05:58:55 | subagent af7447 | subagent finished | -
+2026-12-27 05:59:01 | main | prompt received | -
