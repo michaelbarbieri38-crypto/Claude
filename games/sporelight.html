@@ -140,7 +140,7 @@ function placeThorn(s, z) { s.x = (R() * 2 - 1) * 20; s.y = 3 + R() * 17; s.phas
 /* ---------- flyers ---------- */
 const FLYERS = {
   moth: { name: 'Velvet moth', speed: 14, agility: 15, drain: 3.4, flap: 9 },
-  dragonfly: { name: 'Glass dragonfly', speed: 19, agility: 13, drain: 4.4, flap: 34 },
+  dragonfly: { name: 'Glass dragonfly', speed: 19, agility: 13, drain: 3.9, flap: 34 },
   bee: { name: 'Honey bee', speed: 13, agility: 12, drain: 2.5, flap: 46 },
   firefly: { name: 'Lantern firefly', speed: 15, agility: 14, drain: 2.9, flap: 28 },
 };
@@ -377,6 +377,11 @@ E.loop((dt, t) => {
     camAt.set(S.x, S.y - (portrait ? 2.2 : 0), S.z);
   } else {
     const want = new T.Vector3(S.x * 0.92, S.y + 4.2, S.z - (portrait ? 11.5 : 9.5));
+    for (const m of shrooms) {
+      const r = Math.hypot(want.x - m.g.position.x, want.z - m.g.position.z);
+      if (r < m.cr + 0.5 && want.y > m.h - 0.8 && want.y < m.h + m.head.scale.y * 0.5 + 0.8) want.y = m.h - 0.8;
+      else if (r < m.sr * 1.35 + 0.5 && want.y < m.h) want.x = m.g.position.x + (want.x >= m.g.position.x ? 1 : -1) * (m.sr * 1.35 + 0.6);
+    }
     if (wasMenu) camPos.copy(want); else camPos.lerp(want, Math.min(1, dt * 5));
     camPos.z = want.z;
     camAt.set(S.x, S.y + 0.4, S.z + 8);

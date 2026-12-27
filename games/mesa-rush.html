@@ -353,7 +353,7 @@ E.loop((dt, t) => {
     S.time -= dt;
     if (Math.hypot(S.x - gate.position.x, S.z - gate.position.z) < 5.5) {
       S.gates++;
-      const bonus = Math.max(4, 9 - S.gates * 0.25) * LEVELS[run.diff].bonus;
+      const bonus = Math.max(4, 9.5 - S.gates * 0.25) * LEVELS[run.diff].bonus;
       S.time += bonus;
       ui.toast('+' + bonus.toFixed(0) + ' seconds');
       E.audio.beep(520, 0.3, 'triangle', 0.18, 1040);
@@ -390,6 +390,9 @@ E.loop((dt, t) => {
   } else {
     const d = portrait ? 10.5 : 9;
     const want = new T.Vector3(S.x - Math.sin(S.h) * d, S.y + 4.6, S.z - Math.cos(S.h) * d);
+    for (let k = 0.85; k > 0.3 && solids.some((o) => want.y < o.y + 1 && Math.hypot(want.x - o.x, want.z - o.z) < o.r + 0.8); k -= 0.15) {
+      want.set(S.x - Math.sin(S.h) * d * k, S.y + 4.6, S.z - Math.cos(S.h) * d * k);
+    }
     want.y = Math.max(want.y, heightAt(want.x, want.z) + 2);
     if (wasMenu) camPos.copy(want); else camPos.lerp(want, Math.min(1, dt * 5));
     camAt.set(S.x + Math.sin(S.h) * 4, S.y + 1.6, S.z + Math.cos(S.h) * 4);

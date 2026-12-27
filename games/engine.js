@@ -531,8 +531,10 @@
         el('strong', '', b, o.name);
         if (o.note) el('small', '', b, o.note);
         b.setAttribute('aria-pressed', sel[g.id] === o.id);
+        b.dataset.id = g.id + ':' + o.id;
         b.onclick = () => {
           sel[g.id] = o.id;
+          if (g.id === 'quality') sel.picked = true;
           [...row.children].forEach((c) => c.setAttribute('aria-pressed', c === b));
           E.save(cfg.key, sel);
           E.audio.unlock(); E.audio.setMuted(sel.sound === 'off'); E.audio.beep(520, 0.07, 'triangle', 0.08);
@@ -580,12 +582,28 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') setMode('pause'); });
 
     let toastT = 0;
+    function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 1600); }
+    let then = 0, spent = 0, frames = 0;
+    (function watch(now) {
+      const gap = now - then; then = now;
+      if (mode === 'play' && !sel.picked && gap > 0 && gap < 1000) { spent += gap; frames++; } else if (mode !== 'play') spent = frames = 0;
+      if (spent > 4000) {
+        const next = sel.quality === 'high' ? 'medium' : 'low';
+        if (spent / frames > 29 && sel.quality !== next) {
+          sel.quality = next; E.save(cfg.key, sel);
+          menu.querySelectorAll('[data-id^="quality:"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === 'quality:' + next));
+          cfg.onChange(sel, 'quality'); toast('Graphics lowered for smoother play');
+        }
+        spent = frames = 0;
+      }
+      requestAnimationFrame(watch);
+    })(0);
     setMode('menu');
     return {
       sel, input,
       get mode() { return mode; },
       stat(id, v) { if (stats[id].textContent !== String(v)) stats[id].textContent = v; },
-      toast(msg) { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 1600); },
+      toast,
       over(title, text, isBest) {
         eh.textContent = title; ep.textContent = text; live = false; setMode('over');
         E.audio.tune(isBest ? [523, 659, 784, 1046] : [392, 330, 262]);
