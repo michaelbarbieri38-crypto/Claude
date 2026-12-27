@@ -235,7 +235,7 @@
     let shifted = false;
     G.frameMenu = function (menu) {
       const want = menu && innerWidth > innerHeight && innerHeight < 600;
-      if (want) camera.setViewOffset(innerWidth, innerHeight, innerWidth * 0.24, 0, innerWidth, innerHeight);
+      if (want) camera.setViewOffset(innerWidth, innerHeight, innerWidth * 0.27, 0, innerWidth, innerHeight);
       else if (shifted) camera.clearViewOffset();
       shifted = want;
     };
