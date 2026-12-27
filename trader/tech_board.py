@@ -28,9 +28,9 @@ def market_state(now):
     return "just closed" if close <= mins < close + 20 else "closed"
 
 
-def fetch(sym):
+def fetch(sym, rng="1y"):
     for host in ("query2", "query1"):
-        url = f"https://{host}.finance.yahoo.com/v8/finance/chart/{sym}?range=1y&interval=1d"
+        url = f"https://{host}.finance.yahoo.com/v8/finance/chart/{sym}?range={rng}&interval=1d"
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=20) as r:
