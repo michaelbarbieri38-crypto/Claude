@@ -441,7 +441,7 @@ function flyEnemy(e, dt, loop) {
     e.gun = 0.16;
     const vel = V.mul(V.norm(V.add(toDir, [rand(-.03, .03), rand(-.03, .03), rand(-.03, .03)])), 1100);
     GFX.emit(5, ...e.p, ...vel, dist / 1100, 0.8, 0.8);
-    if (Math.random() < 0.3 && player.roll <= 0) hurt(3, 0);
+    if (Math.random() < 0.3 && player.roll <= 0) hurt(1.5 + level % 3 * 0.75, 0);
   }
 }
 
