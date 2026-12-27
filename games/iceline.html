@@ -97,7 +97,12 @@ for (let i = 0; i < 44; i++) {
   m.scale.set(s, s * (0.7 + R() * 0.8), s);
   m.rotation.y = R() * 6;
   m.userData = { side, z0: Math.floor(i / 2) * 15 };
-  m.position.set(side * (WALL + 9 + R() * 9), 0, m.userData.z0);
+  /* push each cliff out until no rock hangs over the water the boat can reach */
+  m.position.set(0, 0, 0); m.updateMatrix();
+  const p = m.geometry.attributes.position, v = new T.Vector3();
+  let reach = 0;
+  for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k).applyMatrix4(m.matrix); if (v.y > -1 && v.y < 10) reach = Math.max(reach, -side * v.x); }
+  m.position.set(side * Math.max(WALL + 9 + R() * 9, WALL + 0.5 + reach), 0, m.userData.z0);
   shores.push(m);
 }
 const SHORE_LEN = 22 * 15;
@@ -121,7 +126,10 @@ function placeBerg(b, z) {
   b.r = big ? 3.5 + R() * 2.5 : 1.3 + R() * 1.7;
   b.m.scale.set(b.r, b.r * (0.8 + R() * (big ? 1.1 : 0.7)), b.r);
   b.m.rotation.set((R() - 0.5) * 0.3, R() * 6, (R() - 0.5) * 0.3);
-  b.m.position.set((R() * 2 - 1) * (WALL - 5), 0, z);
+  for (let i = 0; i < 30; i++) {
+    b.m.position.set((R() * 2 - 1) * (WALL - 5), 0, z);
+    if (crates.every((c) => Math.hypot(c.m.position.x - b.m.position.x, c.m.position.z - z) > b.r + 2)) break;
+  }
   b.hit = false;
 }
 function placeCrate(c, z) {

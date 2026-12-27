@@ -282,7 +282,7 @@ function fly(dt) {
   S.y = clamp(S.y + S.vy * dt, 1.6, 23);
   S.z += speed * dt;
   S.cool = Math.max(0, S.cool - dt);
-  S.energy -= f.drain * (1 + S.z / 2000) * (boost ? 1.9 : 1) * dt;
+  S.energy -= f.drain * (1 + Math.max(0, S.z - 1200) / 1600) * (boost ? 1.9 : 1) * dt;
   for (const m of shrooms) {
     const dz = S.z - m.g.position.z;
     if (Math.abs(dz) > m.cr + 1) continue;
@@ -296,7 +296,7 @@ function fly(dt) {
   for (const o of orbs) {
     if (!o.visible || Math.abs(o.position.z - S.z) > 2) continue;
     if (Math.hypot(S.x - o.position.x, S.y - o.position.y, S.z - o.position.z) < 2) {
-      o.visible = false; S.pollen++; S.energy = Math.min(100, S.energy + 4.5);
+      o.visible = false; S.pollen++; S.energy = Math.min(100, S.energy + 6);
       E.audio.beep(600 + (S.pollen % 8) * 70, 0.18, 'sine', 0.16);
       for (let i = 0; i < 14; i++) burst.emit(o.position.x, o.position.y, o.position.z, Math.random() * 8 - 4, Math.random() * 8 - 4, speed + Math.random() * 6 - 3, 0.5);
     }
