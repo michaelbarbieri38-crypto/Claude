@@ -1,0 +1,18 @@
+name: Hourly stock screener
+on:
+  schedule:
+    - cron: "35 14-21 * * 1-5"  # UTC; the script skips runs outside market hours
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run screener
+        run: |
+          flag=""
+          if [ "${{ github.event_name }}" = "schedule" ]; then flag="--only-if-open"; fi
+          python3 stock-screener/screener.py $flag > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
