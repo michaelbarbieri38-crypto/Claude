@@ -122,24 +122,24 @@ function steer(dir, want, max) {
 /* ---------- jets and loadouts ---------- */
 const JETS = [
   { name: 'KESTREL', blurb: 'Twin-tail all-rounder', speed: 1, turn: 1, hull: 1, stores: 1, livery: 'blue' },
-  { name: 'WASP', blurb: 'Light single engine, turns tightest', speed: 0.95, turn: 1.28, hull: 0.75, stores: 0.75, livery: 'olive' },
-  { name: 'MAMMOTH', blurb: 'Heavy, tough, carries the most', speed: 0.87, turn: 0.82, hull: 1.55, stores: 1.5, livery: 'sand' },
-  { name: 'STILETTO', blurb: 'Delta interceptor, the fastest', speed: 1.2, turn: 0.95, hull: 0.85, stores: 1, livery: 'white' }
+  { name: 'WASP', blurb: 'Light single engine, turns tightest', speed: 0.95, turn: 1.28, hull: 0.9, stores: 0.75, livery: 'olive' },
+  { name: 'MAMMOTH', blurb: 'Heavy, tough, carries the most', speed: 0.875, turn: 0.84, hull: 1.48, stores: 1.5, livery: 'sand' },
+  { name: 'STILETTO', blurb: 'Delta interceptor, the fastest', speed: 1.2, turn: 1.29, hull: 1.04, stores: 1, livery: 'white' }
 ];
 const MISSILES = [
   { name: 'HEATSEEKER', blurb: 'Quick lock, one hit per bandit', count: 8, lock: 0.8, range: 1400, dmg: 10, salvo: 1, speed: 520, turn: 2.6, size: 6 },
-  { name: 'LONGBOW', blurb: 'Very long range, huge damage, slow lock', count: 4, lock: 1.5, range: 2600, dmg: 24, salvo: 1, speed: 760, turn: 1.9, size: 8 },
+  { name: 'LONGBOW', blurb: 'Very long range, huge damage, slower lock', count: 5, lock: 1.15, range: 2600, dmg: 24, salvo: 1, speed: 760, turn: 1.9, size: 8 },
   { name: 'SWARM', blurb: 'Three small missiles per shot', count: 15, lock: 0.6, range: 1100, dmg: 4, salvo: 3, speed: 470, turn: 3.4, size: 4 }
 ];
 const GUNS = [
-  { name: 'VULCAN', blurb: 'Fast fire, short range', every: 0.08, dmg: 0.5, range: 600, cone: 0.11 },
+  { name: 'VULCAN', blurb: 'Fast fire, short range', every: 0.08, dmg: 0.85, range: 680, cone: 0.12 },
   { name: '30MM CANNON', blurb: 'Slow, hits hard, reaches farther', every: 0.26, dmg: 2, range: 900, cone: 0.09 }
 ];
 const MODULES = [
-  { name: 'FLARE POD', blurb: 'Six extra flares', flares: 6 },
-  { name: 'ARMOR PLATE', blurb: '+35% hull, slightly slower', hull: 1.35, speed: 0.93 },
-  { name: 'DROP TANK', blurb: 'Boost lasts twice as long', boost: 2 },
-  { name: 'JAMMER', blurb: 'Some enemy missiles lose track', jam: 0.4 }
+  { name: 'FLARE POD', blurb: 'Ten extra flares', flares: 10 },
+  { name: 'ARMOR PLATE', blurb: '+16% hull, slightly slower', hull: 1.16, speed: 0.93 },
+  { name: 'DROP TANK', blurb: 'Longer boost, tighter turns', boost: 2.5, recharge: 2.5, turn: 1.1 },
+  { name: 'JAMMER', blurb: 'Most enemy missiles lose track', jam: 0.6 }
 ];
 const SLOTS = [['jet', 'JET', JETS], ['msl', 'MISSILES', MISSILES], ['gun', 'GUN', GUNS], ['mod', 'MODULE', MODULES]];
 
@@ -881,7 +881,7 @@ function drawHangar() {
   text(`Down ${sortie.kills} bandits and their ace, then land.`, W / 2, safeT + 69, fit(`Down ${sortie.kills} bandits and their ace, then land.`, 12), '#dde');
   const jet = JETS[pick.jet], l = loadout();
   box(pad, y - 8, w, 56);
-  [['SPEED', l.speed / 240], ['AGILITY', jet.turn / 1.3], ['HULL', l.maxHp / 210], ['MISSILES', l.maxMsl / 23]].forEach(([label, v], i) => {
+  [['SPEED', l.speed / 240], ['AGILITY', jet.turn / 1.35], ['HULL', l.maxHp / 210], ['MISSILES', l.maxMsl / 23]].forEach(([label, v], i) => {
     const cx = pad + 10 + (i % 2) * (w / 2), cy = y + 8 + Math.floor(i / 2) * 22;
     text(label, cx, cy, 10, '#cfe', 'left');
     g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(cx + 58, cy - 4, w / 2 - 80, 7);
