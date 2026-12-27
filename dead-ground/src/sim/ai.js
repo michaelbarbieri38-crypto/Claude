@@ -196,7 +196,8 @@
   }
 
   function command(game, ai, enemies) {
-    const squads = game.squads.filter((s) => s.team === ai.team && DG.aliveMen(s) && !s.broken);
+    // In order of recruitment, so that each squad keeps the same job.
+    const squads = game.squads.filter((s) => s.team === ai.team && DG.aliveMen(s) && !s.broken).sort((a, b) => a.id - b.id);
     const ranked = rankPoints(game, ai, enemies);
     if (ranked[0].p.id !== ai.lastMain) { ai.lastMain = ranked[0].p.id; ai.mainSince = game.time; }
     const micro = game.teams[ai.team].difficulty.micro;
@@ -269,15 +270,19 @@
       if (role === 'line' || role === 'assault') {
         const plan = [0, 0, 1, 0, 2, 0, 1];
         target = ranked[plan[lineIndex++ % plan.length]] || ranked[0];
-      } else target = ranked[role === 'vehicle' ? 0 : s.id % 2];
+      } else target = ranked[role === 'vehicle' ? 0 : s.phase % 2];
       // A squad already capturing should finish the job.
       const here = game.points.find((p) => dist(p.x, p.y, s.x, s.y) < 5 && p.owner !== ai.team);
       if (here && (role === 'line' || role === 'assault')) target = ranked.find((r) => r.p === here) || target;
 
       const p = target.p;
       if (role === 'arty') {
-        const pos = holdPosition(game, ai, p, 14, 3);
-        if (dist(s.x, s.y, pos.x, pos.y) > 8 && !s.men.some((m) => m.flash && game.time - m.flash < 12)) sendTo(game, ai, s, pos.x, pos.y, 'move', -1);
+        // Guns stay where they are while they have something to shoot at.
+        const gun = s.men[0].weapons[0].w;
+        const busyGun = enemies.some((e) => { const d = dist(s.x, s.y, e.x, e.y); return d < gun.range && d > (gun.minRange || 0); });
+        const pos = holdPosition(game, ai, p, gun.range * 0.6, 3);
+        const firing = s.men.some((m) => m.flash && game.time - m.flash < 20);
+        if (dist(s.x, s.y, pos.x, pos.y) > 9 && !firing && !busyGun) sendTo(game, ai, s, pos.x, pos.y, 'move', -1);
         continue;
       }
       const back = role === 'sniper' ? 7 : role === 'mg' || role === 'at' ? 4 : role === 'vehicle' ? 3.5 : 0;

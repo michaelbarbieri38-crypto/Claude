@@ -171,11 +171,25 @@
     if (list.length < 6) list.push({ a, t: game.time });
   }
 
+  // A fallen gunner's crew-served weapon goes to whoever is carrying least.
+  function passWeapon(game, fallen) {
+    const s = fallen.squad;
+    const i = fallen.weapons.findIndex((wp) => wp.w.crew);
+    if (i < 0 || s.def.vehicle) return;
+    const heir = s.men.find((o) => o.alive && !o.weapons.some((wp) => wp.w.crew));
+    if (!heir) return;
+    const gun = fallen.weapons[i];
+    fallen.weapons[i] = heir.weapons[0];
+    heir.weapons[0] = gun;
+    gun.cd = 3; gun.target = null; gun.laid = undefined;
+  }
+
   function removeSoldier(game, m, attacker, surrendered) {
     if (!m.alive) return;
     const s = m.squad, team = game.teams[s.team];
     m.alive = false; m.target = null; m.path = null;
     const f = DG.FACTIONS[team.faction];
+    passWeapon(game, m);
     if (s.def.vehicle) {
       m.dead = true;
       const x = m.x | 0, y = m.y | 0;
@@ -404,7 +418,7 @@
         if (d <= maxR + 4) candidates.push({ squad: e, d });
       }
       // Has this squad got a fight on its hands? Drives attack-move halting.
-      if (game.tick % 5 === s.id % 5 && candidates.length) {
+      if (game.tick % 5 === s.phase % 5 && candidates.length) {
         const assault = s.def.role === 'assault';
         const engage = assault ? Math.max(3.5, primary * 0.7) : primary * 0.85;
         for (const c of candidates) {

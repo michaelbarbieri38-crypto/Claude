@@ -62,7 +62,7 @@
       stillT: 0, lastFired: -99, hidden: false, revealUntil: -99, visible: [false, false], seenUntil: [0, 0],
       abilityCd: 0, rushUntil: 0, digT: -1, reinforcing: false, reinforceT: 0,
       threat: null, spotsDirty: true, spotAngle: 0, contactT: -99, hitDirs: [], crossfire: 0,
-      vet: 0, kills: 0, born: game.time,
+      vet: 0, kills: 0, born: game.time, phase: (game.rng() * 10) | 0,
     };
     const specs = def.vehicle ? [def.men[0]] : def.men;
     specs.forEach((spec, i) => {
@@ -831,7 +831,8 @@
         }
       }
     }
-    const diff = owned[0] - owned[1];
+    const cap = DG.RULES.ticketDrainCap;
+    const diff = clamp(owned[0] - owned[1], -cap, cap);
     if (diff > 0) game.teams[1].tickets -= diff * DG.RULES.ticketDrain * dt;
     else if (diff < 0) game.teams[0].tickets += diff * DG.RULES.ticketDrain * dt;
   }
@@ -860,6 +861,13 @@
 
     if (game.tick % 4 === 1) DG.updateVisibility(game);
     const officers = game.squads.filter((s) => s.def.aura && !s.broken);
+    // Shuffle the update order so that neither side gets a standing edge from
+    // always moving, shooting or claiming things first.
+    const list = game.squads;
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = (game.rng() * (i + 1)) | 0;
+      const t = list[i]; list[i] = list[j]; list[j] = t;
+    }
     for (const s of game.squads) updateSquadState(game, s, dt, officers);
     for (const s of game.squads) {
       if (!aliveMen(s)) continue;

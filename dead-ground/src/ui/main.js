@@ -117,7 +117,8 @@
   }
 
   // ---------------------------------------------------------------- selection and orders
-  const mySquads = () => app.game.squads.filter((s) => s.team === app.me && DG.aliveMen(s));
+  // Sorted so that cards keep their places.
+  const mySquads = () => app.game.squads.filter((s) => s.team === app.me && DG.aliveMen(s)).sort((a, b) => a.id - b.id);
 
   function squadAt(p, team) {
     let best = null, bd = 34;
