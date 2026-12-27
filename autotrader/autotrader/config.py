@@ -29,6 +29,21 @@ class Config:
     verdict_days: int = 3         # a view lapses after this without fresh review
     state_file: str = "ai_state.json"
 
+    # Day trading (the `daytrade` command)
+    day_ai: bool = True            # Claude picks the direction; off = either way on news names
+    range_minutes: int = 15
+    reward_risk: float = 2.0
+    risk_per_trade: float = 0.005  # equity lost if the stop fills at its price
+    max_trades: int = 5
+    day_loss_limit: float = 0.02
+    last_entry_hour: int = 11      # New York time
+    last_entry_minute: int = 30
+    flat_before_close: int = 15    # minutes
+    min_stop: float = 0.003        # skip stops tighter than this fraction of price
+    day_min_price: float = 5.0
+    day_slippage: float = 0.001
+    feed: str = "iex"              # real-time on the free plan; "sip" needs a paid one
+
     # Momentum signal
     lookback: int = 126
     skip: int = 5

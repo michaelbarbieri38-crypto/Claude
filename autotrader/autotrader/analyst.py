@@ -13,7 +13,7 @@ from .config import Config
 log = logging.getLogger("autotrader")
 
 SYSTEM = """You are the research analyst for an automated trading account. For one security, \
-judge how its price is likely to move over the next one to five trading days, relative to the \
+judge how its price is likely to move over {horizon}, relative to the \
 broad market, from the evidence given.
 
 score runs from -1 (strongly expect a fall) to 1 (strongly expect a rise). confidence runs \
@@ -57,9 +57,12 @@ def volatility(closes, window):
 
 
 class Analyst:
-    def __init__(self, broker, edgar, cfg: Config, client=None, now=None):
+    def __init__(self, broker, edgar, cfg: Config, client=None, now=None,
+                 horizon="the next one to five trading days"):
+        self.system = SYSTEM.format(horizon=horizon)
         self.broker, self.edgar, self.cfg = broker, edgar, cfg
         self.client = client or anthropic.Anthropic()
+        self.fixed_now = now
         self.now = now or datetime.now(timezone.utc)
 
     # memory between runs, so unchanged evidence is never paid for twice
@@ -113,7 +116,7 @@ class Analyst:
         response = self.client.beta.messages.create(
             model=self.cfg.ai_model,
             max_tokens=16000,
-            system=SYSTEM,
+            system=self.system,
             messages=[{"role": "user", "content": "\n".join(parts)}],
             output_config={"effort": self.cfg.ai_effort,
                            "format": {"type": "json_schema", "schema": SCHEMA}},
@@ -135,6 +138,7 @@ class Analyst:
         `held` are symbol keys we own; `fetch(symbols)` returns daily bars.
         """
         cfg = self.cfg
+        self.now = self.fixed_now or datetime.now(timezone.utc)
         names = {norm(s): s for s in assets}
         news, filings = self.evidence()
         state = self.load()

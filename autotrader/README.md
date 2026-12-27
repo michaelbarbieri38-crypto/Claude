@@ -37,6 +37,44 @@ the damage from any one story but do not prevent it.
 symbols, no options or borrow fees, run 27 Dec 2026) **lost to an index fund**:
 5.1% a year against 13.6% for SPY from 2017, and -1.1% against 16.8% from 2022.
 
+## Day trading
+
+```bash
+python -m autotrader daybacktest           # replay the rule on recent data
+python -m autotrader daytrade --dry-run    # shows trades, sends no orders
+python -m autotrader daytrade              # runs until stopped
+```
+
+US stocks and ETFs only. Each session it watches names with fresh news or filings, and
+Claude picks which direction is allowed. It enters on the first 5-minute close outside the
+9:30-9:45 range (long above, short below), until 11:30 New York time.
+
+| Rule | Default |
+|---|---|
+| Stop / target | middle of the range / 2x the risk, both held by the broker |
+| Risk per trade | 0.5% of equity, position at most 10% |
+| Trades per day | 5, one per symbol |
+| Daily loss that closes everything | 2% |
+| Flat | 15 minutes before the close |
+
+**Replay result (run 27 Dec 2026): the breakout rule lost money.** 845 trades on 30
+popular symbols over 60 days: 38% winners, average -0.16R per trade (R is the amount
+risked), -137R in total. This had no news filter; whether Claude's filter fixes it is
+untested, and there is no reason to assume it does.
+
+Before running it:
+
+- Use a **separate Alpaca account** (its own keys) from the swing bot. Each would sell
+  the other's positions.
+- It needs a computer that stays on through the session. GitHub Actions is not suited.
+- If it stops mid-session, the stops and targets expire at the close and positions stay
+  open overnight until it runs again.
+- The free real-time feed (IEX) sees only part of the market, so ranges are approximate.
+  `AUTOTRADER_FEED=sip` uses the paid full feed.
+- A stop can fill well past its price in a fast market.
+- Brokers may restrict day trading in small accounts; check Alpaca's current rules.
+- `AUTOTRADER_DAY_AI=false` skips Claude. With it on, it has its own 100-call daily cap.
+
 ## Start (paper)
 
 1. Make a free Alpaca account and create **paper** API keys.
