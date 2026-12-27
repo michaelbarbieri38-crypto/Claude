@@ -57,12 +57,6 @@ def features(bars):
     return out
 
 
-spy = load("SPY")
-data = {k: {s: load(s) for s in v.split()} for k, v in SECTORS.items()}
-feats = {s: features(b) for g in data.values() for s, b in g.items()}
-spyf = features(spy)
-cal = list(spy)
-
 # name: (want to be in?, what idle money earns). want(today, yesterday's features, holding, rank flag)
 board = lambda f, h, top, mk: True if f[0] >= 3 else False if f[0] <= -3 else h
 VARIANTS = {
@@ -74,6 +68,15 @@ VARIANTS = {
     "5 half with best 6-month gain": (lambda f, h, top, mk: top, False),
     "6 buy weakness, sell strength": (lambda f, h, top, mk: True if f[0] <= -3 else False if f[0] >= 3 else h, False),
 }
+
+
+def setup():
+    global spy, data, feats, spyf, cal
+    spy = load("SPY")
+    data = {k: {s: load(s) for s in v.split()} for k, v in SECTORS.items()}
+    feats = {s: features(b) for g in data.values() for s, b in g.items()}
+    spyf = features(spy)
+    cal = list(spy)
 
 
 def run(days, want, park):
@@ -115,14 +118,20 @@ def run(days, want, park):
     return curve[-1] - 1, dd
 
 
-recent, older = cal[-63:], cal[-63 - 1260:-63]
-VARIANTS_ALL = dict(VARIANTS, **{"- just hold": (lambda f, h, top, mk: True, False)})
-print(f"recent {recent[0]}..{recent[-1]}  older {older[0]}..{older[-1]}")
-print(f"{'':34}{'3mo':>7}{'drop':>7} | {'5y/yr':>7}{'drop':>7}  years beating hold")
-years = [older[i:i + 252] for i in range(0, 1260, 252)]
-base = [run(y, *VARIANTS_ALL["- just hold"])[0] for y in years]
-for name, v in VARIANTS_ALL.items():
-    r, rd = run(recent, *v)
-    o, od = run(older, *v)
-    wins = sum(run(y, *v)[0] > b for y, b in zip(years, base))
-    print(f"{name:34}{r*100:+6.1f}%{rd*100:6.1f}% | {((1+o)**0.2-1)*100:+6.1f}%{od*100:6.1f}%  {wins if name[0] != '-' else '-'} of 5")
+def main():
+    setup()
+    recent, older = cal[-63:], cal[-63 - 1260:-63]
+    VARIANTS_ALL = dict(VARIANTS, **{"- just hold": (lambda f, h, top, mk: True, False)})
+    print(f"recent {recent[0]}..{recent[-1]}  older {older[0]}..{older[-1]}")
+    print(f"{'':34}{'3mo':>7}{'drop':>7} | {'5y/yr':>7}{'drop':>7}  years beating hold")
+    years = [older[i:i + 252] for i in range(0, 1260, 252)]
+    base = [run(y, *VARIANTS_ALL["- just hold"])[0] for y in years]
+    for name, v in VARIANTS_ALL.items():
+        r, rd = run(recent, *v)
+        o, od = run(older, *v)
+        wins = sum(run(y, *v)[0] > b for y, b in zip(years, base))
+        print(f"{name:34}{r*100:+6.1f}%{rd*100:6.1f}% | {((1+o)**0.2-1)*100:+6.1f}%{od*100:6.1f}%  {wins if name[0] != '-' else '-'} of 5")
+
+
+if __name__ == "__main__":
+    main()
