@@ -1,0 +1,125 @@
+// Pure portfolio math. Fake money only. Used by the page and by core.test.js.
+(function (root) {
+  const EPS = 1e-6;
+  const SEED = { VOO: { '2026-12-24': { p: 680.68, src: 'web search, checked Dec 27, 2026' } } };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const newState = () => ({ v: 1, startCash: 10000, trades: [], quotes: clone(SEED) });
+
+  function quoteAt(quotes, ticker, date) {
+    const q = quotes[ticker];
+    if (!q) return null;
+    const d = Object.keys(q).filter((k) => !date || k <= date).sort().pop();
+    return d ? { date: d, p: q[d].p, src: q[d].src } : null;
+  }
+
+  // Replays the trades dated on or before `date` (all of them when omitted).
+  function replay(state, date) {
+    let cash = state.startCash, realized = 0;
+    const pos = {};
+    for (const t of state.trades) {
+      if (date && t.date > date) continue;
+      const amt = t.shares * t.price;
+      const h = pos[t.ticker] || (pos[t.ticker] = { shares: 0, cost: 0, voo: 0 });
+      if (t.side === 'buy') {
+        h.shares += t.shares; h.cost += amt; h.voo += amt / t.voo; cash -= amt;
+      } else {
+        const f = Math.min(1, t.shares / h.shares);
+        realized += amt - h.cost * f;
+        h.shares -= t.shares; h.cost *= 1 - f; h.voo *= 1 - f; cash += amt;
+      }
+      if (h.shares < EPS) delete pos[t.ticker];
+    }
+    const vooQ = quoteAt(state.quotes, 'VOO', date);
+    const holdings = Object.keys(pos).sort().map((ticker) => {
+      const h = pos[ticker];
+      const q = quoteAt(state.quotes, ticker, date);
+      const value = h.shares * q.p;
+      return {
+        ticker, shares: h.shares, cost: h.cost, avg: h.cost / h.shares, price: q.p, asOf: q.date,
+        value, gain: value - h.cost, pct: (value - h.cost) / h.cost,
+        // Same dollars put into VOO at the same moments.
+        vooPct: vooQ ? (h.voo * vooQ.p - h.cost) / h.cost : null,
+      };
+    });
+    const invested = holdings.reduce((s, h) => s + h.value, 0);
+    const total = cash + invested;
+    // Benchmark: all the starting cash in VOO at the first trade, then left alone.
+    const first = state.trades[0];
+    const bench = first && vooQ && (!date || first.date <= date)
+      ? (state.startCash / first.voo) * vooQ.p : state.startCash;
+    return {
+      cash, realized, holdings, invested, total, bench,
+      gain: total - state.startCash,
+      unrealized: holdings.reduce((s, h) => s + h.gain, 0),
+      pct: total / state.startCash - 1,
+      benchPct: bench / state.startCash - 1,
+    };
+  }
+
+  function series(state) {
+    const first = state.trades[0];
+    if (!first) return [];
+    const dates = new Set(state.trades.map((t) => t.date));
+    for (const q of Object.values(state.quotes)) for (const d of Object.keys(q)) if (d >= first.date) dates.add(d);
+    return [...dates].sort().map((date) => {
+      const r = replay(state, date);
+      return { date, total: r.total, bench: r.bench };
+    });
+  }
+
+  const isTicker = (s) => /^[A-Z][A-Z0-9.\-]{0,9}$/.test(s);
+  const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
+  const isPrice = (n) => Number.isFinite(n) && n > 0 && n < 1e7;
+
+  // Returns an error message, or null when the trade is allowed.
+  function checkTrade(state, t, today) {
+    if (!isTicker(t.ticker)) return 'Enter a ticker such as VOO or AAPL.';
+    if (!Number.isFinite(t.shares) || t.shares <= 0) return 'Enter how many shares.';
+    if (!isPrice(t.price)) return 'Enter the price per share.';
+    if (!isPrice(t.voo)) return 'Enter the VOO price, used for the comparison.';
+    if (!isDate(t.date) || t.date > today) return 'The price date must be today or earlier.';
+    const last = state.trades[state.trades.length - 1];
+    if (last && t.date < last.date) return 'The price date cannot be before your last trade (' + last.date + ').';
+    if (t.ticker === 'VOO' && Math.abs(t.price - t.voo) > EPS) return 'For VOO, the two prices must match.';
+    const r = replay(state);
+    if (t.side === 'buy' && t.shares * t.price > r.cash + EPS) return 'Not enough practice cash.';
+    if (t.side === 'sell') {
+      const h = r.holdings.find((x) => x.ticker === t.ticker);
+      if (!h || t.shares > h.shares + EPS) return h ? 'You only hold ' + +h.shares.toFixed(4) + ' shares.' : 'You do not hold ' + t.ticker + '.';
+    }
+    return null;
+  }
+
+  function setQuote(state, ticker, date, p, src) {
+    (state.quotes[ticker] || (state.quotes[ticker] = {}))[date] = { p, src };
+  }
+
+  // A trade records its prices, but keeps the source of a price that is already the same.
+  function record(state, ticker, date, p) {
+    const q = state.quotes[ticker] && state.quotes[ticker][date];
+    if (!q || q.p !== p) setQuote(state, ticker, date, p, 'your trade');
+  }
+
+  function addTrade(state, t) {
+    state.trades.push(t);
+    record(state, t.ticker, t.date, t.price);
+    if (t.ticker !== 'VOO') record(state, 'VOO', t.date, t.voo);
+  }
+
+  // Removes the last trade and any price that only came from it (so a typo does not linger).
+  function undo(state) {
+    state.trades.pop();
+    for (const ticker in state.quotes) {
+      for (const d in state.quotes[ticker]) if (state.quotes[ticker][d].src === 'your trade') delete state.quotes[ticker][d];
+      if (!Object.keys(state.quotes[ticker]).length) delete state.quotes[ticker];
+    }
+    const seed = newState().quotes.VOO;
+    state.quotes.VOO = Object.assign({}, seed, state.quotes.VOO);
+    const trades = state.trades;
+    state.trades = [];
+    trades.forEach((t) => addTrade(state, t));
+  }
+
+  const api = { newState, quoteAt, replay, series, checkTrade, addTrade, undo, setQuote, isTicker, isDate, isPrice };
+  if (typeof module !== 'undefined') module.exports = api; else root.PP = api;
+})(this);

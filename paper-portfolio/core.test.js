@@ -1,0 +1,62 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const P = require('./core.js');
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' != ' + b);
+const buy = (o) => ({ side: 'buy', ticker: 'AAA', shares: 10, price: 100, voo: 500, date: '2027-01-04', ...o });
+
+test('empty account is flat', () => {
+  const r = P.replay(P.newState());
+  near(r.total, 10000); near(r.bench, 10000); assert.strictEqual(r.holdings.length, 0);
+  assert.deepStrictEqual(P.series(P.newState()), []);
+});
+
+test('buy, price move, VOO comparison', () => {
+  const s = P.newState();
+  P.addTrade(s, buy());
+  P.setQuote(s, 'AAA', '2027-01-05', 110, 't');
+  P.setQuote(s, 'VOO', '2027-01-05', 510, 't');
+  const r = P.replay(s);
+  near(r.cash, 9000); near(r.total, 10100); near(r.pct, 0.01); near(r.benchPct, 0.02);
+  near(r.holdings[0].pct, 0.1); near(r.holdings[0].vooPct, 0.02);
+  const h = P.series(s);
+  assert.deepStrictEqual(h.map((x) => x.date), ['2027-01-04', '2027-01-05']);
+  near(h[0].total, 10000); near(h[1].bench, 10200);
+});
+
+test('partial and full sell keep average cost and realize gains', () => {
+  const s = P.newState();
+  P.addTrade(s, buy());
+  P.addTrade(s, buy({ price: 200 }));
+  P.addTrade(s, buy({ side: 'sell', shares: 5, price: 180 }));
+  let r = P.replay(s);
+  near(r.holdings[0].avg, 150); near(r.realized, 150); near(r.total, 10000 - 3000 + 900 + 15 * 180);
+  P.addTrade(s, buy({ side: 'sell', shares: 15, price: 180 }));
+  r = P.replay(s);
+  assert.strictEqual(r.holdings.length, 0); near(r.total, r.cash); near(r.realized, 600);
+});
+
+test('rejects bad trades', () => {
+  const s = P.newState();
+  const today = '2027-01-10';
+  assert.match(P.checkTrade(s, buy({ shares: 101 }), today), /cash/);
+  assert.match(P.checkTrade(s, buy({ side: 'sell' }), today), /do not hold/);
+  assert.match(P.checkTrade(s, buy({ date: '2027-02-01' }), today), /date/);
+  assert.match(P.checkTrade(s, buy({ ticker: '<b>' }), today), /ticker/);
+  assert.match(P.checkTrade(s, buy({ ticker: 'VOO' }), today), /match/);
+  assert.strictEqual(P.checkTrade(s, buy(), today), null);
+  P.addTrade(s, buy());
+  assert.match(P.checkTrade(s, buy({ date: '2027-01-01' }), today), /before/);
+  assert.match(P.checkTrade(s, buy({ side: 'sell', shares: 11 }), today), /only hold/);
+});
+
+test('undo removes a mistyped price and restores the seeded VOO close', () => {
+  const s = P.newState();
+  P.addTrade(s, buy({ ticker: 'VOO', price: 68, voo: 68, date: '2026-12-24' }));
+  P.undo(s);
+  assert.strictEqual(P.quoteAt(s.quotes, 'VOO').p, 680.68);
+  P.addTrade(s, buy({ voo: 680.68, date: '2026-12-24' }));
+  assert.match(P.quoteAt(s.quotes, 'VOO').src, /web search/);
+  P.undo(s);
+  assert.strictEqual(P.quoteAt(s.quotes, 'AAA'), null);
+});

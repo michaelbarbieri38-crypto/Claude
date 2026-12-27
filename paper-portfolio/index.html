@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Portfolio</title>
+<meta name="claude:search" content="A practice stock portfolio that uses fake money only, with no broker connection and no real orders. Record pretend buys and sells, see holdings, gains and losses, and compare them with the VOO S&amp;P 500 fund. A phone-friendly paper trading dashboard.">
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--ink:#141414;--muted:#5f5f5b;--line:#e3e3df;--s1:#2a78d6;--s2:#eb6834;--up:#006c10;--down:#b3261e;--warn:#fff4d6;--btn:#141414;--btnink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f0f0f;--card:#191919;--ink:#f1f1ee;--muted:#a5a5a0;--line:#2e2e2b;--s1:#3987e5;--s2:#d95926;--up:#53c556;--down:#ff7b72;--warn:#3a2f10;--btn:#f1f1ee;--btnink:#141414}}
+:root[data-theme="light"]{--bg:#f4f4f2;--card:#fff;--ink:#141414;--muted:#5f5f5b;--line:#e3e3df;--s1:#2a78d6;--s2:#eb6834;--up:#006c10;--down:#b3261e;--warn:#fff4d6;--btn:#141414;--btnink:#fff}
+:root[data-theme="dark"]{--bg:#0f0f0f;--card:#191919;--ink:#f1f1ee;--muted:#a5a5a0;--line:#2e2e2b;--s1:#3987e5;--s2:#d95926;--up:#53c556;--down:#ff7b72;--warn:#3a2f10;--btn:#f1f1ee;--btnink:#141414}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:12px 12px 40px}
+h1{font-size:20px;margin:4px 0}
+h2{font-size:15px;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.muted{color:var(--muted);font-size:13px}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 10px;font-size:12px;color:var(--muted)}
+.note{background:var(--warn);border-radius:10px;padding:9px 11px;font-size:13px;margin-top:10px}
+.big{font-size:36px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.stats b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.stats span{font-size:12px;color:var(--muted)}
+label{display:block;font-size:12px;color:var(--muted);min-width:0}
+input{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;min-height:42px;min-width:0;margin-top:3px}
+button{font:inherit;font-size:14px;font-weight:600;min-height:42px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.primary{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+button[aria-pressed="true"]{background:var(--btn);color:var(--btnink)}
+button:disabled{opacity:.45;cursor:default}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.item{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
+.item:first-child{border-top:0;padding-top:0}
+.item>div{min-width:0}
+.right{text-align:right}
+.legend{display:flex;gap:16px;font-size:13px;margin-bottom:6px;flex-wrap:wrap}
+.key{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+svg{display:block;width:100%;height:auto;touch-action:pan-y}
+svg text{fill:var(--muted);font-size:11px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+td,th{padding:5px 0;text-align:right;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left}
+summary{cursor:pointer;font-size:13px;color:var(--muted);margin-top:8px}
+a{color:var(--s1)}
+#err,#lookmsg{font-size:13px;margin-top:8px}
+#err{color:var(--down)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Paper Portfolio</h1>
+  <span class="tag">Practice only · fake money · no real orders</span>
+  <div class="note" id="fresh"></div>
+  <div class="note" id="storage" hidden></div>
+
+  <section aria-label="Account">
+    <div class="muted">Account value</div>
+    <div class="big" id="total"></div>
+    <div id="gain"></div>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section>
+    <h2>You vs. VOO</h2>
+    <div id="vs"></div>
+    <div id="chart" style="margin-top:10px"></div>
+    <p class="muted">VOO line: the same starting cash put into VOO at your first trade and left alone. Prices only; dividends, fees and taxes are ignored on both sides.</p>
+  </section>
+
+  <section>
+    <h2>Holdings</h2>
+    <div id="holdings"></div>
+  </section>
+
+  <section>
+    <h2>Practice trade</h2>
+    <form id="form" novalidate>
+      <div class="row" style="margin:0 0 10px">
+        <button type="button" id="bBuy" aria-pressed="true">Buy</button>
+        <button type="button" id="bSell" aria-pressed="false">Sell</button>
+      </div>
+      <div class="grid">
+        <label>Ticker<input id="ticker" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="VOO"></label>
+        <label>Shares<input id="shares" inputmode="decimal" autocomplete="off" placeholder="1"></label>
+        <label>Price per share ($)<input id="price" inputmode="decimal" autocomplete="off"></label>
+        <label>Price date<input id="date" type="date"></label>
+        <label id="vooWrap">VOO price that day ($)<input id="voo" inputmode="decimal" autocomplete="off"></label>
+      </div>
+      <p class="muted" id="preview"></p>
+      <div class="row">
+        <button class="primary" id="submit" type="submit" disabled>Record practice buy</button>
+        <button type="button" id="lookOne" hidden>Look up price</button>
+      </div>
+      <div id="err" role="alert"></div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Prices</h2>
+    <div id="prices"></div>
+    <div class="row"><button id="lookAll" type="button" hidden>Look up latest closes</button></div>
+    <div id="lookmsg" role="status"></div>
+    <div id="found"></div>
+  </section>
+
+  <section>
+    <h2>History</h2>
+    <div id="history"></div>
+    <div class="row">
+      <label style="flex:1">Starting practice cash ($)<input id="start" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <button type="button" id="undo">Undo last trade</button>
+      <button type="button" id="reset">Start over</button>
+    </div>
+    <div class="row" id="confirm" hidden>
+      <span id="confirmText" class="muted"></span>
+      <button type="button" class="primary" id="yes">Yes</button>
+      <button type="button" id="no">Cancel</button>
+    </div>
+  </section>
+</main>
+<script src="core.js"></script>
+<script>
+(function(){
+const P = window.PP, $ = (id) => document.getElementById(id);
+const LS = 'paper-portfolio-v1';
+let state = P.newState(), ready = false, side = 'buy', doc = null, sample = null, canSearch = false;
+let writing = false, queued = false, touched = {}, pendingYes = null;
+
+const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+const signed = (n) => (n >= 0.005 ? '+' : '') + money(Math.abs(n) < 0.005 ? 0 : n);
+const pct = (n) => (n == null ? '–' : (n >= 0.00005 ? '+' : n <= -0.00005 ? '−' : '') + Math.abs(n * 100).toFixed(2) + '%');
+const cls = (n) => (n >= 0.00005 ? 'up' : n <= -0.00005 ? 'down' : '');
+const sh = (n) => String(+n.toFixed(4));
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const nice = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'});
+const num = (s) => { const t = String(s).replace(/[$,\s]/g, ''); return t === '' ? NaN : Number(t); };
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) k === 'class' ? e.className = attrs[k] : e.setAttribute(k, attrs[k]);
+  for (const c of kids) if (c != null) e.append(c);
+  return e;
+}
+
+// ---------- storage ----------
+function valid(s) { return s && s.v === 1 && Array.isArray(s.trades) && s.quotes && s.quotes.VOO && s.startCash > 0; }
+function local() {
+  try { const s = JSON.parse(localStorage.getItem(LS)); if (valid(s)) state = s; } catch (e) {}
+  ready = true;
+  banner('Saved only in this browser on this device.');
+  render();
+}
+function banner(t) { $('storage').textContent = t; $('storage').hidden = !t; }
+async function save() {
+  render();
+  if (!doc) {
+    try { localStorage.setItem(LS, JSON.stringify(state)); }
+    catch (e) { banner('This browser will not save data. Trades will be lost when you close the page.'); }
+    return;
+  }
+  queued = true;
+  if (writing) return;
+  writing = true;
+  while (queued) {
+    queued = false;
+    try { await doc.set(JSON.parse(JSON.stringify(state))); banner(''); }
+    catch (e) { banner('Not saved: the last change could not be stored. Make another change to retry.'); }
+  }
+  writing = false;
+}
+async function connect() {
+  if (!window.claude || !window.claude.use) return local();
+  banner('Loading your saved trades…');
+  const slow = setTimeout(() => banner('Still loading your saved trades. Trading is off until they load.'), 10000);
+  try {
+    const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+    if (!db || !user) { clearTimeout(slow); return local(); }
+    const ref = db.doc('data/users/' + (await user.id()) + '/main');
+    ref.onSnapshot((snap) => {
+      if (!snap.exists && snap.metadata && snap.metadata.fromCache) return;
+      clearTimeout(slow);
+      doc = ref;
+      if (snap.exists && !writing && !queued) {
+        const s = JSON.parse(JSON.stringify(snap.data()));
+        if (!valid(s)) { ready = false; banner('Saved data could not be read, so nothing will be overwritten.'); return render(); }
+        state = s;
+      }
+      ready = true; banner(''); render();
+    }, () => { clearTimeout(slow); ready = false; banner('Could not load your saved trades. Reload to try again.'); render(); });
+  } catch (e) { clearTimeout(slow); banner('Could not load your saved trades. Reload to try again.'); }
+}
+async function connectLookup() {
+  try {
+    sample = window.claude && await window.claude.use('sample');
+    canSearch = !!(sample && (await sample.limits()).webSearch);
+  } catch (e) { canSearch = false; }
+  $('lookAll').hidden = $('lookOne').hidden = !canSearch;
+}
+
+// ---------- render ----------
+function render() {
+  const r = P.replay(state);
+  $('total').textContent = money(r.total);
+  $('gain').replaceChildren(el('b', {class: cls(r.pct)}, signed(r.gain) + ' (' + pct(r.pct) + ')'), el('span', {class:'muted'}, ' since start'));
+  const stat = (k, v, c) => el('div', null, el('span', null, k), el('b', {class: c || ''}, v));
+  $('stats').replaceChildren(
+    stat('Practice cash', money(r.cash)), stat('Invested', money(r.invested)),
+    stat('Unrealized gain/loss', signed(r.unrealized), cls(r.unrealized / state.startCash)),
+    stat('Realized gain/loss', signed(r.realized), cls(r.realized / state.startCash)));
+
+  const diff = r.total - r.bench;
+  $('vs').replaceChildren(...(state.trades.length ? [
+    el('div', null, el('b', {class: cls(diff / state.startCash)}, Math.abs(diff) < 0.005 ? 'Even with VOO' : (diff > 0 ? 'Ahead of VOO by ' : 'Behind VOO by ') + money(Math.abs(diff)))),
+    el('div', {class:'muted'}, 'You ' + pct(r.pct) + ' · VOO ' + pct(r.benchPct) + ' since ' + nice(state.trades[0].date))
+  ] : [el('div', {class:'muted'}, 'Make a first practice trade to start the comparison.')]));
+  chart();
+
+  $('holdings').replaceChildren(...(r.holdings.length ? r.holdings.map((h) =>
+    el('div', {class:'item'},
+      el('div', null, el('b', null, h.ticker), el('div', {class:'muted'}, sh(h.shares) + ' sh · avg ' + money(h.avg)),
+        el('div', {class:'muted'}, money(h.price) + ' on ' + nice(h.asOf))),
+      el('div', {class:'right'}, el('b', null, money(h.value)), el('div', {class: cls(h.pct)}, signed(h.gain) + ' (' + pct(h.pct) + ')'),
+        el('div', {class:'muted'}, h.ticker === 'VOO' ? 'benchmark fund' : 'VOO same money: ' + pct(h.vooPct)))))
+    : [el('div', {class:'muted'}, 'Nothing held yet. All ' + money(r.cash) + ' is practice cash.')]));
+
+  renderPrices(r);
+  renderHistory();
+  freshness(r);
+  if (document.activeElement !== $('start')) $('start').value = state.startCash;
+  $('start').disabled = !ready || state.trades.length > 0;
+  $('undo').disabled = !ready || !state.trades.length;
+  $('reset').disabled = !ready;
+  $('submit').disabled = !ready;
+  $('lookAll').disabled = !ready;
+  fill();
+}
+
+function freshness(r) {
+  const v = P.quoteAt(state.quotes, 'VOO');
+  const dates = [v.date, ...r.holdings.map((h) => h.asOf)].sort();
+  const age = Math.floor((Date.parse(today()) - Date.parse(dates[0])) / 864e5);
+  let t = 'Prices are not live. VOO: ' + money(v.p) + ' on ' + nice(v.date) + ' (' + v.src + ').';
+  if (dates[0] !== dates[dates.length - 1]) t += ' Your prices are from different days (oldest ' + nice(dates[0]) + '), so the comparison is approximate.';
+  if (age > 4) t += ' The oldest price in use is ' + age + ' days old — update it under Prices.';
+  $('fresh').textContent = t;
+}
+
+function renderPrices(r) {
+  const box = $('prices');
+  const tickers = ['VOO', ...r.holdings.map((h) => h.ticker).filter((t) => t !== 'VOO')];
+  // Keep a row the person is typing in.
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  box.replaceChildren(...tickers.map((t) => {
+    const q = P.quoteAt(state.quotes, t);
+    const p = el('input', {inputmode:'decimal', autocomplete:'off', 'aria-label': t + ' price'});
+    const d = el('input', {type:'date', 'aria-label': t + ' price date', max: today()});
+    const edit = el('form', {class:'row', novalidate:''}, el('label', {style:'flex:1'}, 'Price ($)', p), el('label', {style:'flex:1'}, 'Date', d), el('button', {class:'primary'}, 'Save'));
+    edit.hidden = true;
+    const btn = el('button', {type:'button'}, 'Update');
+    btn.disabled = !ready;
+    btn.onclick = () => { edit.hidden = !edit.hidden; p.value = q.p; d.value = today(); if (!edit.hidden) p.select(); };
+    edit.onsubmit = (e) => {
+      e.preventDefault();
+      const price = num(p.value);
+      if (!P.isPrice(price) || !P.isDate(d.value) || d.value > today()) { p.setCustomValidity('Enter a price and a date up to today'); p.reportValidity(); return; }
+      P.setQuote(state, t, d.value, price, 'typed by you');
+      document.activeElement.blur(); save();
+    };
+    p.oninput = () => p.setCustomValidity('');
+    return el('div', {class:'item', style:'display:block'},
+      el('div', {style:'display:flex;justify-content:space-between;gap:10px;align-items:center'},
+        el('div', null, el('b', null, t + ' ' + money(q.p)), el('div', {class:'muted'}, nice(q.date) + ' · ' + q.src)), btn),
+      edit);
+  }));
+}
+
+function renderHistory() {
+  $('history').replaceChildren(...(state.trades.length ? state.trades.slice().reverse().map((t) =>
+    el('div', {class:'item'},
+      el('div', null, el('b', null, (t.side === 'buy' ? 'Buy ' : 'Sell ') + t.ticker), el('div', {class:'muted'}, nice(t.date))),
+      el('div', {class:'right'}, sh(t.shares) + ' × ' + money(t.price), el('div', {class:'muted'}, money(t.shares * t.price)))))
+    : [el('div', {class:'muted'}, 'No trades yet.')]));
+}
+
+function chart() {
+  const data = P.series(state), box = $('chart');
+  if (data.length < 2) {
+    box.replaceChildren(...(data.length ? [el('div', {class:'muted'}, 'The chart appears once there are prices for two different days.')] : []));
+    return;
+  }
+  const W = 340, H = 190, L = 50, R = 10, T = 10, B = 22, NS = 'http://www.w3.org/2000/svg';
+  const all = data.flatMap((d) => [d.total, d.bench]);
+  let lo = Math.min(...all), hi = Math.max(...all);
+  const pad = Math.max((hi - lo) * 0.1, hi * 0.002); lo -= pad; hi += pad;
+  const t0 = Date.parse(data[0].date), t1 = Date.parse(data[data.length - 1].date);
+  const x = (d) => L + (Date.parse(d.date) - t0) / (t1 - t0) * (W - L - R);
+  const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  const s = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text) e.textContent = text; return e; };
+  const svg = s('svg', {viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':'Your account value compared with VOO over time'});
+  for (const v of [lo + pad, (lo + hi) / 2, hi - pad]) {
+    svg.append(s('line', {x1:L, x2:W - R, y1:y(v), y2:y(v), stroke:'var(--line)'}), s('text', {x:L - 6, y:y(v) + 4, 'text-anchor':'end'}, '$' + Math.round(v).toLocaleString('en-US')));
+  }
+  svg.append(s('text', {x:L, y:H - 6}, nice(data[0].date)), s('text', {x:W - R, y:H - 6, 'text-anchor':'end'}, nice(data[data.length - 1].date)));
+  const cross = s('line', {y1:T, y2:H - B, stroke:'var(--muted)', 'stroke-dasharray':'3 3', visibility:'hidden'});
+  svg.append(cross);
+  for (const [key, color] of [['bench','var(--s2)'], ['total','var(--s1)']]) {
+    svg.append(s('path', {d: data.map((d, i) => (i ? 'L' : 'M') + x(d).toFixed(1) + ' ' + y(d[key]).toFixed(1)).join(''), fill:'none', stroke:color, 'stroke-width':2, 'stroke-linejoin':'round'}));
+    const last = data[data.length - 1];
+    svg.append(s('circle', {cx:x(last), cy:y(last[key]), r:4, fill:color, stroke:'var(--card)', 'stroke-width':2}));
+  }
+  const read = el('div', {class:'muted'});
+  const show = (d) => { read.textContent = nice(d.date) + ': you ' + money(d.total) + ' · VOO ' + money(d.bench); };
+  const move = (e) => {
+    const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W;
+    const d = data.reduce((a, c) => Math.abs(x(c) - px) < Math.abs(x(a) - px) ? c : a);
+    cross.setAttribute('x1', x(d)); cross.setAttribute('x2', x(d)); cross.setAttribute('visibility', 'visible'); show(d);
+  };
+  svg.addEventListener('pointermove', move); svg.addEventListener('pointerdown', move);
+  show(data[data.length - 1]);
+  const legend = el('div', {class:'legend'});
+  for (const [name, color] of [['Your account','var(--s1)'], ['All in VOO','var(--s2)']]) {
+    const k = el('span', {class:'key'}); k.style.background = color; legend.append(el('span', null, k, name));
+  }
+  const table = el('table', null, el('tr', null, el('th', null, 'Date'), el('th', null, 'You'), el('th', null, 'VOO')),
+    ...data.slice().reverse().map((d) => el('tr', null, el('td', null, nice(d.date)), el('td', null, money(d.total)), el('td', null, money(d.bench)))));
+  box.replaceChildren(legend, svg, read, el('details', null, el('summary', null, 'Show as table'), table));
+}
+
+// ---------- trade form ----------
+const ticker = () => $('ticker').value.trim().toUpperCase();
+function readTrade() {
+  const t = ticker(), price = num($('price').value);
+  return { side, ticker: t, shares: num($('shares').value), price, voo: t === 'VOO' ? price : num($('voo').value), date: $('date').value };
+}
+// Prefills price, date and VOO from the latest stored quotes until the person edits them.
+function fill() {
+  const t = ticker(), q = t && P.quoteAt(state.quotes, t), v = P.quoteAt(state.quotes, 'VOO');
+  if (!touched.price) $('price').value = q ? q.p : '';
+  if (!touched.date) $('date').value = q ? q.date : today();
+  if (!touched.voo) { const at = P.quoteAt(state.quotes, 'VOO', $('date').value); $('voo').value = at ? at.p : ''; }
+  $('date').max = today();
+  $('vooWrap').hidden = t === 'VOO';
+  preview();
+}
+function preview() {
+  const t = readTrade(), r = P.replay(state);
+  const h = r.holdings.find((x) => x.ticker === t.ticker);
+  let s = side === 'buy' ? 'Practice cash: ' + money(r.cash) + '.' : h ? 'You hold ' + sh(h.shares) + ' ' + h.ticker + '.' : '';
+  if (t.shares > 0 && t.price > 0) s = (side === 'buy' ? 'Cost ' : 'Proceeds ') + money(t.shares * t.price) + '. ' + s;
+  if (t.ticker && t.ticker !== 'VOO') {
+    const v = P.quoteAt(state.quotes, 'VOO', t.date);
+    if (v && !touched.voo && v.date !== t.date) s += ' VOO price shown is from ' + nice(v.date) + '; type that day’s price if you have it.';
+  }
+  $('preview').textContent = s;
+}
+function setSide(v) {
+  side = v;
+  $('bBuy').setAttribute('aria-pressed', v === 'buy'); $('bSell').setAttribute('aria-pressed', v === 'sell');
+  $('submit').textContent = 'Record practice ' + v;
+  $('err').textContent = ''; preview();
+}
+$('bBuy').onclick = () => setSide('buy');
+$('bSell').onclick = () => setSide('sell');
+$('ticker').oninput = () => { touched = {}; $('err').textContent = ''; fill(); };
+$('shares').oninput = preview;
+$('price').oninput = () => { if (!touched.date) { $('date').value = today(); } touched.price = touched.date = true; fill(); };
+$('date').oninput = () => { touched.date = true; fill(); };
+$('voo').oninput = () => { touched.voo = true; preview(); };
+$('form').onsubmit = (e) => {
+  e.preventDefault();
+  if (!ready) return;
+  const t = readTrade();
+  const error = P.checkTrade(state, t, today());
+  $('err').textContent = error || '';
+  if (error) return;
+  P.addTrade(state, { ...t, id: Date.now().toString(36) });
+  touched = {}; $('shares').value = ''; $('ticker').value = '';
+  save();
+};
+
+// ---------- history actions ----------
+function ask(text, fn) { $('confirmText').textContent = text; pendingYes = fn; $('confirm').hidden = false; }
+$('no').onclick = () => { $('confirm').hidden = true; };
+$('yes').onclick = () => { $('confirm').hidden = true; if (ready && pendingYes) pendingYes(); };
+$('undo').onclick = () => {
+  const t = state.trades[state.trades.length - 1];
+  ask('Remove the ' + t.side + ' of ' + sh(t.shares) + ' ' + t.ticker + '?', () => { P.undo(state); touched = {}; save(); });
+};
+$('reset').onclick = () => ask('Erase all practice trades and typed prices?', () => {
+  const cash = state.startCash; state = P.newState(); state.startCash = cash; touched = {}; save();
+});
+$('start').onchange = () => {
+  const v = num($('start').value);
+  if (ready && !state.trades.length && P.isPrice(v)) { state.startCash = v; save(); } else render();
+};
+
+// ---------- optional price lookup (Claude web search) ----------
+async function lookup(tickers) {
+  const out = await sample.json(
+    'Find the most recent official US regular-session closing price for each of these tickers: ' + tickers.join(', ') +
+    '. Today is ' + today() + '. Use web search. Reply with only JSON: {"quotes":[{"ticker":"","price":0,"date":"YYYY-MM-DD","url":"https://..."}]}. ' +
+    'date is the trading day of that close. Leave out any ticker you cannot find in a source; never estimate.',
+    { webSearch: true, cache: false });
+  return (Array.isArray(out && out.quotes) ? out.quotes : [])
+    .map((q) => ({ ticker: String(q.ticker).toUpperCase(), price: Number(q.price), date: String(q.date), url: String(q.url || '') }))
+    .filter((q) => tickers.includes(q.ticker) && P.isPrice(q.price) && P.isDate(q.date) && q.date <= today());
+}
+async function runLookup(tickers, button) {
+  button.disabled = true;
+  $('lookmsg').textContent = 'Searching for ' + tickers.join(', ') + '… this can take a minute.';
+  $('found').replaceChildren();
+  try {
+    const list = await lookup(tickers);
+    const missing = tickers.filter((t) => !list.some((q) => q.ticker === t));
+    $('lookmsg').textContent = (list.length ? 'Found by web search. Check each before using it.' : 'No prices found. Type them in instead.') +
+      (list.length && missing.length ? ' Not found: ' + missing.join(', ') + '.' : '');
+    $('found').replaceChildren(...list.map((q) => {
+      const old = P.quoteAt(state.quotes, q.ticker);
+      const use = el('button', {type:'button'}, 'Use');
+      const info = el('div', null, el('b', null, q.ticker + ' ' + money(q.price)), el('div', {class:'muted'}, nice(q.date)));
+      if (/^https:\/\//.test(q.url)) info.lastChild.append(' · ', el('a', {href:q.url, target:'_blank', rel:'noopener'}, 'source'));
+      if (old && Math.abs(q.price / old.p - 1) > 0.2) info.append(el('div', {class:'down', style:'font-size:13px'}, 'Differs a lot from ' + money(old.p) + '.'));
+      if (old && q.date < old.date) { use.disabled = true; info.append(el('div', {class:'muted'}, 'Older than the price you have.')); }
+      use.onclick = () => {
+        if (!ready) return;
+        P.setQuote(state, q.ticker, q.date, q.price, 'web search'); use.disabled = true; use.textContent = 'Used';
+        if (ticker() === q.ticker) touched = {};
+        save();
+      };
+      return el('div', {class:'item'}, info, use);
+    }));
+  } catch (e) {
+    $('lookmsg').textContent = 'Lookup did not work' + (e && e.code === 'rate_limited' ? ' (too many requests; try later)' : '') + '. Type the price in instead.';
+  }
+  button.disabled = false;
+}
+$('lookAll').onclick = () => runLookup(['VOO', ...P.replay(state).holdings.map((h) => h.ticker).filter((t) => t !== 'VOO')], $('lookAll'));
+$('lookOne').onclick = () => {
+  if (!P.isTicker(ticker())) { $('err').textContent = 'Enter a ticker first.'; return; }
+  runLookup([...new Set([ticker(), 'VOO'])], $('lookOne'));
+  $('lookmsg').scrollIntoView({behavior:'smooth', block:'center'});
+};
+
+// Keep half-typed trade fields across a republish.
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ side, touched, f: ['ticker','shares','price','date','voo'].map((i) => $(i).value) }));
+function restore(d) {
+  if (!d || !d.f) return;
+  touched = d.touched || {};
+  ['ticker','shares','price','date','voo'].forEach((id, i) => { $(id).value = d.f[i]; });
+  setSide(d.side || 'buy');
+}
+
+render();
+if (hot && hot.ready) hot.ready(restore); else restore(hot && hot.data);
+connect();
+connectLookup();
+})();
+</script>
+</body>
+</html>
