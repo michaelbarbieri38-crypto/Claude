@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Iceline</title>
+<meta name="claude:search" content="Iceline is a 3D arctic boat game for phones and computers. Choose a skiff, tugboat or sailing ketch, then steer down an endless fjord, dodging glowing icebergs and scooping up supply crates. Procedural water and ice with soft shadows.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Figtree:wght@400;700&display=swap">
+<link rel="stylesheet" href="ui.css">
+<style>
+  :root { --ink:#eefaff; --panel:#082a3d; --accent:#ff6b4a; --on-accent:#1d0700; --display:'Big Shoulders Display', 'Arial Narrow', sans-serif; --body:'Figtree', system-ui, sans-serif; }
+  .menu h1 { font-size: clamp(64px, 20vw, 120px); line-height: .85; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+'use strict';
+if (!window.THREE || !window.E) return document.body.append('The 3D library did not load. Check your connection and reload.');
+const T = THREE, { fbm, noise2, noise3, lerp, clamp, smooth, mix } = Object.assign({}, E);
+let G;
+try { G = E.init(document.getElementById('game')); } catch (e) { return E.fail('This game needs WebGL, which this browser has turned off or does not support.'); }
+const { scene, camera } = G;
+
+/* ---------- textures ---------- */
+const waterMaps = E.maps({ size: 256, bump: 4, height: (u, v) => fbm(u * 6, v * 6, 4, 2, 6) * 0.8 + 0.2 * fbm(u * 24, v * 24, 2, 6, 24),
+  color: () => [255, 255, 255], rough: (h, u, v) => 0.08 + 0.2 * smooth(0.45, 0.7, fbm(u * 3, v * 3, 3, 8, 3)) });
+const iceMaps = E.maps({ size: 256, bump: 2.6, repeat: 2,
+  height: (u, v) => fbm(u * 5, v * 5, 5, 12, 5) - 0.18 * Math.pow(1 - Math.abs(2 * fbm(u * 7, v * 7, 3, 15, 7) - 1), 6),
+  color: (h, u, v) => mix([120, 196, 228], [248, 253, 255], clamp((h - 0.25) * 2.2, 0, 1)),
+  rough: (h) => 0.12 + smooth(0.4, 0.65, h) * 0.6 });
+const cliffMaps = E.maps({ size: 256, bump: 4, repeat: 3,
+  height: (u, v) => fbm(u * 6, v * 6, 5, 41, 6) + 0.12 * Math.sin(v * Math.PI * 16 + fbm(u * 5, v * 5, 3, 3, 5) * 7),
+  color: (h) => mix([34, 44, 54], [112, 122, 132], clamp((h - 0.3) * 1.7, 0, 1)),
+  rough: (h) => 0.95 - h * 0.25 });
+const woodMaps = E.maps({ size: 256, bump: 2.2,
+  height: (u, v) => { const plank = (v * 6) % 1; return plank < 0.06 ? 0 : 0.55 + 0.3 * fbm(u * 4, v * 40, 4, 17, 0); },
+  color: (h) => mix([60, 32, 18], [205, 143, 82], h),
+  rough: (h) => 0.85 - h * 0.3 });
+const hullMaps = E.maps({ size: 256, bump: 0.8, repeat: 2,
+  height: (u, v) => ((v * 10) % 1 < 0.05 ? 0.2 : 0.6) + 0.05 * fbm(u * 40, v * 40, 2, 51, 40),
+  color: (h, u, v) => { const w = smooth(0.55, 0.8, fbm(u * 6, v * 6, 4, 52, 6)); return mix([255, 255, 255], [170, 150, 135], w * 0.6); },
+  rough: (h, u, v) => 0.28 + 0.5 * smooth(0.5, 0.75, fbm(u * 6, v * 6, 4, 52, 6)) });
+
+/* ---------- water ---------- */
+const time = { value: 0 };
+const waveAt = (x, z, t) => Math.sin(z * 0.19 + t * 1.3) * 0.28 + Math.sin(x * 0.23 + z * 0.11 + t * 1.7) * 0.18 + Math.sin(x * 0.51 - z * 0.37 + t * 2.3) * 0.07;
+const water = E.mat(waterMaps, { color: '#0d5468', metalness: 0.15, envMapIntensity: 1.35 });
+water.onBeforeCompile = (s) => {
+  s.uniforms.time = time;
+  s.vertexShader = 'uniform float time;\nvarying vec3 vW;\n' + s.vertexShader
+    .replace('#include <beginnormal_vertex>', `
+      vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+      float a = wp.z*0.19 + time*1.3, b = wp.x*0.23 + wp.z*0.11 + time*1.7, c = wp.x*0.51 - wp.z*0.37 + time*2.3;
+      float dx = cos(b)*0.18*0.23 + cos(c)*0.07*0.51;
+      float dz = cos(a)*0.28*0.19 + cos(b)*0.18*0.11 - cos(c)*0.07*0.37;
+      vec3 objectNormal = normalize(vec3(-dx, 1.0, -dz));`)
+    .replace('#include <begin_vertex>', `
+      vec3 transformed = position;
+      transformed.y += sin(a)*0.28 + sin(b)*0.18 + sin(c)*0.07;
+      vW = wp;`);
+  s.fragmentShader = 'uniform float time;\nvarying vec3 vW;\n' + s.fragmentShader
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * texture2D(roughnessMap, vW.xz/37.0 + time*0.004).g;')
+    .replace('#include <normal_fragment_maps>', `
+      vec3 n1 = texture2D(normalMap, vW.xz/13.0 + vec2(time*0.018, time*0.031)).xyz*2.0-1.0;
+      vec3 n2 = texture2D(normalMap, vW.zx/5.3 - vec2(time*0.043, time*0.012)).xyz*2.0-1.0;
+      vec3 bump = vec3((n1.x + n2.y)*0.45, 0.0, (n1.y + n2.x)*0.45);
+      normal = normalize(normal + mat3(viewMatrix) * bump);`);
+};
+const seaGeo = new T.PlaneGeometry(420, 420, 180, 180);
+seaGeo.rotateX(-Math.PI / 2);
+const sea = E.mesh(seaGeo, water, 0, 0, 0, scene, false);
+
+/* ---------- shores ---------- */
+const R = E.rng(9);
+const WALL = 34;
+const rockMat = E.mat(cliffMaps, { vertexColors: true });
+const cliffGeos = [0, 1, 2, 3].map((k) => {
+  const g = E.rock(1, 5, 0.34, 60 + k, 1.3);
+  const n = g.attributes.normal, p = g.attributes.position, col = [];
+  for (let i = 0; i < p.count; i++) {
+    const snow = smooth(0.35, 0.65, n.getY(i) + (noise3(p.getX(i) * 6, p.getY(i) * 6, p.getZ(i) * 6, 8) - 0.5) * 0.6);
+    col.push(lerp(1, 5.2, snow), lerp(1, 5.4, snow), lerp(1, 5.8, snow));
+  }
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  return g;
+});
+const shores = [];
+for (let i = 0; i < 44; i++) {
+  const side = i % 2 ? 1 : -1;
+  const m = E.mesh(cliffGeos[i % 4], rockMat, 0, 0, 0, scene);
+  const s = 11 + R() * 9;
+  m.scale.set(s, s * (0.7 + R() * 0.8), s);
+  m.rotation.y = R() * 6;
+  m.userData = { side, z0: Math.floor(i / 2) * 15 };
+  m.position.set(side * (WALL + 9 + R() * 9), 0, m.userData.z0);
+  shores.push(m);
+}
+const SHORE_LEN = 22 * 15;
+
+/* ---------- ice, crates ---------- */
+const iceMat = E.sss(E.mat(iceMaps, { flatShading: true, envMapIntensity: 1.2 }), { color: '#36d8e8', strength: 2.4, power: 2.4, distort: 0.5, wrap: 0.8, glow: 0.09 });
+const iceGeos = [0, 1, 2, 3, 4].map((k) => E.rock(1, 3, 0.45, 80 + k, 1));
+const bergs = Array.from({ length: 34 }, (_, i) => {
+  const m = E.mesh(iceGeos[i % 5], iceMat, 0, 0, 0, scene);
+  return { m, r: 1 };
+});
+const crates = Array.from({ length: 8 }, () => {
+  const g = new T.Group();
+  E.mesh(E.rbox(1.5, 1.2, 1.5, 0.1), E.mat(woodMaps), 0, 0, 0, g);
+  E.mesh(new T.SphereGeometry(0.28, 12, 8), new T.MeshStandardMaterial({ color: '#ffd27a', emissive: '#ffab30', emissiveIntensity: 2.4 }), 0, 1, 0, g);
+  scene.add(g);
+  return { m: g };
+});
+function placeBerg(b, z) {
+  const big = R() < 0.18;
+  b.r = big ? 3.5 + R() * 2.5 : 1.3 + R() * 1.7;
+  b.m.scale.set(b.r, b.r * (0.8 + R() * (big ? 1.1 : 0.7)), b.r);
+  b.m.rotation.set((R() - 0.5) * 0.3, R() * 6, (R() - 0.5) * 0.3);
+  b.m.position.set((R() * 2 - 1) * (WALL - 5), 0, z);
+  b.hit = false;
+}
+function placeCrate(c, z) {
+  for (let i = 0; i < 30; i++) {
+    c.m.position.set((R() * 2 - 1) * (WALL - 8), 0, z + R() * 10);
+    if (bergs.every((b) => Math.hypot(b.m.position.x - c.m.position.x, b.m.position.z - c.m.position.z) > b.r + 3)) break;
+  }
+}
+
+/* ---------- boats ---------- */
+const BOATS = {
+  skiff: { name: 'Dart skiff', speed: 21, turn: 1.9, hull: 3, len: 2.0 },
+  tug: { name: 'Bulldog tug', speed: 15, turn: 1.4, hull: 5, len: 2.3 },
+  ketch: { name: 'Tern ketch', speed: 18, turn: 2.4, hull: 3, len: 2.1 },
+};
+const COLORS = { signal: '#e2432b', sun: '#f2b01e', fir: '#1f7a55', navy: '#24407a', snow: '#e9eef0' };
+const paint = E.mat(hullMaps, { metalness: 0.2 });
+const trim = new T.MeshStandardMaterial({ color: '#eef2f2', roughness: 0.4, metalness: 0.1, normalMap: hullMaps.normalMap });
+const metal = new T.MeshStandardMaterial({ color: '#aeb7bd', roughness: 0.25, metalness: 0.95 });
+const glass = new T.MeshStandardMaterial({ color: '#173545', roughness: 0.04, metalness: 0.9 });
+const wood = E.mat(woodMaps);
+const sailMat = E.sss(new T.MeshStandardMaterial({ color: '#f4e6cc', roughness: 0.85, normalMap: woodMaps.normalMap, normalScale: new T.Vector2(0.15, 0.15), side: T.DoubleSide }), { color: '#ffb45e', strength: 1.8, power: 2 });
+const lamp = new T.MeshStandardMaterial({ color: '#fff3c0', emissive: '#ffd070', emissiveIntensity: 2 });
+const boat = new T.Group(), body = new T.Group();
+boat.add(body); scene.add(boat);
+function hullGeo(w, h, l) {
+  const g = E.rbox(w, h, l, 0.25), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getZ(i) / (l / 2), y = p.getY(i) / (h / 2);
+    const bow = t > 0 ? 1 - Math.pow(t, 2.4) * 0.92 : 1 - Math.pow(-t, 4) * 0.22;
+    p.setX(i, p.getX(i) * bow * (y < 0 ? 1 + y * 0.45 : 1));
+    if (t > 0.3 && y > 0) p.setY(i, p.getY(i) + Math.pow(t - 0.3, 2) * 0.7);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+function buildBoat(id) {
+  body.clear();
+  const add = (geo, m, x, y, z) => E.mesh(geo, m, x, y, z, body);
+  const box = (w, h, d, x, y, z, m, r) => add(E.rbox(w, h, d, r), m, x, y, z);
+  if (id === 'skiff') {
+    add(hullGeo(2.0, 0.9, 4.4), paint, 0, 0.45, 0);
+    box(1.5, 0.08, 2.0, 0, 0.93, -0.7, wood, 0.03);
+    const ws = box(1.3, 0.5, 0.1, 0, 1.22, 0.35, glass, 0.04); ws.rotation.x = -0.5;
+    box(0.5, 0.45, 0.4, 0, 1.15, -0.45, trim);
+    box(0.6, 0.8, 0.5, 0, 1.0, -2.3, metal);
+  } else if (id === 'tug') {
+    add(hullGeo(2.8, 1.3, 4.8), paint, 0, 0.55, 0);
+    box(2.0, 0.1, 3.2, 0, 1.22, -0.3, wood, 0.04);
+    box(1.6, 1.3, 1.6, 0, 1.9, 0.2, trim, 0.25);
+    box(1.65, 0.45, 1.65, 0, 2.15, 0.2, glass, 0.2);
+    box(1.8, 0.14, 1.85, 0, 2.62, 0.2, paint, 0.06);
+    add(new T.CylinderGeometry(0.28, 0.32, 1.2, 16), paint, 0, 2.5, -1.2);
+    add(new T.CylinderGeometry(0.3, 0.3, 0.22, 16), glass, 0, 3.1, -1.2);
+    add(new T.SphereGeometry(0.14, 12, 8), lamp, 0, 2.85, 0.6);
+    for (let i = -1; i <= 1; i++) [-1.35, 1.35].forEach((x) => { const t = add(new T.TorusGeometry(0.28, 0.11, 8, 16), glass, x, 0.75, i * 1.1); t.rotation.y = Math.PI / 2; });
+  } else {
+    add(hullGeo(2.1, 1.0, 4.6), paint, 0, 0.45, 0);
+    box(1.4, 0.08, 2.8, 0, 0.97, -0.3, wood, 0.03);
+    add(new T.CylinderGeometry(0.07, 0.09, 5.2, 10), wood, 0, 3.4, 0.2);
+    const sail = (w, h, z, y, dir) => {
+      const g = new T.PlaneGeometry(1, 1, 12, 16), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5, len = u * (1 - v * 0.95);
+        p.setXYZ(i, Math.sin(u * Math.PI) * Math.sin((v * 0.8 + 0.1) * Math.PI) * 0.6, y + v * h, z + dir * len * w);
+      }
+      g.computeVertexNormals();
+      add(g, sailMat, 0, 0, 0);
+    };
+    sail(2.3, 4.6, 0.1, 1.4, -1);
+    sail(2.0, 3.6, 0.35, 1.2, 1);
+    add(new T.SphereGeometry(0.12, 12, 8), lamp, 0, 6.05, 0.2);
+  }
+}
+
+const spray = E.particles(scene, 320, 0.55, '#e8fbff', false);
+const snow = E.particles(scene, 500, 0.28, '#ffffff', true);
+
+const MOODS = {
+  gold: { top: '#245a8c', mid: '#8fb8c9', low: '#ffd3a1', sun: '#ffc080', sunPower: 3.0, elev: 0.28, azim: -0.65, hemiSky: '#8fc3ee', hemiGround: '#31586a', hemi: 0.85, fog: '#b9c6c8', fogNear: 90, fogFar: 330 },
+  aurora: { top: '#020817', mid: '#0b4a4a', low: '#236a63', sun: '#8affd8', sunPower: 1.8, elev: 0.5, azim: 0.6, hemiSky: '#3c8f9c', hemiGround: '#14284a', hemi: 1.0, fog: '#123a45', fogNear: 70, fogFar: 300, stars: 1, exposure: 1.2 },
+  white: { top: '#8aa5b8', mid: '#bccdd6', low: '#e4ecee', sun: '#f4f8ff', sunPower: 1.7, elev: 0.75, azim: 0.4, hemiSky: '#dcebf5', hemiGround: '#5d7784', hemi: 1.1, fog: '#cfdbdf', fogNear: 45, fogFar: 230, exposure: 0.9 },
+};
+
+/* ---------- state ---------- */
+const S = { x: 0, z: 0, h: 0, v: 0, hull: 3, crates: 0, cool: 0, knock: 0 };
+const records = E.load('iceline-best', { score: 0 });
+const score = () => Math.floor(S.z / 2) + S.crates * 100;
+function reset() {
+  Object.assign(S, { x: 0, z: 0, h: 0, v: 0, hull: BOATS[ui ? ui.sel.boat : 'skiff'].hull, crates: 0, cool: 0, knock: 0 });
+  bergs.forEach((b, i) => { placeBerg(b, 36 + i * 8.5); });
+  crates.forEach((c, i) => placeCrate(c, 30 + i * 36));
+  shores.forEach((s) => { s.position.z = s.userData.z0 - 45; });
+}
+
+let ui = null;
+ui = E.ui({
+  key: 'iceline', title: 'Iceline', tagline: 'Thread the fjord between the icebergs and haul in every supply crate you can reach.', startLabel: 'Cast off',
+  groups: [
+    { id: 'boat', label: 'Boat', options: [{ id: 'skiff', name: 'Dart skiff', note: 'fastest, 3 hull' }, { id: 'tug', name: 'Bulldog tug', note: 'slow, 5 hull' }, { id: 'ketch', name: 'Tern ketch', note: 'sharp turns, 3 hull' }] },
+    { id: 'paint', label: 'Hull colour', options: Object.keys(COLORS).map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), swatch: COLORS[id] })) },
+    { id: 'mood', label: 'Sky', options: [{ id: 'gold', name: 'Low sun' }, { id: 'aurora', name: 'Aurora night' }, { id: 'white', name: 'Snowfall' }] },
+  ],
+  hud: [{ id: 'score', label: 'Score' }, { id: 'crates', label: 'Crates' }, { id: 'hull', label: 'Hull' }],
+  buttons: [{ id: 'brake', label: 'SLOW', keys: ['ArrowDown', 'KeyS', 'ShiftLeft'] }, { id: 'boost', label: 'FULL AHEAD', keys: ['ArrowUp', 'KeyW', 'Space'] }],
+  bestText: () => (records.score ? 'Best: ' + records.score : 'No voyages yet'),
+  onChange: (sel, id) => { apply(sel, id); if (id === 'boat' && ui.mode === 'menu') S.hull = BOATS[sel.boat].hull; },
+  onStart: (sel) => { apply(sel); reset(); setTimeout(() => ui.toast('Cast off'), 0); },
+  onMenu: () => reset(),
+});
+function apply(sel, id) {
+  if (!id || id === 'boat') buildBoat(sel.boat);
+  paint.color.set(COLORS[sel.paint]);
+  if (!id || id === 'mood') G.setMood(MOODS[sel.mood]);
+  if (!id || id === 'quality') G.setQuality(sel.quality);
+}
+reset(); apply(ui.sel); G.setShadowArea(42);
+
+function sail(dt) {
+  const b = BOATS[ui.sel.boat], inp = ui.input.poll();
+  const ramp = 1 + Math.min(S.z / 3000, 0.45);
+  let want = b.speed * 0.72 * ramp;
+  if (inp.btn.boost) want = b.speed * ramp;
+  if (inp.btn.brake) want = b.speed * 0.35;
+  S.v = lerp(S.v, want, Math.min(1, dt * 1.1));
+  S.h = clamp(S.h - inp.x * b.turn * dt, -1.15, 1.15);
+  if (Math.abs(inp.x) < 0.1) S.h *= Math.exp(-dt * 0.5);
+  S.x += Math.sin(S.h) * S.v * dt + S.knock * dt;
+  S.z += Math.cos(S.h) * S.v * dt;
+  S.knock *= Math.exp(-dt * 3);
+  S.cool = Math.max(0, S.cool - dt);
+  const lim = WALL - 3;
+  if (Math.abs(S.x) > lim) { S.x = clamp(S.x, -lim, lim); S.h *= Math.exp(-dt * 6); S.v *= Math.exp(-dt); }
+  for (const g of bergs) {
+    const dx = S.x - g.m.position.x, dz = S.z - g.m.position.z;
+    const min = g.r * 0.95 + b.len * 0.6;
+    if (dx * dx + dz * dz > min * min) continue;
+    const d = Math.hypot(dx, dz) || 1;
+    S.x = g.m.position.x + (dx / d) * min;
+    S.z = g.m.position.z + (dz / d) * min;
+    if (!S.cool) {
+      S.hull--; S.cool = 1.6; S.v *= 0.35; S.knock = Math.sign(dx || 1) * 9;
+      ui.toast(S.hull > 0 ? 'Ice strike' : 'Hull breached');
+      E.audio.beep(110, 0.35, 'square', 0.18, 35);
+      for (let i = 0; i < 50; i++) spray.emit(S.x, 0.6, S.z, Math.random() * 10 - 5, Math.random() * 8, Math.random() * 10 - 5, 0.9);
+    }
+  }
+  for (const c of crates) {
+    if (Math.hypot(S.x - c.m.position.x, S.z - c.m.position.z) < 2.6) {
+      S.crates++; E.audio.beep(660, 0.25, 'triangle', 0.16, 1320); ui.toast('+100 crate');
+      placeCrate(c, S.z + 240 + R() * 40);
+    }
+  }
+  E.audio.hum(38 + S.v * 3, ui.sel.boat === 'ketch' ? 0.012 : 0.05);
+}
+
+const camPos = new T.Vector3(0, 6, -12), camAt = new T.Vector3();
+let wasMenu = true, snowAcc = 0;
+E.loop((dt, t) => {
+  time.value = t; G.skyU.time.value = t;
+  const mode = ui.mode;
+  if (mode === 'play') {
+    sail(dt);
+    if (S.hull <= 0) {
+      const sc = score(), best = sc > records.score;
+      if (best) { records.score = sc; E.save('iceline-best', records); }
+      ui.over('Taking on water', 'Score ' + sc + ' with ' + S.crates + ' crates aboard the ' + BOATS[ui.sel.boat].name + '.' + (best ? ' That is your new best.' : ' Best: ' + records.score + '.'));
+    }
+    ui.stat('score', score()); ui.stat('crates', S.crates); ui.stat('hull', '●'.repeat(Math.max(0, S.hull)));
+  }
+  /* recycle the world around the boat */
+  shores.forEach((s) => { if (s.position.z < S.z - 70) s.position.z += SHORE_LEN; });
+  let far = S.z; bergs.forEach((g) => { far = Math.max(far, g.m.position.z); });
+  bergs.forEach((g, i) => {
+    if (g.m.position.z < S.z - 25) { far += 8.5; placeBerg(g, far); }
+    g.m.position.y = waveAt(g.m.position.x, g.m.position.z, t) * 0.35 + g.m.scale.y * 0.18;
+    g.m.rotation.z = Math.sin(t * 0.6 + i) * 0.035;
+  });
+  crates.forEach((c, i) => {
+    if (c.m.position.z < S.z - 20) placeCrate(c, S.z + 250 + R() * 30);
+    c.m.position.y = waveAt(c.m.position.x, c.m.position.z, t) + 0.3;
+    c.m.rotation.set(Math.sin(t + i) * 0.12, t * 0.4 + i, Math.cos(t * 1.3 + i) * 0.12);
+  });
+  const step = 420 / 180;
+  sea.position.set(0, 0, Math.round((S.z + 120) / step) * step);
+  /* float the boat on the same waves as the shader */
+  const hx = Math.sin(S.h), hz = Math.cos(S.h);
+  const front = waveAt(S.x + hx * 2, S.z + hz * 2, t), back = waveAt(S.x - hx * 2, S.z - hz * 2, t);
+  boat.position.set(S.x, (front + back) / 2 - 0.1, S.z);
+  boat.rotation.set(0, S.h, 0);
+  const inp = ui.input;
+  body.rotation.x = -Math.atan2(front - back, 4) - clamp(S.v / 25, 0, 1) * 0.05;
+  body.rotation.z = lerp(body.rotation.z, (mode === 'play' ? inp.x * 0.16 : 0) + Math.sin(t * 1.4) * 0.03, Math.min(1, dt * 4));
+  body.visible = !(S.cool > 0 && Math.floor(t * 12) % 2);
+  if (mode === 'play' && S.v > 4) for (let i = 0; i < 3; i++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    spray.emit(S.x - hx * 2.2 + hz * side * 0.8, boat.position.y + 0.2, S.z - hz * 2.2 - hx * side * 0.8, hz * side * 2.5 + (Math.random() - 0.5), 1 + Math.random() * 2.2, -hx * side * 2.5 - hz * 2, 0.7);
+  }
+  if (mode !== 'pause') {
+    snowAcc += dt * (ui.sel.mood === 'white' ? 120 : 18);
+    for (; snowAcc >= 1; snowAcc--) snow.emit(S.x + Math.random() * 60 - 30, 14, S.z + Math.random() * 60 - 10, Math.random() - 0.5, -2 - Math.random(), -1, 7);
+    spray.update(dt, 9); snow.update(dt, 0);
+  }
+
+  const menu = mode === 'menu' || mode === 'pause';
+  const portrait = camera.aspect < 1;
+  if (menu) {
+    const a = Math.sin(t * 0.18) * 0.7 + 2.5, d = portrait ? 11 : 9;
+    camPos.set(S.x + Math.sin(a) * d, 4.2, S.z + Math.cos(a) * d);
+    camAt.set(S.x, portrait ? -0.8 : 1.4, S.z);
+  } else {
+    const want = new T.Vector3(S.x - Math.sin(S.h) * 4 , portrait ? 8 : 6.2, S.z - (portrait ? 12.5 : 11));
+    if (wasMenu) camPos.copy(want); else camPos.lerp(want, Math.min(1, dt * 4));
+    camPos.z = want.z;
+    camAt.set(S.x + Math.sin(S.h) * 5, 1, S.z + 8);
+  }
+  wasMenu = menu;
+  G.frameMenu(menu);
+  camera.position.copy(camPos); camera.lookAt(camAt);
+  G.follow(boat.position);
+  G.render();
+});
+})();
+</script>
+</body>
+</html>

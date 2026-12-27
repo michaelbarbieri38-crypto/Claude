@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sporelight</title>
+<meta name="claude:search" content="Sporelight is a 3D flying game for phones and computers. Pick a moth, dragonfly or bee, then fly through a giant mushroom forest, gathering glowing pollen and weaving past caps and thorn seeds. Translucent wings and mushrooms with soft shadows.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,800&family=Nunito+Sans:wght@400;700&display=swap">
+<link rel="stylesheet" href="ui.css">
+<style>
+  :root { --ink:#f4efff; --panel:#1d1235; --accent:#c6f94f; --on-accent:#17240a; --display:'Fraunces', Georgia, serif; --body:'Nunito Sans', system-ui, sans-serif; }
+  .menu h1 { font-size: clamp(46px, 13.5vw, 88px); font-style: italic; }
+  .meter { position: fixed; z-index: 3; left: 12px; right: 12px; top: calc(72px + env(safe-area-inset-top)); height: 10px; border-radius: 5px; background: rgba(0,0,0,.4); overflow: hidden; pointer-events: none; }
+  .meter i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui"></div>
+<div class="meter" id="meter" hidden role="meter" aria-label="Energy"><i></i></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+'use strict';
+if (!window.THREE || !window.E) return document.body.append('The 3D library did not load. Check your connection and reload.');
+const T = THREE, { fbm, noise2, lerp, clamp, smooth, mix } = Object.assign({}, E);
+let G;
+try { G = E.init(document.getElementById('game')); } catch (e) { return E.fail('This game needs WebGL, which this browser has turned off or does not support.'); }
+const { scene, camera } = G;
+
+/* ---------- textures ---------- */
+const mossMaps = E.maps({ size: 512, bump: 4, repeat: 24,
+  height: (u, v) => fbm(u * 8, v * 8, 4, 3, 8) * 0.6 + fbm(u * 48, v * 48, 3, 4, 48) * 0.4,
+  color: (h, u, v) => mix(mix([22, 45, 40], [92, 140, 62], clamp((h - 0.3) * 2, 0, 1)), [96, 62, 98], smooth(0.52, 0.72, fbm(u * 3, v * 3, 3, 9, 3))),
+  rough: (h, u, v) => 0.95 - 0.55 * smooth(0.62, 0.8, fbm(u * 12, v * 12, 3, 14, 12)) });
+const capMaps = E.maps({ size: 256, bump: 2.4, repeat: 1,
+  height: (u, v) => { const s = smooth(0.62, 0.72, fbm(u * 10, v * 7, 3, 23, 10)); return fbm(u * 24, v * 16, 3, 24, 0) * 0.25 + s * 0.6; },
+  color: (h) => mix([214, 214, 214], [255, 252, 225], smooth(0.35, 0.7, h)),
+  rough: (h) => 0.3 + h * 0.45 });
+const stemMaps = E.maps({ size: 256, bump: 2.5, repeat: 1,
+  height: (u, v) => fbm(u * 40, v * 4, 4, 26, 0),
+  color: (h) => mix([150, 122, 130], [250, 236, 214], clamp((h - 0.25) * 1.8, 0, 1)),
+  rough: (h) => 0.9 - h * 0.25 });
+const fuzzMaps = E.maps({ size: 128, bump: 3, repeat: 2,
+  height: (u, v) => fbm(u * 32, v * 32, 3, 44, 32), color: (h) => mix([170, 170, 170], [255, 255, 255], h), rough: () => 0.85 });
+
+/* ---------- ground ---------- */
+const groundGeo = new T.PlaneGeometry(240, 240, 1, 1);
+groundGeo.rotateX(-Math.PI / 2);
+const ground = E.mesh(groundGeo, E.mat(mossMaps), 0, 0, 0, scene, false);
+
+/* ---------- mushrooms ---------- */
+const profile = [[0.001, 0.5], [0.25, 0.48], [0.55, 0.4], [0.8, 0.25], [0.96, 0.07], [1, -0.03], [0.94, -0.07], [0.6, 0.0], [0.14, 0.05]].map((p) => new T.Vector2(p[0], p[1]));
+const capGeo = new T.LatheGeometry(profile.slice().reverse(), 40);
+const stemGeo = new T.CylinderGeometry(0.7, 1, 1, 16, 6);
+stemGeo.translate(0, 0.5, 0);
+{ const p = stemGeo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) * (1 + 0.35 * Math.pow(1 - y, 4))); p.setZ(i, p.getZ(i) * (1 + 0.35 * Math.pow(1 - y, 4))); } stemGeo.computeVertexNormals(); }
+const gillGeo = new T.BoxGeometry(0.8, 0.05, 0.012);
+gillGeo.translate(0.52, 0.0, 0);
+const capMats = ['#ff5470', '#9a6bff', '#ffa13d', '#2fd8c0'].map((c) =>
+  E.sss(E.mat(capMaps, { color: c, side: T.DoubleSide }), { color: c, strength: 2.0, power: 2.4, wrap: 0.7, glow: 0.14 }));
+const stemMat = E.sss(E.mat(stemMaps), { color: '#ffb98a', strength: 1.1, power: 3 });
+const gillMat = E.sss(new T.MeshStandardMaterial({ color: '#ffe3c2', roughness: 0.8 }), { color: '#ff9e6b', strength: 1.2, glow: 0.18 });
+
+const R = E.rng(31);
+function makeShroom(i) {
+  const g = new T.Group();
+  const stem = E.mesh(stemGeo, stemMat, 0, 0, 0, g);
+  const head = new T.Group(); g.add(head);
+  E.mesh(capGeo, capMats[i % 4], 0, 0, 0, head);
+  const gills = new T.InstancedMesh(gillGeo, gillMat, 36), o = new T.Object3D();
+  for (let k = 0; k < 36; k++) { o.rotation.set(0, k / 36 * Math.PI * 2, 0); o.updateMatrix(); gills.setMatrixAt(k, o.matrix); }
+  gills.frustumCulled = false;
+  head.add(gills);
+  scene.add(g);
+  return { g, stem, head, h: 10, cr: 4, sr: 1 };
+}
+const shrooms = Array.from({ length: 40 }, (_, i) => makeShroom(i));
+function placeShroom(m, z, side) {
+  m.h = 4 + R() * 19;
+  m.cr = 2.2 + R() * 3.6;
+  m.sr = 0.35 + m.cr * 0.14;
+  const x = side ? side * (24 + R() * 22) : (R() * 2 - 1) * 22;
+  m.g.position.set(x, 0, z);
+  m.stem.scale.set(m.sr, m.h, m.sr);
+  m.head.position.y = m.h;
+  m.head.scale.set(m.cr, m.cr * (0.8 + R() * 0.6), m.cr);
+  m.head.rotation.set((R() - 0.5) * 0.18, R() * 6, (R() - 0.5) * 0.18);
+}
+
+/* grass, instanced and recycled with the ground */
+const bladeGeo = new T.ConeGeometry(0.09, 1.6, 4, 3);
+bladeGeo.translate(0, 0.8, 0);
+{ const p = bladeGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + p.getY(i) * p.getY(i) * 0.18); bladeGeo.computeVertexNormals(); }
+const grassList = [];
+for (let c = 0; c < 130; c++) {
+  const cx = (R() - 0.5) * 90, cz = R() * 80;
+  for (let k = 0; k < 7; k++) grassList.push({ x: cx + R() * 1.5, y: 0, z: cz + R() * 1.5, s: 0.6 + R(), ry: R() * 6, rx: (R() - 0.5) * 0.5 });
+}
+const grassMat = E.sss(new T.MeshStandardMaterial({ color: '#3f8f66', roughness: 0.6 }), { color: '#aaf06a', strength: 1.5, power: 2.5 });
+const meadows = [0, 1, 2].map(() => E.instances(bladeGeo, grassMat, grassList, scene, false));
+
+/* ---------- pollen and thorn seeds ---------- */
+const orbMat = E.sss(new T.MeshStandardMaterial({ color: '#f4ff9a', emissive: '#b8ff30', emissiveIntensity: 1.8, roughness: 0.3, normalMap: fuzzMaps.normalMap }), { color: '#eaff70', strength: 1, glow: 0.4 });
+const orbGeo = new T.IcosahedronGeometry(0.55, 2);
+const orbs = Array.from({ length: 36 }, () => E.mesh(orbGeo, orbMat, 0, 0, 0, scene, false));
+const thornMat = new T.MeshStandardMaterial({ color: '#4a1630', roughness: 0.35, metalness: 0.3, emissive: '#ff2a5a', emissiveIntensity: 0.22, normalMap: fuzzMaps.normalMap });
+const spike = new T.ConeGeometry(0.17, 1.1, 6); spike.translate(0, 0.9, 0);
+const thorns = Array.from({ length: 16 }, () => {
+  const g = new T.Group();
+  E.mesh(new T.IcosahedronGeometry(0.55, 1), thornMat, 0, 0, 0, g);
+  const dirs = new T.IcosahedronGeometry(1, 0).attributes.position, seen = new Set(), up = new T.Vector3(0, 1, 0);
+  for (let i = 0; i < dirs.count; i++) {
+    const v = new T.Vector3().fromBufferAttribute(dirs, i).normalize(), key = v.toArray().map((n) => n.toFixed(2)).join();
+    if (seen.has(key)) continue; seen.add(key);
+    E.mesh(spike, thornMat, 0, 0, 0, g).quaternion.setFromUnitVectors(up, v);
+  }
+  scene.add(g);
+  return { g, x: 0, y: 0, phase: 0 };
+});
+let orbZ = 0, lane = { x: 0, y: 9 };
+function placeOrb(o) {
+  orbZ += 7;
+  if (R() < 0.18) lane = { x: (R() * 2 - 1) * 17, y: 4 + R() * 15 };
+  lane.x = clamp(lane.x + (R() - 0.5) * 5, -19, 19); lane.y = clamp(lane.y + (R() - 0.5) * 3, 3, 20);
+  o.position.set(lane.x, lane.y, orbZ); o.visible = true;
+}
+function placeThorn(s, z) { s.x = (R() * 2 - 1) * 20; s.y = 3 + R() * 17; s.phase = R() * 6; s.g.position.set(s.x, s.y, z); }
+
+/* ---------- flyers ---------- */
+const FLYERS = {
+  moth: { name: 'Velvet moth', speed: 14, agility: 15, drain: 3.4, flap: 9 },
+  dragonfly: { name: 'Glass dragonfly', speed: 19, agility: 13, drain: 4.4, flap: 34 },
+  bee: { name: 'Honey bee', speed: 13, agility: 12, drain: 2.5, flap: 46 },
+};
+const WINGS = { lilac: '#c49bff', aqua: '#5ff0e0', peach: '#ffb07a', rose: '#ff6fa8', lime: '#c8f56a' };
+function wingTexture(eyes) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(0, 128, 10, 40, 128, 250);
+  g.addColorStop(0, '#9a9a9a'); g.addColorStop(0.55, '#ffffff'); g.addColorStop(1, '#d8d8d8');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = 'rgba(40,20,50,.55)';
+  for (let i = 0; i < 9; i++) {
+    x.lineWidth = 3; x.beginPath(); x.moveTo(0, 128);
+    let px = 0, py = 128; const ty = i * 32;
+    for (let s = 1; s <= 8; s++) { px = s * 32; py = lerp(128, ty, Math.pow(s / 8, 0.8)) + (noise2(i * 3, s, 70) - 0.5) * 18; x.lineTo(px, py); }
+    x.stroke();
+  }
+  if (eyes) [[190, 80, 26], [175, 185, 18]].forEach(([ex, ey, r]) => {
+    [['#321a4a', r], ['#fff6d0', r * 0.62], ['#321a4a', r * 0.34]].forEach(([col, rr]) => { x.fillStyle = col; x.beginPath(); x.arc(ex, ey, rr, 0, 7); x.fill(); });
+  });
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+}
+const eyeTex = wingTexture(true), veinTex = wingTexture(false);
+const wingMat = E.sss(new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.3, transparent: true, opacity: 0.92, normalMap: fuzzMaps.normalMap, normalScale: new T.Vector2(0.2, 0.2) }), { color: '#ffffff', strength: 1.6, power: 2, glow: 0.14 });
+const bodyMat = E.mat(fuzzMaps);
+const darkMat = new T.MeshStandardMaterial({ color: '#241630', roughness: 0.4, metalness: 0.25, normalMap: fuzzMaps.normalMap });
+const eyeMat = new T.MeshStandardMaterial({ color: '#0c0814', roughness: 0.05, metalness: 0.6 });
+const flyer = new T.Group(), flyBody = new T.Group();
+flyer.scale.setScalar(0.72);
+flyer.add(flyBody); scene.add(flyer);
+let wings = [];
+function wingGeo(pts) {
+  const s = new T.Shape();
+  s.moveTo(0, 0); s.splineThru(pts.map((p) => new T.Vector2(p[0], p[1]))); s.lineTo(0, 0);
+  const g = new T.ShapeGeometry(s, 24), uv = g.attributes.uv, p = g.attributes.position;
+  g.computeBoundingBox(); const b = g.boundingBox;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / b.max.x, (p.getY(i) - b.min.y) / (b.max.y - b.min.y));
+  g.rotateX(Math.PI / 2);
+  return g;
+}
+function addWings(pts, y, z, phase, amp) {
+  const g = wingGeo(pts);
+  [1, -1].forEach((side) => {
+    const pivot = new T.Group(); pivot.position.set(side * 0.2, y, z);
+    const m = E.mesh(g, wingMat, 0, 0, 0, pivot); m.scale.x = side;
+    flyBody.add(pivot); wings.push({ pivot, side, phase, amp });
+  });
+}
+function blob(r, sx, sy, sz, y, z, m) { const b = E.mesh(new T.SphereGeometry(r, 24, 16), m, 0, y, z, flyBody); b.scale.set(sx, sy, sz); return b; }
+function buildFlyer(id) {
+  flyBody.clear(); wings = [];
+  wingMat.map = id === 'moth' ? eyeTex : veinTex;
+  wingMat.opacity = id === 'moth' ? 0.95 : 0.72;
+  wingMat.needsUpdate = true;
+  const eyes = (y, z, r, dx) => [-1, 1].forEach((s) => E.mesh(new T.SphereGeometry(r, 16, 12), eyeMat, s * dx, y, z, flyBody));
+  if (id === 'moth') {
+    blob(0.4, 1, 1, 1.3, 0, 0.1, bodyMat); blob(0.34, 1, 1, 2.1, -0.05, -0.8, bodyMat); blob(0.27, 1, 1, 1, 0.08, 0.72, bodyMat);
+    eyes(0.14, 0.9, 0.11, 0.18);
+    addWings([[0.6, 0.9], [2.1, 1.25], [2.6, 0.8], [2.0, 0.0], [0.5, -0.25]], 0.14, 0.2, 0, 0.75);
+    addWings([[0.8, -0.1], [1.7, -0.5], [1.5, -1.45], [0.8, -1.5], [0.2, -0.6]], 0.08, -0.15, 0.6, 0.6);
+    [-1, 1].forEach((s) => { const a = E.mesh(new T.ConeGeometry(0.07, 1.1, 6), darkMat, s * 0.3, 0.45, 1.2, flyBody); a.rotation.set(1.0, 0, -s * 0.5); });
+  } else if (id === 'dragonfly') {
+    blob(0.32, 1, 1, 1.7, 0, 0.2, bodyMat);
+    for (let i = 0; i < 8; i++) blob(0.17 - i * 0.012, 1, 1, 1.6, 0, -0.5 - i * 0.3, i % 2 ? darkMat : bodyMat);
+    blob(0.3, 1.1, 0.95, 0.9, 0.05, 0.85, darkMat); eyes(0.12, 0.98, 0.2, 0.2);
+    addWings([[0.6, 0.35], [2.2, 0.5], [2.8, 0.2], [2.2, -0.15], [0.5, -0.1]], 0.18, 0.4, 0, 0.45);
+    addWings([[0.5, 0.2], [1.9, 0.15], [2.45, -0.3], [1.8, -0.55], [0.4, -0.3]], 0.14, -0.1, 2.1, 0.45);
+  } else {
+    blob(0.45, 1, 0.95, 1.05, 0, 0.25, bodyMat);
+    [0, 1, 2, 3].forEach((i) => blob(0.52 - i * i * 0.035, 1, 0.95, 0.42, -0.02, -0.35 - i * 0.33, i % 2 ? bodyMat : darkMat));
+    blob(0.32, 1, 1, 0.9, 0.08, 0.82, darkMat); eyes(0.16, 1.0, 0.14, 0.2);
+    const st = E.mesh(new T.ConeGeometry(0.09, 0.4, 8), darkMat, 0, -0.02, -1.7, flyBody); st.rotation.x = -Math.PI / 2;
+    addWings([[0.4, 0.4], [1.4, 0.55], [1.75, 0.1], [1.3, -0.3], [0.3, -0.15]], 0.4, 0.2, 0, 0.6);
+    addWings([[0.35, 0.0], [1.0, -0.15], [1.05, -0.65], [0.5, -0.6]], 0.36, 0.0, 0.5, 0.5);
+  }
+}
+
+const motes = E.particles(scene, 420, 0.22, '#ffe9a8', true);
+const burst = E.particles(scene, 160, 0.6, '#d7ff60', true);
+
+const MOODS = {
+  twilight: { top: '#231458', mid: '#7b3f8f', low: '#ff9a86', sun: '#ffbd8a', sunPower: 2.8, elev: 0.42, azim: 0.7, hemiSky: '#9a86ff', hemiGround: '#2c4a44', hemi: 0.9, fog: '#8a5590', fogNear: 45, fogFar: 190 },
+  night: { top: '#040316', mid: '#111a4a', low: '#1f5066', sun: '#8fb8ff', sunPower: 1.3, elev: 0.75, azim: -0.5, hemiSky: '#4658c0', hemiGround: '#12382f', hemi: 0.85, fog: '#122447', fogNear: 35, fogFar: 170, stars: 1, exposure: 1.2 },
+  morning: { top: '#4f9ad8', mid: '#b4e0e0', low: '#fff0c4', sun: '#fff0c0', sunPower: 3.0, elev: 0.6, azim: -0.7, hemiSky: '#c6e6ff', hemiGround: '#47663a', hemi: 0.85, fog: '#cfe3cf', fogNear: 55, fogFar: 210, exposure: 0.9 },
+};
+
+/* ---------- state ---------- */
+const S = { x: 0, y: 9, z: 0, vx: 0, vy: 0, energy: 100, pollen: 0, cool: 0 };
+const records = E.load('sporelight-best', { score: 0 });
+const meter = document.getElementById('meter');
+const score = () => Math.floor(S.z / 4) + S.pollen * 10;
+function reset() {
+  Object.assign(S, { x: 0, y: 9, z: 0, vx: 0, vy: 0, energy: 100, pollen: 0, cool: 0 });
+  shrooms.forEach((m, i) => {
+    const side = i < 22 ? (i % 2 ? 1 : -1) : 0;
+    placeShroom(m, side ? Math.floor(i / 2) * 17 - 10 : 40 + (i - 22) * 11, side);
+  });
+  orbZ = 12; lane = { x: 0, y: 9 };
+  orbs.forEach(placeOrb);
+  thorns.forEach((s, i) => placeThorn(s, 70 + i * 17));
+}
+
+const ui = E.ui({
+  key: 'sporelight', title: 'Sporelight', tagline: 'Fly the giant mushroom forest. Gather glowing pollen to keep your wings beating.', startLabel: 'Take off',
+  groups: [
+    { id: 'flyer', label: 'Flyer', options: [{ id: 'moth', name: 'Velvet moth', note: 'nimble' }, { id: 'dragonfly', name: 'Glass dragonfly', note: 'fast, tires quicker' }, { id: 'bee', name: 'Honey bee', note: 'slow, long range' }] },
+    { id: 'wing', label: 'Wing colour', options: Object.keys(WINGS).map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), swatch: WINGS[id] })) },
+    { id: 'mood', label: 'Forest', options: [{ id: 'twilight', name: 'Twilight' }, { id: 'night', name: 'Glow night' }, { id: 'morning', name: 'Morning' }] },
+  ],
+  hud: [{ id: 'score', label: 'Score' }, { id: 'pollen', label: 'Pollen' }],
+  buttons: [{ id: 'boost', label: 'BOOST', keys: ['Space', 'ShiftLeft'] }],
+  bestText: () => (records.score ? 'Best: ' + records.score : 'No flights yet'),
+  onChange: (sel, id) => apply(sel, id),
+  onStart: (sel) => { apply(sel); reset(); setTimeout(() => ui.toast('Follow the pollen'), 0); },
+  onMenu: () => reset(),
+});
+function apply(sel, id) {
+  if (!id || id === 'flyer') buildFlyer(sel.flyer);
+  const col = new T.Color(WINGS[sel.wing]);
+  wingMat.color.copy(col);
+  wingMat.userData.sss.sssColor.value.copy(col);
+  bodyMat.color.set(sel.flyer === 'bee' ? '#ffbe2e' : sel.flyer === 'moth' ? '#e8d6c4' : WINGS[sel.wing]);
+  if (!id || id === 'mood') G.setMood(MOODS[sel.mood]);
+  if (!id || id === 'quality') G.setQuality(sel.quality);
+}
+reset(); apply(ui.sel); G.setShadowArea(34);
+
+function hurt(msg) {
+  if (S.cool > 0) return;
+  S.cool = 1.4; S.energy -= 18; ui.toast(msg); E.audio.beep(160, 0.3, 'sawtooth', 0.14, 50);
+}
+function fly(dt) {
+  const f = FLYERS[ui.sel.flyer], inp = ui.input.poll();
+  const boost = inp.btn.boost;
+  const speed = f.speed * (boost ? 1.65 : 1) * (1 + Math.min(S.z / 4000, 0.4));
+  /* camera looks toward +z, so screen right is -x */
+  S.vx = lerp(S.vx, -inp.x * f.agility, Math.min(1, dt * 6));
+  S.vy = lerp(S.vy, inp.y * f.agility * 0.8, Math.min(1, dt * 6));
+  S.x = clamp(S.x + S.vx * dt, -22, 22);
+  S.y = clamp(S.y + S.vy * dt, 1.6, 23);
+  S.z += speed * dt;
+  S.cool = Math.max(0, S.cool - dt);
+  S.energy -= f.drain * (boost ? 1.9 : 1) * dt;
+  for (const m of shrooms) {
+    const dz = S.z - m.g.position.z;
+    if (Math.abs(dz) > m.cr + 1) continue;
+    const dx = S.x - m.g.position.x, d = Math.hypot(dx, dz) || 1;
+    const inCap = d < m.cr * 0.92 && S.y > m.h - 0.6 && S.y < m.h + m.head.scale.y * 0.5 * (1 - d / m.cr * 0.5) + 0.5;
+    const inStem = d < m.sr + 0.6 && S.y < m.h;
+    if (inCap) { const above = S.y > m.h + 0.4; S.y = above ? m.h + m.head.scale.y * 0.5 + 0.6 : m.h - 0.8; S.vy = above ? 6 : -6; hurt('Bumped a cap'); }
+    else if (inStem) { S.x = m.g.position.x + (dx >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, Math.pow(m.sr + 0.65, 2) - dz * dz)); hurt('Clipped a stem'); }
+  }
+  for (const s of thorns) if (Math.hypot(S.x - s.g.position.x, S.y - s.g.position.y, S.z - s.g.position.z) < 1.8) hurt('Thorn seed');
+  for (const o of orbs) {
+    if (!o.visible || Math.abs(o.position.z - S.z) > 2) continue;
+    if (Math.hypot(S.x - o.position.x, S.y - o.position.y, S.z - o.position.z) < 2) {
+      o.visible = false; S.pollen++; S.energy = Math.min(100, S.energy + 6);
+      E.audio.beep(600 + (S.pollen % 8) * 70, 0.18, 'sine', 0.16);
+      for (let i = 0; i < 14; i++) burst.emit(o.position.x, o.position.y, o.position.z, Math.random() * 8 - 4, Math.random() * 8 - 4, speed + Math.random() * 6 - 3, 0.5);
+    }
+  }
+  E.audio.hum(ui.sel.flyer === 'bee' ? 150 : ui.sel.flyer === 'moth' ? 55 : 110, boost ? 0.04 : 0.018);
+}
+
+const camPos = new T.Vector3(0, 11, -10), camAt = new T.Vector3();
+let wasMenu = true, moteAcc = 0;
+E.loop((dt, t) => {
+  G.skyU.time.value = t;
+  const mode = ui.mode;
+  if (mode === 'play') {
+    fly(dt);
+    if (S.energy <= 0) {
+      S.energy = 0;
+      const sc = score(), best = sc > records.score;
+      if (best) { records.score = sc; E.save('sporelight-best', records); }
+      ui.over('Wings are tired', 'Score ' + sc + ' with ' + S.pollen + ' pollen gathered by your ' + FLYERS[ui.sel.flyer].name.toLowerCase() + '.' + (best ? ' That is your new best.' : ' Best: ' + records.score + '.'));
+    }
+    ui.stat('score', score()); ui.stat('pollen', S.pollen);
+  }
+  meter.hidden = ui.mode !== 'play';
+  meter.firstChild.style.transform = 'scaleX(' + S.energy / 100 + ')';
+
+  shrooms.forEach((m, i) => {
+    if (m.g.position.z > S.z - 20) return;
+    const side = i < 22 ? (i % 2 ? 1 : -1) : 0;
+    placeShroom(m, m.g.position.z + (side ? 11 * 17 : 18 * 11), side);
+  });
+  orbs.forEach((o, i) => {
+    if (o.position.z < S.z - 6) placeOrb(o);
+    o.scale.setScalar(1 + Math.sin(t * 4 + i) * 0.14);
+    o.rotation.y = t + i;
+  });
+  thorns.forEach((s) => {
+    if (s.g.position.z < S.z - 10) placeThorn(s, s.g.position.z + thorns.length * 17);
+    s.g.position.x = s.x + Math.sin(t * 0.9 + s.phase) * 3;
+    s.g.position.y = s.y + Math.sin(t * 1.4 + s.phase) * 1.2;
+    s.g.rotation.set(t * 0.7 + s.phase, t * 0.5, 0);
+  });
+  const tile = 10;
+  ground.position.z = Math.round((S.z + 80) / tile) * tile;
+  const base = Math.floor(S.z / 80);
+  meadows.forEach((m, i) => { const n = base + i; m.position.z = n * 80; m.scale.x = n % 2 ? -1 : 1; });
+
+  const f = FLYERS[ui.sel.flyer];
+  flyer.position.set(S.x, S.y + Math.sin(t * 2.4) * 0.12, S.z);
+  flyer.rotation.set(-S.vy * 0.03, S.vx * 0.022, -S.vx * 0.04);
+  flyBody.visible = !(S.cool > 0 && Math.floor(t * 12) % 2);
+  wings.forEach((w) => { w.pivot.rotation.z = w.side * (Math.sin(t * f.flap + w.phase) * w.amp + 0.15); });
+
+  if (mode !== 'pause') {
+    moteAcc += dt * 60;
+    for (; moteAcc >= 1; moteAcc--) motes.emit(S.x + Math.random() * 44 - 22, Math.random() * 18 + 0.5, S.z + Math.random() * 55, Math.random() - 0.5, Math.random() * 0.6 - 0.2, Math.random() - 0.5, 5);
+    motes.update(dt, 0); burst.update(dt, 4);
+    if (mode === 'play') motes.emit(S.x, S.y - 0.2, S.z - 1.4, 0, -0.3, 0, 0.7);
+  }
+
+  const menu = mode === 'menu' || mode === 'pause';
+  const portrait = camera.aspect < 1;
+  if (menu) {
+    const a = Math.sin(t * 0.25) * 0.9 + 2.7, d = portrait ? 8 : 7;
+    camPos.set(S.x + Math.sin(a) * d, S.y + 3, S.z + Math.cos(a) * d);
+    camAt.set(S.x, S.y - (portrait ? 2.2 : 0), S.z);
+  } else {
+    const want = new T.Vector3(S.x * 0.92, S.y + 4.2, S.z - (portrait ? 11.5 : 9.5));
+    if (wasMenu) camPos.copy(want); else camPos.lerp(want, Math.min(1, dt * 5));
+    camPos.z = want.z;
+    camAt.set(S.x, S.y + 0.4, S.z + 8);
+  }
+  wasMenu = menu;
+  G.frameMenu(menu);
+  camera.position.copy(camPos); camera.lookAt(camAt);
+  G.follow(flyer.position);
+  G.render();
+});
+})();
+</script>
+</body>
+</html>
