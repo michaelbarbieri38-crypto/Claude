@@ -52,3 +52,16 @@ def test_trade_rate_ignores_skipped_windows():
     calls = iter([True, None, False])
     rate, _, count = pt.trade_rate(windows, lambda w: next(calls))
     assert (rate, count) == (0.5, 2)
+
+
+def test_walk_forward_only_uses_earlier_months():
+    def window(start, up):
+        return {"start": start, "up": up, "reference": 100.0, "quarter_ago": 100.0, "hour_ago": 100.0}
+
+    # "always up" wins January, then loses February.
+    january, february = 1_767_225_600, 1_769_904_000
+    data = [window(january + i, True) for i in range(10)]
+    data += [window(february + i, False) for i in range(10)]
+    (row,), = [pt.walk_forward(data, warm_up=1, least=5)]
+    month, _, before, after, count = row
+    assert (month, before, after, count) == ("2026-02", 1.0, 0.0, 10)

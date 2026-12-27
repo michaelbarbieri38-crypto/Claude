@@ -37,6 +37,16 @@ settled, open a second terminal in the same folder and run:
 
 The file is `.kalshi/btc-prices.csv` in your home folder.
 
+## Practise without an account
+
+    python kalshi_trade.py --live find
+    python simulate.py buy TICKER yes 5
+    python simulate.py status
+    python results_page.py
+
+`--live find` only reads public prices. The simulator uses pretend money and
+sends nothing to Kalshi. The last command prints a file to open in your browser.
+
 ## 6. Practise with play money (needs a demo key)
 
 Sign up for a Kalshi **demo** account and create an API key in its account

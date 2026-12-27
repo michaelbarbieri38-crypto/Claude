@@ -75,7 +75,7 @@ $0.51 plus fee (52.7% needed to break even). "Later" is Aug to Nov, held back:
 | Fade last hour | 52.1% | 51.7% |
 | Control | 53.3% | 52.8% |
 
-**No rule cleared break-even in the later months.** The control is not a
+**None of these first rules cleared break-even in the later months.** The control is not a
 strategy: it picks the side already ahead of the reference price at the open,
 which the real market price would reflect, so the $0.51 assumption does not
 hold for it.
@@ -107,6 +107,21 @@ Four extra rules were added afterwards (the script prints them too). December
 The strong earlier numbers shrank in each later period. None reached 52.7% in
 December (each December figure is uncertain by 2.5 to 4.4 points either way).
 
+**Picking the best past rule each month** (March to November) chose "fade a
+move over 0.4%" every time and won 55.1% on 1,646 trades, above 52.7%. Do not
+rely on it:
+
+| Period | Win rate (95% margin) |
+|---|---|
+| Mar to Jul | 56.6% (3.2) |
+| Aug to Nov | 52.8% (3.9) |
+| Dec 1-26 | 49.9% (4.4) |
+
+The gain is mostly from the earlier months, and the rule was thought up after
+seeing that recent moves tended to reverse. Using closing prices gives similar
+figures (57.7%, 53.8%, 51.0%). It also assumes you could still buy at $0.51
+right after a large move. The price recorder and simulator can check that.
+
 What this cannot tell you:
 
 - There is no history of Kalshi contract prices here, so real entry prices,
@@ -125,6 +140,18 @@ orders. Your computer must stay awake and online. It saves to
 won often enough to pay its price and fee. Expect to need a few weeks: there
 are about 96 markets a day, split across price ranges. It has only been tested
 with made-up data, so check the first few lines of the file after starting it.
+
+## Paper trading simulator
+
+    python3 simulate.py buy TICKER yes 5    # at the current ask, plus fee
+    python3 simulate.py sell TICKER yes 5   # at the current bid, less fee
+    python3 simulate.py status              # settle finished markets
+    python3 simulate.py reset               # back to $100
+    python3 results_page.py                 # writes ~/.kalshi/results.html
+
+It reads live public prices, uses no key and sends no orders. Get a ticker from
+`python3 kalshi_trade.py --live find`, which needs no key for this command. Fills
+assume the quoted price and size are still there. Tested only with made-up data.
 
 ## Tests
 

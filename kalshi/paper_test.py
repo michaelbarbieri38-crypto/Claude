@@ -142,6 +142,38 @@ def report_more(windows, split):
             print(f"  {name:28}{label:8}{rate:6.1%} +/- {margin:.1%}  ({count} trades)")
 
 
+def month_of(w):
+    return datetime.fromtimestamp(w["start"], timezone.utc).strftime("%Y-%m")
+
+
+def walk_forward(windows, warm_up=3, least=500):
+    """Each month, trade whichever rule did best on all earlier months."""
+    rules = {**RULES, **MORE_RULES}
+    months = sorted({month_of(w) for w in windows})
+    rows = []
+    for month in months[warm_up:]:
+        past = [w for w in windows if month_of(w) < month]
+        scores = {name: trade_rate(past, rule) for name, rule in rules.items()}
+        eligible = [name for name, score in scores.items() if score[2] >= least]
+        if not eligible:
+            continue
+        best = max(eligible, key=lambda name: scores[name][0])
+        rate, _, count = trade_rate([w for w in windows if month_of(w) == month], rules[best])
+        rows.append((month, best, scores[best][0], rate, count))
+    return rows
+
+
+def report_walk_forward(windows):
+    print("\nPicking the best past rule each month")
+    rows = walk_forward(windows)
+    for month, name, before, after, count in rows:
+        print(f"  {month}  {name:28}past {before:.1%}  that month {after:.1%}  ({count} trades)")
+    trades = sum(r[4] for r in rows if r[4])
+    if trades:
+        overall = sum(r[3] * r[4] for r in rows if r[4]) / trades
+        print(f"  Overall {overall:.1%} on {trades} trades; break-even {BREAK_EVEN:.1%}")
+
+
 def win_rate(windows, rule):
     wins = sum(rule(w) == w["up"] for w in windows)
     return wins / len(windows), wins, len(windows)
@@ -189,6 +221,7 @@ def main(argv=None):
     split = datetime.strptime(args.split, "%Y-%m").replace(tzinfo=timezone.utc)
     report(windows, split.timestamp())
     report_more(windows, split.timestamp())
+    report_walk_forward(windows)
 
 
 if __name__ == "__main__":
