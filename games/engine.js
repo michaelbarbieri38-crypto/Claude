@@ -556,7 +556,7 @@
     const back = el('button', 'ghost', card, 'Change setup');
 
     let mode = 'menu', live = false, runKey = '';
-    const key = () => sel[cfg.groups[0].id] + '|' + sel.diff;
+    const key = () => sel[cfg.groups[0].id] + '|' + sel.level + '|' + sel.diff;
     const changed = () => key() !== runKey;
     const bank = () => { if (live && cfg.onQuit) cfg.onQuit(); };
     function setMode(m) {

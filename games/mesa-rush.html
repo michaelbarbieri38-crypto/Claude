@@ -50,14 +50,19 @@ const tyreMaps = E.maps({ size: 128, bump: 5, repeat: 1,
 /* ---------- terrain ---------- */
 const SIZE = 520, SEG = 200, CELL = SIZE / SEG, HALF = SIZE / 2;
 const heights = new Float32Array((SEG + 1) * (SEG + 1));
+const WORLDS = {
+  mesa: { amp: 13, freq: 0.016, ripple: 1.6, rocks: 34, mesas: 14, near: 120, agaves: 120, crystals: 40, clock: 1, tint: '#ffffff', shade: '#d98a6a', seed: 77 },
+  dunes: { amp: 24, freq: 0.019, ripple: 0.5, rocks: 5, mesas: 5, near: 150, agaves: 35, crystals: 28, clock: 0.88, tint: '#fff2cf', shade: '#f0c088', seed: 131 },
+  canyon: { amp: 6, freq: 0.016, ripple: 1.2, rocks: 62, mesas: 28, near: 55, agaves: 80, crystals: 60, clock: 1.15, tint: '#e9c4b4', shade: '#b0654e', seed: 209 },
+};
+let W = WORLDS.mesa, worldId = '';
 function rawHeight(x, z) {
   const r = Math.max(Math.abs(x), Math.abs(z));
-  const dunes = fbm(x * 0.016 + 40, z * 0.016 + 40, 4, 7) * 13 - 6;
-  const ripple = fbm(x * 0.07, z * 0.07, 3, 9) * 1.6;
+  const dunes = (fbm(x * W.freq + 40, z * W.freq + 40, 4, 7) - 0.46) * W.amp;
+  const ripple = fbm(x * 0.07, z * 0.07, 3, 9) * W.ripple;
   const basin = smooth(8, 45, Math.hypot(x, z));
   return (dunes + ripple) * basin + smooth(HALF - 55, HALF - 4, r) * 46 * (0.7 + fbm(x * 0.03, z * 0.03, 4, 13) * 0.7);
 }
-for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) heights[j * (SEG + 1) + i] = rawHeight(i * CELL - HALF, j * CELL - HALF);
 function heightAt(x, z) {
   const fx = clamp((x + HALF) / CELL, 0, SEG - 0.001), fz = clamp((z + HALF) / CELL, 0, SEG - 0.001);
   const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, a = j * (SEG + 1) + i, b = a + SEG + 1;
@@ -65,8 +70,10 @@ function heightAt(x, z) {
     ? heights[a] + (heights[a + 1] - heights[a]) * u + (heights[b] - heights[a]) * v
     : heights[b + 1] + (heights[b] - heights[b + 1]) * (1 - u) + (heights[a + 1] - heights[b + 1]) * (1 - v);
 }
-(function buildGround() {
-  const pos = [], uv = [], col = [], idx = [], c = new T.Color(), pale = new T.Color('#ffffff'), red = new T.Color('#d98a6a'), cliff = new T.Color('#a8543a');
+const world = new T.Group();
+scene.add(world);
+function buildGround() {
+  const pos = [], uv = [], col = [], idx = [], c = new T.Color(), pale = new T.Color(W.tint), red = new T.Color(W.shade), cliff = new T.Color('#a8543a');
   for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) {
     const x = i * CELL - HALF, z = j * CELL - HALF, y = heights[j * (SEG + 1) + i];
     pos.push(x, y, z); uv.push(i / SEG, j / SEG);
@@ -82,12 +89,13 @@ function heightAt(x, z) {
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals();
-  E.mesh(g, E.mat(sandMaps, { vertexColors: true }), 0, 0, 0, scene);
-})();
+  E.mesh(g, groundMat, 0, 0, 0, world);
+}
+const groundMat = E.mat(sandMaps, { vertexColors: true });
 
 /* ---------- props ---------- */
 const solids = [];
-const R = E.rng(77);
+let R = E.rng(77);
 function scatter(n, minR, fn) {
   for (let k = 0, made = 0; k < n * 6 && made < n; k++) {
     const x = (R() - 0.5) * (SIZE - 110), z = (R() - 0.5) * (SIZE - 110);
@@ -96,18 +104,20 @@ function scatter(n, minR, fn) {
   }
 }
 const rockMat = E.mat(rockMaps);
+const rockGeos = [0, 1, 2].map((v) => E.rock(1, 4, 0.32, 40 + v, 0.85));
+function buildRocks() {
 [0, 1, 2].forEach((v) => {
   const list = [];
-  scatter(34, 22, (x, z, y) => {
+  scatter(W.rocks, 22, (x, z, y) => {
     const s = 0.7 + Math.pow(R(), 3) * 4;
     list.push({ x, y: y + s * 0.25, z, s, ry: R() * 6, rx: R() * 0.3 });
     solids.push({ x, z, r: s * 0.95, y: y + s * 1.2 });
   });
-  E.instances(E.rock(1, 4, 0.32, 40 + v, 0.85), rockMat, list, scene);
+  E.instances(rockGeos[v], rockMat, list, world);
 });
 /* mesas */
-for (let k = 0; k < 14; k++) {
-  const a = k / 14 * Math.PI * 2 + R() * 0.3, d = 120 + R() * 75, x = Math.cos(a) * d, z = Math.sin(a) * d;
+for (let k = 0; k < W.mesas; k++) {
+  const a = k / W.mesas * Math.PI * 2 + R() * 0.3, d = W.near + R() * (195 - W.near), x = Math.cos(a) * d, z = Math.sin(a) * d;
   const h = 14 + R() * 20, rad = 7 + R() * 9;
   const g = new T.CylinderGeometry(rad * 0.72, rad, h, 40, 14);
   const p = g.attributes.position;
@@ -117,35 +127,45 @@ for (let k = 0; k < 14; k++) {
     p.setXYZ(i, px * s, py, pz * s);
   }
   g.computeVertexNormals();
-  const m = E.mat(rockMaps);
-  m.map = rockMaps.map.clone(); m.map.repeat.set(8, 3); m.map.needsUpdate = true;
-  m.normalMap = rockMaps.normalMap.clone(); m.normalMap.repeat.set(8, 3); m.normalMap.needsUpdate = true;
-  E.mesh(g, m, x, heightAt(x, z) + h / 2 - 2, z, scene);
+  E.mesh(g, mesaMat, x, heightAt(x, z) + h / 2 - 2, z, world);
   solids.push({ x, z, r: rad * 1.02, y: 999 });
 }
+}
+const mesaMat = E.mat(rockMaps);
+mesaMat.map = rockMaps.map.clone(); mesaMat.map.repeat.set(8, 3); mesaMat.map.needsUpdate = true;
+mesaMat.normalMap = rockMaps.normalMap.clone(); mesaMat.normalMap.repeat.set(8, 3); mesaMat.normalMap.needsUpdate = true;
 /* agaves and crystals: translucent, so the sun glows through them */
 const leafMat = E.sss(new T.MeshStandardMaterial({ color: '#5e8f68', roughness: 0.55, normalMap: rockMaps.normalMap, normalScale: new T.Vector2(0.25, 0.25), side: T.DoubleSide }), { color: '#b9e85a', strength: 1.7, power: 3 });
 const leafGeo = new T.ConeGeometry(0.22, 2.2, 8, 4);
 leafGeo.translate(0, 1.1, 0); leafGeo.scale(1.5, 1, 0.45);
-{
+function buildPlants() {
   const list = [];
-  scatter(120, 10, (x, z, y) => {
+  scatter(W.agaves, 10, (x, z, y) => {
     const s = 0.55 + R() * 0.8;
     for (let i = 0; i < 9; i++) {
       const a = i / 9 * Math.PI * 2 + R(), tilt = 0.35 + (i % 3) * 0.33;
       list.push({ x, y: y - 0.1, z, s, rx: Math.cos(a) * tilt, rz: Math.sin(a) * tilt, ry: a });
     }
   });
-  E.instances(leafGeo, leafMat, list, scene);
+  E.instances(leafGeo, leafMat, list, world);
 }
 const crystalMat = E.sss(new T.MeshStandardMaterial({ color: '#ffb13b', roughness: 0.12, metalness: 0.1, flatShading: true }), { color: '#ff7a18', strength: 2.2, power: 2.5, glow: 0.35 });
-{
+const crystalGeo = new T.OctahedronGeometry(1, 0);
+function buildCrystals() {
   const list = [];
-  scatter(40, 16, (x, z, y) => {
+  scatter(W.crystals, 16, (x, z, y) => {
     for (let i = 0; i < 5; i++) list.push({ x: x + (R() - 0.5) * 2, y: y + 0.4, z: z + (R() - 0.5) * 2, sx: 0.35 + R() * 0.3, sy: 0.9 + R() * 1.6, sz: 0.35 + R() * 0.3, rx: (R() - 0.5) * 0.8, rz: (R() - 0.5) * 0.8 });
     solids.push({ x, z, r: 1.2, y: y + 2 });
   });
-  E.instances(new T.OctahedronGeometry(1, 0), crystalMat, list, scene);
+  E.instances(crystalGeo, crystalMat, list, world);
+}
+function useWorld(id) {
+  if (id === worldId) return;
+  worldId = id; W = WORLDS[id]; R = E.rng(W.seed); solids.length = 0;
+  world.children.forEach((m) => { if (m.isInstancedMesh) m.dispose(); });
+  E.dispose(world);
+  for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) heights[j * (SEG + 1) + i] = rawHeight(i * CELL - HALF, j * CELL - HALF);
+  buildGround(); buildRocks(); buildPlants(); buildCrystals();
 }
 
 /* ---------- vehicles ---------- */
@@ -251,14 +271,16 @@ const S = { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, h: 0, steer: 0, gates: 0, tim
 const records = E.records('mesa-rush-best', 'gates');
 const LEVELS = { easy: { start: 45, bonus: 1.35 }, normal: { start: 30, bonus: 1 }, hard: { start: 25, bonus: 0.85 } };
 let run = { diff: 'normal', car: 'buggy' }, wallT = 0;
+const slot = (sel) => (sel.level === 'mesa' ? sel.diff : sel.level + '/' + sel.diff);
 const arrow = document.getElementById('arrow');
 let gateRand = E.rng(5);
 function placeGate() {
-  for (let i = 0; i < 40; i++) {
-    const a = S.h + (gateRand() - 0.5) * 2.4, d = 55 + gateRand() * 45;
+  for (let i = 0; i < 300; i++) {
+    const clear = i < 120 ? 6 : 3;
+    const a = S.h + (gateRand() - 0.5) * (i < 60 ? 2.4 : 6.3), d = 55 + gateRand() * 45;
     let x = S.x + Math.sin(a) * d, z = S.z + Math.cos(a) * d;
     if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 75) { x *= -0.3; z *= -0.3; }
-    if (solids.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 6)) {
+    if (solids.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + clear) && Math.hypot(x - S.x, z - S.z) > 30) {
       gate.position.set(x, heightAt(x, z) - 0.6, z);
       gate.rotation.y = Math.atan2(x - S.x, z - S.z);
       return;
@@ -275,6 +297,7 @@ const ui = E.ui({
   key: 'mesa-rush', title: 'Mesa Rush', tagline: 'Race through the glowing gates before the clock runs out. Every gate buys you more time.', startLabel: 'Drive',
   groups: [
     { id: 'car', label: 'Vehicle', options: [{ id: 'buggy', name: 'Scarab buggy', note: 'balanced' }, { id: 'truck', name: 'Mule truck', note: 'grippy, slower' }, { id: 'quad', name: 'Hornet quad', note: 'fast, slides' }, { id: 'rover', name: 'Beetle rover', note: 'six wheels, steady' }] },
+    { id: 'level', label: 'Level', options: [{ id: 'mesa', name: 'Red Mesa', note: 'the classic' }, { id: 'dunes', name: 'Dune sea', note: 'big jumps' }, { id: 'canyon', name: 'Boulder canyon', note: 'tight and rocky' }] },
     { id: 'paint', label: 'Paint', options: Object.keys(PAINTS).map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), swatch: PAINTS[id] })) },
     { id: 'mood', label: 'Time of day', options: [{ id: 'dusk', name: 'Dusk' }, { id: 'noon', name: 'Noon' }, { id: 'night', name: 'Moonlit' }, { id: 'storm', name: 'Dust storm' }] },
     E.difficulty(),
@@ -282,11 +305,11 @@ const ui = E.ui({
   hud: [{ id: 'time', label: 'Time' }, { id: 'gates', label: 'Gates' }, { id: 'speed', label: 'km/h' }],
   buttons: [{ id: 'brake', label: 'BRAKE', keys: ['ShiftLeft', 'ArrowDown', 'KeyS'] }, { id: 'gas', label: 'GAS', keys: ['ArrowUp', 'KeyW', 'Space'] }],
   ambient: 'wind',
-  bestText: (sel) => (records.best(sel.diff) ? 'Best ' + records.best(sel.diff) + ' gates, ' + records.vehicle(sel.diff, sel.car) + ' in this one' : 'No runs yet'),
-  onQuit: () => records.submit(S.gates, run.diff, run.car),
-  onChange: (sel, id) => apply(sel, id),
-  onStart: (sel) => { run = { diff: sel.diff, car: sel.car }; apply(sel); reset(); ui && ui.toast('Go!'); },
-  onMenu: () => reset(),
+  bestText: (sel) => (records.best(slot(sel)) ? 'Best ' + records.best(slot(sel)) + ' gates, ' + records.vehicle(slot(sel), sel.car) + ' in this one' : 'No runs yet'),
+  onQuit: () => records.submit(S.gates, run.slot, run.car),
+  onChange: (sel, id) => { apply(sel, id); if (id === 'level' && ui.mode === 'menu') { useWorld(sel.level); reset(); } },
+  onStart: (sel) => { run = { diff: sel.diff, car: sel.car, slot: slot(sel) }; apply(sel); useWorld(sel.level); reset(); ui && ui.toast('Go!'); },
+  onMenu: () => { useWorld(ui.sel.level); reset(); },
 });
 function apply(sel, id) {
   if (!id || id === 'car') buildVehicle(sel.car);
@@ -294,7 +317,7 @@ function apply(sel, id) {
   if (!id || id === 'mood') G.setMood(MOODS[sel.mood]);
   if (!id || id === 'quality') G.setQuality(sel.quality);
 }
-reset(); apply(ui.sel);
+useWorld(ui.sel.level); reset(); apply(ui.sel);
 G.setShadowArea(38);
 
 function drive(dt) {
@@ -353,7 +376,7 @@ E.loop((dt, t) => {
     S.time -= dt;
     if (Math.hypot(S.x - gate.position.x, S.z - gate.position.z) < 5.5) {
       S.gates++;
-      const bonus = Math.max(4, 9.5 - S.gates * 0.25) * LEVELS[run.diff].bonus;
+      const bonus = Math.max(4, 9.5 - S.gates * 0.25) * LEVELS[run.diff].bonus * W.clock;
       S.time += bonus;
       ui.toast('+' + bonus.toFixed(0) + ' seconds');
       E.audio.beep(520, 0.3, 'triangle', 0.18, 1040);
@@ -361,8 +384,8 @@ E.loop((dt, t) => {
     }
     if (S.time <= 0) {
       S.time = 0;
-      const newBest = records.submit(S.gates, run.diff, run.car);
-      ui.over('Out of time', 'You cleared ' + S.gates + (S.gates === 1 ? ' gate' : ' gates') + ' in the ' + VEHICLES[ui.sel.car].name + '.' + (newBest ? ' That is your new best.' : ' Best: ' + records.best(run.diff) + '.'), newBest);
+      const newBest = records.submit(S.gates, run.slot, run.car);
+      ui.over('Out of time', 'You cleared ' + S.gates + (S.gates === 1 ? ' gate' : ' gates') + ' in the ' + VEHICLES[ui.sel.car].name + '.' + (newBest ? ' That is your new best.' : ' Best: ' + records.best(run.slot) + '.'), newBest);
     }
     ui.stat('time', Math.ceil(S.time)); ui.stat('gates', S.gates); ui.stat('speed', Math.round(Math.hypot(S.vx, S.vz) * 3.6));
   }

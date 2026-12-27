@@ -76,7 +76,14 @@ function makeShroom(i) {
   scene.add(g);
   return { g, stem, head, h: 10, cr: 4, sr: 1 };
 }
-const shrooms = Array.from({ length: 40 }, (_, i) => makeShroom(i));
+const SIDE = 22;
+const shrooms = Array.from({ length: SIDE + 30 }, (_, i) => makeShroom(i));
+const GROVES = {
+  forest: { mid: 18, gap: 11, thorns: 16, thornGap: 17 },
+  grove: { mid: 30, gap: 7.5, thorns: 14, thornGap: 20 },
+  bramble: { mid: 14, gap: 15, thorns: 30, thornGap: 9 },
+};
+let W = GROVES.forest;
 function placeShroom(m, z, side) {
   m.h = 4 + R() * 19;
   m.cr = 2.2 + R() * 3.6;
@@ -117,7 +124,7 @@ const thornGeo = (() => {
   }
   return E.merge(parts);
 })();
-const thorns = Array.from({ length: 16 }, () => ({ g: E.mesh(thornGeo, thornMat, 0, 0, 0, scene), x: 0, y: 0, phase: 0 }));
+const thorns = Array.from({ length: 30 }, () => ({ g: E.mesh(thornGeo, thornMat, 0, 0, 0, scene), x: 0, y: 0, phase: 0 }));
 let orbZ = 0, lane = { x: 0, y: 9 };
 function placeOrb(o) {
   orbZ += 7;
@@ -239,23 +246,27 @@ const S = { x: 0, y: 9, z: 0, vx: 0, vy: 0, energy: 100, pollen: 0, cool: 0 };
 const records = E.records('sporelight-best', 'score');
 const LEVELS = { easy: { drain: 0.65, reach: 2.9 }, normal: { drain: 1, reach: 2.4 }, hard: { drain: 1.3, reach: 2.0 } };
 let run = { diff: 'normal', flyer: 'moth' };
+const slot = (sel) => (sel.level === 'forest' ? sel.diff : sel.level + '/' + sel.diff);
 const meter = document.getElementById('meter');
 const score = () => Math.floor(S.z / 4) + S.pollen * 10;
 function reset() {
   Object.assign(S, { x: 0, y: 9, z: 0, vx: 0, vy: 0, energy: 100, pollen: 0, cool: 0 });
   shrooms.forEach((m, i) => {
-    const side = i < 22 ? (i % 2 ? 1 : -1) : 0;
-    placeShroom(m, side ? Math.floor(i / 2) * 17 - 10 : 40 + (i - 22) * 11, side);
+    const side = i < SIDE ? (i % 2 ? 1 : -1) : 0;
+    m.g.visible = !!side || i - SIDE < W.mid;
+    placeShroom(m, side ? Math.floor(i / 2) * 17 - 10 : 40 + (i - SIDE) * W.gap, side);
+    if (!m.g.visible) m.g.position.z = -1e5;
   });
   orbZ = 12; lane = { x: 0, y: 9 };
   orbs.forEach(placeOrb);
-  thorns.forEach((s, i) => placeThorn(s, 70 + i * 17));
+  thorns.forEach((s, i) => { s.g.visible = i < W.thorns; placeThorn(s, 70 + i * W.thornGap); if (!s.g.visible) s.g.position.z = -1e5; });
 }
 
 const ui = E.ui({
   key: 'sporelight', title: 'Sporelight', tagline: 'Fly the giant mushroom forest. Gather glowing pollen to keep your wings beating. The farther you go, the hungrier you get.', startLabel: 'Take off',
   groups: [
     { id: 'flyer', label: 'Flyer', options: [{ id: 'moth', name: 'Velvet moth', note: 'nimble' }, { id: 'dragonfly', name: 'Glass dragonfly', note: 'fast, tires quicker' }, { id: 'bee', name: 'Honey bee', note: 'slow, long range' }, { id: 'firefly', name: 'Lantern firefly', note: 'all-rounder' }] },
+    { id: 'level', label: 'Level', options: [{ id: 'forest', name: 'Old forest', note: 'the classic' }, { id: 'grove', name: 'Dense grove', note: 'thick with caps' }, { id: 'bramble', name: 'Bramble run', note: 'thorns everywhere' }] },
     { id: 'wing', label: 'Wing colour', options: Object.keys(WINGS).map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), swatch: WINGS[id] })) },
     { id: 'mood', label: 'Forest', options: [{ id: 'twilight', name: 'Twilight' }, { id: 'night', name: 'Glow night' }, { id: 'morning', name: 'Morning' }, { id: 'autumn', name: 'Autumn' }] },
     E.difficulty(),
@@ -263,11 +274,11 @@ const ui = E.ui({
   hud: [{ id: 'score', label: 'Score' }, { id: 'pollen', label: 'Pollen' }],
   buttons: [{ id: 'boost', label: 'BOOST', keys: ['Space', 'ShiftLeft'] }],
   ambient: 'forest',
-  bestText: (sel) => (records.best(sel.diff) ? 'Best ' + records.best(sel.diff) + ', ' + records.vehicle(sel.diff, sel.flyer) + ' in this one' : 'No flights yet'),
-  onQuit: () => records.submit(score(), run.diff, run.flyer),
-  onChange: (sel, id) => apply(sel, id),
-  onStart: (sel) => { run = { diff: sel.diff, flyer: sel.flyer }; apply(sel); reset(); setTimeout(() => ui.toast('Follow the pollen'), 0); },
-  onMenu: () => reset(),
+  bestText: (sel) => (records.best(slot(sel)) ? 'Best ' + records.best(slot(sel)) + ', ' + records.vehicle(slot(sel), sel.flyer) + ' in this one' : 'No flights yet'),
+  onQuit: () => records.submit(score(), run.slot, run.flyer),
+  onChange: (sel, id) => { apply(sel, id); if (id === 'level' && ui.mode === 'menu') { W = GROVES[sel.level]; reset(); } },
+  onStart: (sel) => { run = { diff: sel.diff, flyer: sel.flyer, slot: slot(sel) }; apply(sel); W = GROVES[sel.level]; reset(); setTimeout(() => ui.toast('Follow the pollen'), 0); },
+  onMenu: () => { W = GROVES[ui.sel.level]; reset(); },
 });
 function apply(sel, id) {
   if (!id || id === 'flyer') buildFlyer(sel.flyer);
@@ -278,7 +289,7 @@ function apply(sel, id) {
   if (!id || id === 'mood') G.setMood(MOODS[sel.mood]);
   if (!id || id === 'quality') G.setQuality(sel.quality);
 }
-reset(); apply(ui.sel); G.setShadowArea(34);
+W = GROVES[ui.sel.level]; reset(); apply(ui.sel); G.setShadowArea(34);
 
 function hurt(msg) {
   if (S.cool > 0) return;
@@ -326,8 +337,8 @@ E.loop((dt, t) => {
     fly(dt);
     if (S.energy <= 0) {
       S.energy = 0;
-      const sc = score(), best = records.submit(sc, run.diff, run.flyer);
-      ui.over('Wings are tired', 'Score ' + sc + ' with ' + S.pollen + ' pollen gathered by your ' + FLYERS[ui.sel.flyer].name.toLowerCase() + '.' + (best ? ' That is your new best.' : ' Best: ' + records.best(run.diff) + '.'), best);
+      const sc = score(), best = records.submit(sc, run.slot, run.flyer);
+      ui.over('Wings are tired', 'Score ' + sc + ' with ' + S.pollen + ' pollen gathered by your ' + FLYERS[ui.sel.flyer].name.toLowerCase() + '.' + (best ? ' That is your new best.' : ' Best: ' + records.best(run.slot) + '.'), best);
     }
     ui.stat('score', score()); ui.stat('pollen', S.pollen);
   }
@@ -335,9 +346,9 @@ E.loop((dt, t) => {
   meter.firstChild.style.transform = 'scaleX(' + S.energy / 100 + ')';
 
   shrooms.forEach((m, i) => {
-    if (m.g.position.z > S.z - 20) return;
-    const side = i < 22 ? (i % 2 ? 1 : -1) : 0;
-    placeShroom(m, m.g.position.z + (side ? 11 * 17 : 18 * 11), side);
+    if (!m.g.visible || m.g.position.z > S.z - 20) return;
+    const side = i < SIDE ? (i % 2 ? 1 : -1) : 0;
+    placeShroom(m, m.g.position.z + (side ? 11 * 17 : W.mid * W.gap), side);
     orbs.forEach(unbury);
   });
   orbs.forEach((o, i) => {
@@ -346,7 +357,8 @@ E.loop((dt, t) => {
     o.rotation.y = t + i;
   });
   thorns.forEach((s) => {
-    if (s.g.position.z < S.z - 10) placeThorn(s, s.g.position.z + thorns.length * 17);
+    if (!s.g.visible) return;
+    if (s.g.position.z < S.z - 10) placeThorn(s, s.g.position.z + W.thorns * W.thornGap);
     s.g.position.x = s.x + Math.sin(t * 0.9 + s.phase) * 3;
     s.g.position.y = s.y + Math.sin(t * 1.4 + s.phase) * 1.2;
     s.g.rotation.set(t * 0.7 + s.phase, t * 0.5, 0);

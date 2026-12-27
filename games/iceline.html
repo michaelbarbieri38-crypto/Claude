@@ -77,7 +77,12 @@ const sea = E.mesh(seaGeo, water, 0, 0, 0, scene, false);
 
 /* ---------- shores ---------- */
 const R = E.rng((Math.random() * 1e9) | 0);
-const WALL = 34;
+const WATERS = {
+  fjord: { wall: 34, gap: 8.5, big: 0.18 },
+  narrows: { wall: 23, gap: 11.5, big: 0.06 },
+  field: { wall: 46, gap: 6, big: 0.26 },
+};
+let W = WATERS.fjord, WALL = W.wall;
 const rockMat = E.mat(cliffMaps, { vertexColors: true });
 const cliffGeos = [0, 1, 2, 3].map((k) => {
   const g = E.rock(1, 5, 0.34, 60 + k, 1.3);
@@ -96,21 +101,27 @@ for (let i = 0; i < 44; i++) {
   const s = 11 + R() * 9;
   m.scale.set(s, s * (0.7 + R() * 0.8), s);
   m.rotation.y = R() * 6;
-  m.userData = { side, z0: Math.floor(i / 2) * 15 };
-  /* push each cliff out until no rock hangs over the water the boat can reach */
+  const off = R() * 9;
+  m.userData = { side, z0: Math.floor(i / 2) * 15, off };
   m.position.set(0, 0, 0); m.updateMatrix();
   const p = m.geometry.attributes.position, v = new T.Vector3();
   let reach = 0;
   for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k).applyMatrix4(m.matrix); if (v.y > -1 && v.y < 10) reach = Math.max(reach, -side * v.x); }
-  m.position.set(side * Math.max(WALL + 9 + R() * 9, WALL + 0.5 + reach), 0, m.userData.z0);
+  m.userData.reach = reach;
+  m.position.z = m.userData.z0;
   shores.push(m);
 }
 const SHORE_LEN = 22 * 15;
+/* stand each cliff off the sailing water, however wide this level is */
+function useWater(id) {
+  W = WATERS[id]; WALL = W.wall;
+  shores.forEach((m) => { const u = m.userData; m.position.x = u.side * Math.max(WALL + 9 + u.off, WALL + 0.5 + u.reach); });
+}
 
 /* ---------- ice, crates ---------- */
 const iceMat = E.sss(E.mat(iceMaps, { flatShading: true, envMapIntensity: 1.2 }), { color: '#36d8e8', strength: 2.4, power: 2.4, distort: 0.5, wrap: 0.8, glow: 0.09 });
 const iceGeos = [0, 1, 2, 3, 4].map((k) => E.rock(1, 3, 0.45, 80 + k, 1));
-const bergs = Array.from({ length: 34 }, (_, i) => {
+const bergs = Array.from({ length: 46 }, (_, i) => {
   const m = E.mesh(iceGeos[i % 5], iceMat, 0, 0, 0, scene);
   return { m, r: 1 };
 });
@@ -122,7 +133,7 @@ const crates = Array.from({ length: 8 }, () => {
   return { m: g };
 });
 function placeBerg(b, z) {
-  const big = R() < 0.18;
+  const big = R() < W.big;
   b.r = big ? 3.5 + R() * 2.5 : 1.3 + R() * 1.7;
   b.m.scale.set(b.r, b.r * (0.8 + R() * (big ? 1.1 : 0.7)), b.r);
   b.m.rotation.set((R() - 0.5) * 0.3, R() * 6, (R() - 0.5) * 0.3);
@@ -229,10 +240,11 @@ const S = { x: 0, z: 0, h: 0, v: 0, hull: 3, crates: 0, cool: 0, knock: 0 };
 const records = E.records('iceline-best', 'score');
 const LEVELS = { easy: { hull: 2, pace: 0.85 }, normal: { hull: 0, pace: 1 }, hard: { hull: -1, pace: 1.15 } };
 let run = { diff: 'normal', boat: 'skiff' };
+const slot = (sel) => (sel.level === 'fjord' ? sel.diff : sel.level + '/' + sel.diff);
 const score = () => Math.floor(S.z / 2) + S.crates * 100;
 function reset() {
   Object.assign(S, { x: 0, z: 0, h: 0, v: 0, hull: BOATS[ui ? ui.sel.boat : 'skiff'].hull + LEVELS[run.diff].hull, crates: 0, cool: 0, knock: 0 });
-  bergs.forEach((b, i) => { placeBerg(b, 36 + i * 8.5); });
+  bergs.forEach((b, i) => { placeBerg(b, 36 + i * W.gap); });
   crates.forEach((c, i) => placeCrate(c, 30 + i * 36));
   shores.forEach((s) => { s.position.z = s.userData.z0 - 45; });
 }
@@ -242,6 +254,7 @@ ui = E.ui({
   key: 'iceline', title: 'Iceline', tagline: 'Thread the fjord between the icebergs and haul in every supply crate you can reach.', startLabel: 'Cast off',
   groups: [
     { id: 'boat', label: 'Boat', options: [{ id: 'skiff', name: 'Dart skiff', note: 'fastest, 3 hull' }, { id: 'tug', name: 'Bulldog tug', note: 'slow, 5 hull' }, { id: 'ketch', name: 'Tern ketch', note: 'sharp turns, 3 hull' }, { id: 'hover', name: 'Puffin hovercraft', note: 'quick, 4 hull' }] },
+    { id: 'level', label: 'Level', options: [{ id: 'fjord', name: 'Open fjord', note: 'the classic' }, { id: 'narrows', name: 'The narrows', note: 'tight walls' }, { id: 'field', name: 'Ice field', note: 'wide and crowded' }] },
     { id: 'paint', label: 'Hull colour', options: Object.keys(COLORS).map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), swatch: COLORS[id] })) },
     { id: 'mood', label: 'Sky', options: [{ id: 'gold', name: 'Low sun' }, { id: 'aurora', name: 'Aurora night' }, { id: 'white', name: 'Snowfall' }, { id: 'rose', name: 'Rose dawn' }] },
     E.difficulty(),
@@ -249,11 +262,11 @@ ui = E.ui({
   hud: [{ id: 'score', label: 'Score' }, { id: 'crates', label: 'Crates' }, { id: 'hull', label: 'Hull' }],
   buttons: [{ id: 'brake', label: 'SLOW', keys: ['ArrowDown', 'KeyS', 'ShiftLeft'] }, { id: 'boost', label: 'FULL AHEAD', keys: ['ArrowUp', 'KeyW', 'Space'] }],
   ambient: 'water',
-  bestText: (sel) => (records.best(sel.diff) ? 'Best ' + records.best(sel.diff) + ', ' + records.vehicle(sel.diff, sel.boat) + ' in this one' : 'No voyages yet'),
-  onQuit: () => records.submit(score(), run.diff, run.boat),
-  onChange: (sel, id) => { apply(sel, id); if (id === 'boat' && ui.mode === 'menu') S.hull = BOATS[sel.boat].hull; },
-  onStart: (sel) => { run = { diff: sel.diff, boat: sel.boat }; apply(sel); reset(); setTimeout(() => ui.toast('Cast off'), 0); },
-  onMenu: () => reset(),
+  bestText: (sel) => (records.best(slot(sel)) ? 'Best ' + records.best(slot(sel)) + ', ' + records.vehicle(slot(sel), sel.boat) + ' in this one' : 'No voyages yet'),
+  onQuit: () => records.submit(score(), run.slot, run.boat),
+  onChange: (sel, id) => { apply(sel, id); if (id === 'level' && ui.mode === 'menu') { useWater(sel.level); reset(); } if (id === 'boat' && ui.mode === 'menu') S.hull = BOATS[sel.boat].hull; },
+  onStart: (sel) => { run = { diff: sel.diff, boat: sel.boat, slot: slot(sel) }; apply(sel); useWater(sel.level); reset(); setTimeout(() => ui.toast('Cast off'), 0); },
+  onMenu: () => { useWater(ui.sel.level); reset(); },
 });
 function apply(sel, id) {
   if (!id || id === 'boat') buildBoat(sel.boat);
@@ -261,7 +274,7 @@ function apply(sel, id) {
   if (!id || id === 'mood') G.setMood(MOODS[sel.mood]);
   if (!id || id === 'quality') G.setQuality(sel.quality);
 }
-reset(); apply(ui.sel); G.setShadowArea(42);
+useWater(ui.sel.level); reset(); apply(ui.sel); G.setShadowArea(42);
 
 function sail(dt) {
   const b = BOATS[ui.sel.boat], inp = ui.input.poll();
@@ -309,8 +322,8 @@ E.loop((dt, t) => {
   if (mode === 'play') {
     sail(dt);
     if (S.hull <= 0) {
-      const sc = score(), best = records.submit(sc, run.diff, run.boat);
-      ui.over('Taking on water', 'Score ' + sc + ' with ' + S.crates + ' crates aboard the ' + BOATS[ui.sel.boat].name + '.' + (best ? ' That is your new best.' : ' Best: ' + records.best(run.diff) + '.'), best);
+      const sc = score(), best = records.submit(sc, run.slot, run.boat);
+      ui.over('Taking on water', 'Score ' + sc + ' with ' + S.crates + ' crates aboard the ' + BOATS[ui.sel.boat].name + '.' + (best ? ' That is your new best.' : ' Best: ' + records.best(run.slot) + '.'), best);
     }
     ui.stat('score', score()); ui.stat('crates', S.crates); ui.stat('hull', '●'.repeat(Math.max(0, S.hull)));
   }
@@ -318,7 +331,7 @@ E.loop((dt, t) => {
   shores.forEach((s) => { if (s.position.z < S.z - 70) s.position.z += SHORE_LEN; });
   let far = S.z; bergs.forEach((g) => { far = Math.max(far, g.m.position.z); });
   bergs.forEach((g, i) => {
-    if (g.m.position.z < S.z - 25) { far += 8.5; placeBerg(g, far); }
+    if (g.m.position.z < S.z - 25) { far += W.gap; placeBerg(g, far); }
     g.m.position.y = waveAt(g.m.position.x, g.m.position.z, t) * 0.35 + g.m.scale.y * 0.18;
     g.m.rotation.z = Math.sin(t * 0.6 + i) * 0.035;
   });
