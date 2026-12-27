@@ -1,0 +1,55 @@
+"""Settings. Every field can be overridden by an AUTOTRADER_<NAME> env var."""
+
+import os
+from dataclasses import dataclass, fields
+
+LIVE_PHRASE = "I can lose this money"
+
+
+@dataclass
+class Config:
+    # What it may trade. Nothing is excluded by name or sector.
+    stocks: bool = True          # every tradable US equity and ETF, leveraged/inverse included
+    crypto: bool = True
+    options: bool = True         # long calls/puts on the strongest signals
+    shorting: bool = True
+
+    # Tradability floors: below these, orders rarely fill at a sane price. 0 disables.
+    min_price: float = 1.0
+    min_dollar_volume: float = 2_000_000
+
+    # Signal
+    lookback: int = 126
+    skip: int = 5
+    trend_window: int = 100
+    vol_window: int = 20
+
+    # Sizing, as fractions of account equity
+    positions: int = 15
+    max_position: float = 0.10
+    max_gross: float = 1.00      # 1.0 = no leverage
+    max_short: float = 0.30
+    max_crypto: float = 0.20
+    options_budget: float = 0.05  # total option premium, all of which can go to zero
+    option_positions: int = 3
+    rebalance_band: float = 0.01  # ignore resizes smaller than this
+    slippage: float = 0.005       # limit price offset from last price
+
+    # Circuit breakers
+    max_daily_loss: float = 0.05  # stop opening positions for the day
+    max_drawdown: float = 0.20    # liquidate and stay out
+    peak_since: str = ""          # YYYY-MM-DD; move forward to reset the drawdown breaker
+    stop_file: str = "STOP"       # if this file exists, do nothing
+
+
+def load(env=os.environ) -> Config:
+    values = {}
+    for f in fields(Config):
+        raw = env.get("AUTOTRADER_" + f.name.upper())
+        if raw is None or raw == "":
+            continue
+        if f.type is bool:
+            values[f.name] = raw.lower() in ("1", "true", "yes", "on")
+        else:
+            values[f.name] = f.type(raw)
+    return Config(**values)

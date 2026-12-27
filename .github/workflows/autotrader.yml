@@ -1,0 +1,35 @@
+name: autotrader
+
+on:
+  schedule:
+    - cron: "41 14-20 * * 1-5"  # hourly through the US session
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autotrader
+  cancel-in-progress: false
+
+jobs:
+  trade:
+    # Does nothing until the repository variable AUTOTRADER_ENABLED is set to 1.
+    if: vars.AUTOTRADER_ENABLED == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: autotrader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python -m autotrader once
+        env:
+          ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ALPACA_LIVE: ${{ vars.ALPACA_LIVE }}
+          AUTOTRADER_ACCEPT_LIVE_RISK: ${{ vars.AUTOTRADER_ACCEPT_LIVE_RISK }}
