@@ -40,7 +40,7 @@ async function run(browser, name, device) {
   // Every menu button can be scrolled to and is big enough to hit.
   const small = await page.evaluate(() => [...document.querySelectorAll('#menu button')].filter((b) => b.offsetHeight < 34).map((b) => b.textContent));
   check(!small.length, 'menu buttons too small: ' + small);
-  await page.evaluate(() => { DG.ui.setup.theme = 'village'; DG.ui.setup.enemy = 'cantons'; DG.ui.setup.tutorial = false; localStorage.setItem('deadground.coached', 'true'); });
+  await page.evaluate(() => { DG.ui.setup.theme = 'village'; DG.ui.setup.enemy = 'cantons'; });
   await page.locator('#start').tap();
   await page.waitForTimeout(600);
 
@@ -94,7 +94,8 @@ async function run(browser, name, device) {
   // Hold, then drag, to box-select everyone.
   await page.evaluate(() => DG.ui.select([]));
   f = await focus();
-  await drag([30, layout.top.b + 8], [vp.width - 110, layout.squads.y - 8], 450);
+  const side = vp.width > vp.height ? 110 : 8;
+  await drag([8, layout.top.b + 8], [vp.width - side, layout.squads.y - 8], 450);
   sel = await page.evaluate(() => DG.app.view.selected.size);
   check(sel >= 2, `box select picked ${sel}`);
 
@@ -149,7 +150,7 @@ async function perf(browser, rate) {
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
   await page.goto('file://' + path.resolve(__dirname, '../dist/index.html'));
-  await page.evaluate(() => { DG.ui.setup.theme = 'town'; DG.ui.setup.enemy = 'cantons'; DG.ui.setup.faction = 'cantons'; localStorage.setItem('deadground.coached', 'true'); });
+  await page.evaluate(() => { DG.ui.setup.theme = 'town'; DG.ui.setup.enemy = 'cantons'; DG.ui.setup.faction = 'cantons'; });
   await page.locator('#start').tap();
   await page.evaluate(() => {
     const g = DG.app.game, ai = DG.createAI(g, 0);

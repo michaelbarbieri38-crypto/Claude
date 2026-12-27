@@ -6,7 +6,7 @@ const path = require('path');
 const root = __dirname;
 const files = [
   ...['rng', 'data', 'map', 'path', 'sim', 'combat', 'ai'].map((f) => `src/sim/${f}.js`),
-  ...['render', 'audio', 'input', 'main'].map((f) => `src/ui/${f}.js`),
+  ...['render', 'audio', 'input', 'tutorial', 'main'].map((f) => `src/ui/${f}.js`),
 ];
 const bundle = files.map((f) => `// ---- ${f}\n${fs.readFileSync(path.join(root, f), 'utf8')}`).join('\n');
 if (bundle.includes('</script')) throw new Error('A source file contains "</script", which would break the page.');

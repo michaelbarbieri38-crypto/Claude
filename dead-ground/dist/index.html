@@ -38,6 +38,12 @@
   #minimap { position: fixed; right: 6px; top: calc(env(safe-area-inset-top) + 68px); width: 78px; height: 114px; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; touch-action: none; opacity: .92; }
   #toast { position: fixed; left: 8px; right: 92px; top: calc(env(safe-area-inset-top) + 68px); background: rgba(12,14,10,.88); border-left: 3px solid #c8b45a; border-radius: 6px; padding: 7px 10px; font-size: 13px; opacity: 0; transform: translateY(-6px); transition: .2s; pointer-events: none; }
   #toast.show { opacity: 1; transform: none; }
+  #lesson { position: fixed; left: 8px; right: 92px; top: calc(env(safe-area-inset-top) + 68px); background: rgba(30,34,14,.96); border: 1px solid #e3c65a; border-radius: 10px; padding: 8px 10px; display: none; font-size: 13.5px; }
+  #lesson.show { display: block; }
+  #lesson small { display: block; color: #f2d36b; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: 10px; }
+  #lesson div { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+  #lesson button { padding: 6px 10px; font-size: 12px; min-height: 32px; }
+  #hud.lesson #toast { display: none; }
   #banner { position: fixed; left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 190px); display: none; align-items: center; justify-content: space-between; gap: 8px; background: #6a5418; border: 1px solid #e3c65a; border-radius: 10px; padding: 8px 10px; font-weight: 700; }
   #banner.show { display: flex; }
   #banner button { padding: 4px 12px; }
@@ -135,6 +141,11 @@
     #minimap { width: 52px; height: 76px; top: calc(env(safe-area-inset-top) + 40px); }
     #toast { top: calc(env(safe-area-inset-top) + 42px); right: 70px; font-size: 12px; padding: 5px 8px; }
     #banner { bottom: calc(env(safe-area-inset-bottom) + 106px); right: 104px; }
+    #lesson { top: calc(env(safe-area-inset-top) + 40px); right: auto; width: min(360px, 58vw); padding: 4px 8px; font-size: 11.5px; line-height: 1.3; }
+    #lesson small { display: inline; margin-right: 6px; }
+    #lesson p { display: inline; }
+    #lesson div { margin-top: 2px; }
+    #lesson button { min-height: 26px; padding: 2px 8px; font-size: 11px; }
     h1 { font-size: 30px; }
   }
 </style>
@@ -157,6 +168,7 @@
   </div>
   <canvas id="minimap" width="104" height="152"></canvas>
   <div id="toast" role="status"></div>
+  <div id="lesson"><small></small><p></p><div><button id="lessonSkip">Leave tutorial</button><button id="lessonNext">Skip step</button></div></div>
   <div id="pausedTag">PAUSED<small>You can still give orders</small></div>
   <div id="banner"><span id="bannerText"></span><button id="bannerCancel">Cancel</button></div>
   <div id="bottom">
@@ -180,6 +192,7 @@
   <h2>Enemy commander</h2><div class="chips" id="diffChips"></div>
   <h2>Battlefield</h2><div class="chips" id="mapChips"></div>
   <button class="big primary" id="start">Deploy</button>
+  <button class="big" id="tutorialStart">Tutorial (2 minutes)</button>
   <button class="big" id="howto">How to play</button>
   <p id="record"></p>
 </div></section>
@@ -2616,12 +2629,19 @@
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
 
-  const GROUND = ['#56603a', '#5a643d', '#525c37', '#5d663e'];
-
   function paintGround(c, map, x, y) {
     const px = x * TS, py = y * TS;
-    c.fillStyle = GROUND[(hash(x >> 2, y >> 2) * 4) | 0];
-    c.fillRect(px, py, TS, TS);
+    // Smooth patches of light and dark, without visible block edges.
+    const noise = (cx, cy) => {
+      const gx = Math.floor(cx / 5), gy = Math.floor(cy / 5), fx = cx / 5 - gx, fy = cy / 5 - gy;
+      const top = hash(gx, gy) * (1 - fx) + hash(gx + 1, gy) * fx;
+      return top * (1 - fy) + (hash(gx, gy + 1) * (1 - fx) + hash(gx + 1, gy + 1) * fx) * fy;
+    };
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const v = noise(x + i / 4, y + j / 4);
+      c.fillStyle = `rgb(${76 + v * 22 | 0},${86 + v * 20 | 0},${49 + v * 14 | 0})`;
+      c.fillRect(px + i * TS / 4, py + j * TS / 4, TS / 4, TS / 4);
+    }
     for (let i = 0; i < 9; i++) {
       c.fillStyle = hash(x, y, i) > 0.5 ? 'rgba(255,245,200,0.06)' : 'rgba(0,0,0,0.09)';
       c.fillRect(px + hash(x, y, i + 20) * TS, py + hash(x, y, i + 40) * TS, 2 + hash(x, y, i + 60) * 3, 2);
@@ -3481,6 +3501,79 @@
   DG.createInput = createInput;
 })(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
 
+// ---- src/ui/tutorial.js
+// A guided practice fight. Each step waits until the player has actually done it.
+(function (DG) {
+  'use strict';
+
+  function createTutorial(faction) {
+    const enemy = faction === 'cantons' ? 'compact' : 'cantons';
+    const game = DG.createGame({ seed: 7, theme: 'village', factions: [faction, enemy], empty: true, recordEvents: true });
+    const flag = game.points[3];
+    const line = DG.FACTIONS[faction].units[0];
+    const mine = [-3, 3].map((dx) => {
+      const s = DG.spawnSquad(game, 0, line, flag.x - 3 + dx, flag.y + 12);
+      // Tougher than usual, so that a first attempt survives its mistakes.
+      for (const m of s.men) { m.hp *= 1.6; m.maxHp = m.hp; }
+      return s;
+    });
+    game.teams[0].req = 700;
+    let foe = null;
+    let start = null;
+
+    const steps = [
+      { text: 'Tap one of your squads, or its card at the bottom.', done: (app) => app.view.selected.size > 0 },
+      {
+        text: 'Now tap the ground a little way north. Your soldiers will walk there and find cover by themselves.',
+        enter: () => { start = mine.map((s) => ({ x: s.x, y: s.y })); },
+        done: () => mine.some((s, i) => Math.hypot(s.x - start[i].x, s.y - start[i].y) > 3 && !s.moving),
+      },
+      {
+        text: 'Buildings are strong cover. With a squad selected, tap a house to move inside.',
+        done: () => mine.some((s) => s.building >= 0),
+      },
+      {
+        text: 'An enemy band is holding the mill flag. Select your squads (try “All troops”) and tap near the flag. Drive them off.',
+        enter: () => {
+          const other = DG.FACTIONS[enemy].units[0];
+          foe = DG.spawnSquad(game, 1, other, flag.x, flag.y - 1);
+          for (const m of foe.men.splice(4)) m.alive = false;
+        },
+        done: () => !DG.aliveMen(foe) || foe.broken,
+      },
+      { text: 'Keep your soldiers inside the circle until the flag turns your colour.', done: () => flag.owner === 0 },
+      {
+        text: 'Flags earn supply. Tap “+ Recruit” and call up another squad.',
+        done: () => game.teams[0].queue.length > 0 || game.teams[0].stats.recruited > 0,
+      },
+      { text: 'That is the job. In a real battle, hold more flags than the enemy until their morale runs out.', last: true, done: () => false },
+    ];
+
+    const T = {
+      game, step: 0, steps,
+      start() { if (steps[0].enter) steps[0].enter(); },
+      // Returns true when the player has just moved on to a new step.
+      update(app) {
+        // Nobody can lose the practice fight.
+        for (const t of game.teams) t.tickets = DG.RULES.tickets;
+        if (game.time > 600) game.time = 600;
+        const current = steps[T.step];
+        if (!current || !current.done(app)) return false;
+        T.advance();
+        return true;
+      },
+      advance() {
+        if (T.step >= steps.length - 1) return;
+        T.step++;
+        if (steps[T.step].enter) steps[T.step].enter();
+      },
+    };
+    return T;
+  }
+
+  DG.createTutorial = createTutorial;
+})(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
+
 // ---- src/ui/main.js
 // Menus, HUD and the frame loop.
 (function (DG) {
@@ -3498,7 +3591,7 @@
   const app = {
     game: null, ai: null, me: 0, paused: false, speed: 1, acc: 0, last: 0,
     view: { selected: new Set(), box: null, drag: null },
-    targeting: null, moveMode: 'attack', sheet: null, hudTimer: 0, warned: {},
+    targeting: null, moveMode: 'attack', sheet: null, hudTimer: 0, tutorial: null,
   };
   let R, audio;
   const iconCache = {};
@@ -3548,7 +3641,7 @@
     chips($('diffChips'), Object.entries(DG.DIFFICULTY).map(([k, d]) => [k, d.name]), setup.difficulty, (v) => { setup.difficulty = v; renderMenu(); });
     chips($('mapChips'), [['random', 'Random'], ...DG.THEMES.map((t) => [t, t[0].toUpperCase() + t.slice(1)])], setup.theme, (v) => { setup.theme = v; renderMenu(); });
     const rec = store.get('record', { won: 0, lost: 0 });
-    $('record').textContent = rec.won + rec.lost ? `Your record: ${rec.won} won, ${rec.lost} lost` : 'New here? Read “How to play” first.';
+    $('record').textContent = rec.won + rec.lost ? `Your record: ${rec.won} won, ${rec.lost} lost` : 'New here? Start with the tutorial.';
   }
 
   function startMatch(opts) {
@@ -3557,38 +3650,63 @@
     const seed = opts.seed || (Math.random() * 1e9) | 0;
     const ids = Object.keys(DG.FACTIONS);
     const enemy = setup.enemy === 'random' ? ids[Math.floor(Math.random() * ids.length)] : setup.enemy;
-    app.game = DG.createGame({
+    app.tutorial = null;
+    const game = DG.createGame({
       seed, theme: setup.theme, factions: [setup.faction, enemy],
       difficulty: ['normal', setup.difficulty], recordEvents: true,
     });
-    app.ai = DG.createAI(app.game, 1);
+    enterBattle(game, DG.createAI(game, 1));
+    toast(`${DG.FACTIONS[setup.faction].name} vs ${DG.FACTIONS[enemy].name}. Capture and hold the flags.`, 4200);
+  }
+
+  function startTutorial() {
+    store.set('setup', setup);
+    app.tutorial = DG.createTutorial(setup.faction);
+    // The practice enemy just holds its ground: no computer commander.
+    enterBattle(app.tutorial.game, null);
+    app.tutorial.start();
+    showLesson();
+    // Open on the player's own soldiers, not on the base.
+    const own = mySquads();
+    R.cam.x = own.reduce((n, s) => n + s.x, 0) / own.length;
+    R.cam.y = own[0].y - 2;
+    R.clampCamera();
+  }
+
+  function enterBattle(game, ai) {
+    app.game = game;
+    app.ai = ai;
     app.view.selected.clear();
-    app.paused = false; app.speed = 1; app.acc = 0; app.targeting = null; app.moveMode = 'attack'; app.warned = {};
+    app.paused = false; app.speed = 1; app.acc = 0; app.targeting = null; app.moveMode = 'attack';
+    setPaused(false);
     closeSheet();
     screen(null);
+    $('banner').classList.remove('show');
+    $('lesson').classList.remove('show');
+    $('hud').classList.toggle('lesson', !!app.tutorial);
     layout();
     R.setGame(app.game, app.me);
     $('speed').textContent = '1×';
     buildSquadStrip(true);
     updateHud(true);
-    toast(`${DG.FACTIONS[setup.faction].name} vs ${DG.FACTIONS[enemy].name}. Capture and hold the flags.`, 4200);
-    if (!store.get('coached', false)) coach();
   }
 
-  function coach() {
-    const tips = [
-      'Tap one of your squads (or its card below), then tap the ground to send it.',
-      'Drag to scroll, pinch to zoom. Hold, then drag, to box-select.',
-      'Soldiers pick their own cover. Tap a building to garrison it.',
-      'Tap “Recruit” to call up more squads. Flags earn you requisition.',
-    ];
-    let i = 0;
-    const next = () => {
-      if (!app.game || app.game.over || i >= tips.length) { store.set('coached', true); return; }
-      toast(tips[i++], 5200);
-      setTimeout(next, 6200);
-    };
-    setTimeout(next, 4600);
+  function showLesson() {
+    const t = app.tutorial, step = t.steps[t.step];
+    const box = $('lesson');
+    box.querySelector('small').textContent = `Tutorial ${t.step + 1} of ${t.steps.length}`;
+    box.querySelector('p').textContent = step.text;
+    $('lessonNext').textContent = step.last ? 'Play a battle' : 'Skip step';
+    $('lessonSkip').style.display = step.last ? 'none' : '';
+    box.classList.add('show');
+  }
+
+  function leaveTutorial() {
+    app.tutorial = null;
+    app.game = null;
+    $('lesson').classList.remove('show');
+    screen('menu');
+    renderMenu();
   }
 
   let toastTimer = 0;
@@ -4022,12 +4140,13 @@
       let n = 0;
       while (app.acc >= DG.RULES.dt && n++ < 8) {
         for (const s of game.squads) for (const m of s.men) { m.px = m.x; m.py = m.y; }
-        DG.updateAI(game, app.ai);
+        if (app.ai) DG.updateAI(game, app.ai);
         DG.step(game);
         app.acc -= DG.RULES.dt;
       }
       if (n >= 8) app.acc = 0;
     }
+    if (app.tutorial && app.tutorial.update(app)) { audio.play('point'); showLesson(); }
     handleEvents(game.events);
     // Selected squads that died drop out of the selection.
     for (const id of app.view.selected) {
@@ -4075,7 +4194,15 @@
     $('resume').onclick = () => { setPaused(false); screen(null); };
     $('mute').onclick = () => { audio.muted = !audio.muted; store.set('muted', audio.muted); $('mute').textContent = audio.muted ? 'Sound: off' : 'Sound: on'; };
     $('pauseHelp').onclick = () => screen('help');
-    $('quit').onclick = () => { app.game = null; screen('menu'); renderMenu(); };
+    $('quit').onclick = () => { if (app.tutorial) return leaveTutorial(); app.game = null; screen('menu'); renderMenu(); };
+    $('tutorialStart').onclick = () => { audio.unlock(); audio.play('deploy'); startTutorial(); };
+    $('lessonSkip').onclick = leaveTutorial;
+    $('lessonNext').onclick = () => {
+      audio.play('click');
+      if (app.tutorial.steps[app.tutorial.step].last) return leaveTutorial();
+      app.tutorial.advance();
+      showLesson();
+    };
     $('again').onclick = () => startMatch();
     $('toMenu').onclick = () => { app.game = null; screen('menu'); renderMenu(); };
     $('recruit').onclick = () => { audio.unlock(); audio.play('click'); openRecruit(); };
@@ -4118,7 +4245,7 @@
 
   DG.app = app;
   Object.defineProperty(app, 'renderer', { get: () => R });
-  DG.ui = { init, startMatch, select, setup };
+  DG.ui = { init, startMatch, startTutorial, select, setup };
   if (typeof document !== 'undefined') init();
 })(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));
 

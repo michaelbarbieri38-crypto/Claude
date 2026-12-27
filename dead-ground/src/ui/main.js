@@ -14,7 +14,7 @@
   const app = {
     game: null, ai: null, me: 0, paused: false, speed: 1, acc: 0, last: 0,
     view: { selected: new Set(), box: null, drag: null },
-    targeting: null, moveMode: 'attack', sheet: null, hudTimer: 0, warned: {},
+    targeting: null, moveMode: 'attack', sheet: null, hudTimer: 0, tutorial: null,
   };
   let R, audio;
   const iconCache = {};
@@ -64,7 +64,7 @@
     chips($('diffChips'), Object.entries(DG.DIFFICULTY).map(([k, d]) => [k, d.name]), setup.difficulty, (v) => { setup.difficulty = v; renderMenu(); });
     chips($('mapChips'), [['random', 'Random'], ...DG.THEMES.map((t) => [t, t[0].toUpperCase() + t.slice(1)])], setup.theme, (v) => { setup.theme = v; renderMenu(); });
     const rec = store.get('record', { won: 0, lost: 0 });
-    $('record').textContent = rec.won + rec.lost ? `Your record: ${rec.won} won, ${rec.lost} lost` : 'New here? Read “How to play” first.';
+    $('record').textContent = rec.won + rec.lost ? `Your record: ${rec.won} won, ${rec.lost} lost` : 'New here? Start with the tutorial.';
   }
 
   function startMatch(opts) {
@@ -73,38 +73,63 @@
     const seed = opts.seed || (Math.random() * 1e9) | 0;
     const ids = Object.keys(DG.FACTIONS);
     const enemy = setup.enemy === 'random' ? ids[Math.floor(Math.random() * ids.length)] : setup.enemy;
-    app.game = DG.createGame({
+    app.tutorial = null;
+    const game = DG.createGame({
       seed, theme: setup.theme, factions: [setup.faction, enemy],
       difficulty: ['normal', setup.difficulty], recordEvents: true,
     });
-    app.ai = DG.createAI(app.game, 1);
+    enterBattle(game, DG.createAI(game, 1));
+    toast(`${DG.FACTIONS[setup.faction].name} vs ${DG.FACTIONS[enemy].name}. Capture and hold the flags.`, 4200);
+  }
+
+  function startTutorial() {
+    store.set('setup', setup);
+    app.tutorial = DG.createTutorial(setup.faction);
+    // The practice enemy just holds its ground: no computer commander.
+    enterBattle(app.tutorial.game, null);
+    app.tutorial.start();
+    showLesson();
+    // Open on the player's own soldiers, not on the base.
+    const own = mySquads();
+    R.cam.x = own.reduce((n, s) => n + s.x, 0) / own.length;
+    R.cam.y = own[0].y - 2;
+    R.clampCamera();
+  }
+
+  function enterBattle(game, ai) {
+    app.game = game;
+    app.ai = ai;
     app.view.selected.clear();
-    app.paused = false; app.speed = 1; app.acc = 0; app.targeting = null; app.moveMode = 'attack'; app.warned = {};
+    app.paused = false; app.speed = 1; app.acc = 0; app.targeting = null; app.moveMode = 'attack';
+    setPaused(false);
     closeSheet();
     screen(null);
+    $('banner').classList.remove('show');
+    $('lesson').classList.remove('show');
+    $('hud').classList.toggle('lesson', !!app.tutorial);
     layout();
     R.setGame(app.game, app.me);
     $('speed').textContent = '1×';
     buildSquadStrip(true);
     updateHud(true);
-    toast(`${DG.FACTIONS[setup.faction].name} vs ${DG.FACTIONS[enemy].name}. Capture and hold the flags.`, 4200);
-    if (!store.get('coached', false)) coach();
   }
 
-  function coach() {
-    const tips = [
-      'Tap one of your squads (or its card below), then tap the ground to send it.',
-      'Drag to scroll, pinch to zoom. Hold, then drag, to box-select.',
-      'Soldiers pick their own cover. Tap a building to garrison it.',
-      'Tap “Recruit” to call up more squads. Flags earn you requisition.',
-    ];
-    let i = 0;
-    const next = () => {
-      if (!app.game || app.game.over || i >= tips.length) { store.set('coached', true); return; }
-      toast(tips[i++], 5200);
-      setTimeout(next, 6200);
-    };
-    setTimeout(next, 4600);
+  function showLesson() {
+    const t = app.tutorial, step = t.steps[t.step];
+    const box = $('lesson');
+    box.querySelector('small').textContent = `Tutorial ${t.step + 1} of ${t.steps.length}`;
+    box.querySelector('p').textContent = step.text;
+    $('lessonNext').textContent = step.last ? 'Play a battle' : 'Skip step';
+    $('lessonSkip').style.display = step.last ? 'none' : '';
+    box.classList.add('show');
+  }
+
+  function leaveTutorial() {
+    app.tutorial = null;
+    app.game = null;
+    $('lesson').classList.remove('show');
+    screen('menu');
+    renderMenu();
   }
 
   let toastTimer = 0;
@@ -538,12 +563,13 @@
       let n = 0;
       while (app.acc >= DG.RULES.dt && n++ < 8) {
         for (const s of game.squads) for (const m of s.men) { m.px = m.x; m.py = m.y; }
-        DG.updateAI(game, app.ai);
+        if (app.ai) DG.updateAI(game, app.ai);
         DG.step(game);
         app.acc -= DG.RULES.dt;
       }
       if (n >= 8) app.acc = 0;
     }
+    if (app.tutorial && app.tutorial.update(app)) { audio.play('point'); showLesson(); }
     handleEvents(game.events);
     // Selected squads that died drop out of the selection.
     for (const id of app.view.selected) {
@@ -591,7 +617,15 @@
     $('resume').onclick = () => { setPaused(false); screen(null); };
     $('mute').onclick = () => { audio.muted = !audio.muted; store.set('muted', audio.muted); $('mute').textContent = audio.muted ? 'Sound: off' : 'Sound: on'; };
     $('pauseHelp').onclick = () => screen('help');
-    $('quit').onclick = () => { app.game = null; screen('menu'); renderMenu(); };
+    $('quit').onclick = () => { if (app.tutorial) return leaveTutorial(); app.game = null; screen('menu'); renderMenu(); };
+    $('tutorialStart').onclick = () => { audio.unlock(); audio.play('deploy'); startTutorial(); };
+    $('lessonSkip').onclick = leaveTutorial;
+    $('lessonNext').onclick = () => {
+      audio.play('click');
+      if (app.tutorial.steps[app.tutorial.step].last) return leaveTutorial();
+      app.tutorial.advance();
+      showLesson();
+    };
     $('again').onclick = () => startMatch();
     $('toMenu').onclick = () => { app.game = null; screen('menu'); renderMenu(); };
     $('recruit').onclick = () => { audio.unlock(); audio.play('click'); openRecruit(); };
@@ -634,6 +668,6 @@
 
   DG.app = app;
   Object.defineProperty(app, 'renderer', { get: () => R });
-  DG.ui = { init, startMatch, select, setup };
+  DG.ui = { init, startMatch, startTutorial, select, setup };
   if (typeof document !== 'undefined') init();
 })(typeof globalThis.DG === 'object' ? globalThis.DG : (globalThis.DG = {}));

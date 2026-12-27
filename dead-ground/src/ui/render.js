@@ -10,12 +10,19 @@
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
 
-  const GROUND = ['#56603a', '#5a643d', '#525c37', '#5d663e'];
-
   function paintGround(c, map, x, y) {
     const px = x * TS, py = y * TS;
-    c.fillStyle = GROUND[(hash(x >> 2, y >> 2) * 4) | 0];
-    c.fillRect(px, py, TS, TS);
+    // Smooth patches of light and dark, without visible block edges.
+    const noise = (cx, cy) => {
+      const gx = Math.floor(cx / 5), gy = Math.floor(cy / 5), fx = cx / 5 - gx, fy = cy / 5 - gy;
+      const top = hash(gx, gy) * (1 - fx) + hash(gx + 1, gy) * fx;
+      return top * (1 - fy) + (hash(gx, gy + 1) * (1 - fx) + hash(gx + 1, gy + 1) * fx) * fy;
+    };
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const v = noise(x + i / 4, y + j / 4);
+      c.fillStyle = `rgb(${76 + v * 22 | 0},${86 + v * 20 | 0},${49 + v * 14 | 0})`;
+      c.fillRect(px + i * TS / 4, py + j * TS / 4, TS / 4, TS / 4);
+    }
     for (let i = 0; i < 9; i++) {
       c.fillStyle = hash(x, y, i) > 0.5 ? 'rgba(255,245,200,0.06)' : 'rgba(0,0,0,0.09)';
       c.fillRect(px + hash(x, y, i + 20) * TS, py + hash(x, y, i + 40) * TS, 2 + hash(x, y, i + 60) * 3, 2);
