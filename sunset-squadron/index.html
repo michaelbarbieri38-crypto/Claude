@@ -136,10 +136,10 @@ const GUNS = [
   { name: '30MM CANNON', blurb: 'Slow, hits hard, reaches farther', every: 0.26, dmg: 2, range: 900, cone: 0.09 }
 ];
 const MODULES = [
-  { name: 'FLARE POD', blurb: 'Six extra flares' },
-  { name: 'ARMOR PLATE', blurb: '+35% hull, slightly slower' },
-  { name: 'DROP TANK', blurb: 'Boost lasts twice as long' },
-  { name: 'JAMMER', blurb: 'Some enemy missiles lose track' }
+  { name: 'FLARE POD', blurb: 'Six extra flares', flares: 6 },
+  { name: 'ARMOR PLATE', blurb: '+35% hull, slightly slower', hull: 1.35, speed: 0.93 },
+  { name: 'DROP TANK', blurb: 'Boost lasts twice as long', boost: 2 },
+  { name: 'JAMMER', blurb: 'Some enemy missiles lose track', jam: 0.4 }
 ];
 const SLOTS = [['jet', 'JET', JETS], ['msl', 'MISSILES', MISSILES], ['gun', 'GUN', GUNS], ['mod', 'MODULE', MODULES]];
 
@@ -175,14 +175,15 @@ function say(msg, color = '#fff', dur = 1.6) {
   if (texts.length > 3) texts.shift();
 }
 function loadout() {
-  const jet = JETS[pick.jet], weapon = MISSILES[pick.msl], gun = GUNS[pick.gun], mod = MODULES[pick.mod].name;
+  const jet = JETS[pick.jet], weapon = MISSILES[pick.msl], gun = GUNS[pick.gun], m = MODULES[pick.mod], mod = m.name;
   return {
     jet, weapon, gun, mod,
-    maxHp: Math.round(100 * jet.hull * (mod === 'ARMOR PLATE' ? 1.35 : 1)),
-    speed: 200 * jet.speed * (mod === 'ARMOR PLATE' ? 0.93 : 1),
+    maxHp: Math.round(100 * jet.hull * (m.hull || 1)),
+    speed: 200 * jet.speed * (m.speed || 1),
+    jam: m.jam || 0, turnMul: m.turn || 1, gunMul: m.gun || 1, recharge: m.recharge || 1,
     maxMsl: Math.max(2, Math.round(weapon.count * jet.stores)),
-    maxFlr: 5 + (mod === 'FLARE POD' ? 6 : 0),
-    boostTime: mod === 'DROP TANK' ? 6 : 3
+    maxFlr: 5 + (m.flares || 0),
+    boostTime: 3 * (m.boost || 1)
   };
 }
 function newPlayer() {
@@ -374,8 +375,8 @@ function hurt(d, inv = 0.8, force = false) {
 function flyPlayer(dt) {
   const boosting = (held.boost || keys.ShiftLeft || keys.ShiftRight) && player.boost > 0;
   const braking = held.brake || keys.KeyB;
-  player.boost = clamp(player.boost + (boosting ? -dt / player.boostTime : dt / 9), 0, 1);
-  const turn = player.jet.turn * (braking ? 1.35 : 1);
+  player.boost = clamp(player.boost + (boosting ? -dt / player.boostTime : dt * player.recharge / 9), 0, 1);
+  const turn = player.jet.turn * player.turnMul * (braking ? 1.35 : 1);
   player.v = approach(player.v, player.speed * (boosting ? 1.55 : braking ? 0.65 : 1), 160 * dt);
   player.yaw = wrap(player.yaw + stick.x * 1.15 * turn * dt);
   let want = stick.y * 0.95;
@@ -394,7 +395,7 @@ function flyPlayer(dt) {
   }
   const [x, y, z] = player.p;
   if (x > -105 && x < 92 && Math.abs(z) < 275 && y < DECK + 8) { player.p[1] = DECK + 8; player.pitch = 0.5; hurt(12); }
-  else if (x > 45 && x < 82 && z > -40 && z < 64 && y < DECK + 90) { player.p[1] = DECK + 92; player.pitch = 0.4; hurt(20); }
+  else if (x > 40 && x < 86 && z > -47 && z < 70 && y < DECK + 90) { player.p[1] = DECK + 92; player.pitch = 0.4; hurt(20); }
   return { boosting };
 }
 
@@ -433,7 +434,7 @@ function flyEnemy(e, dt, loop) {
   e.fire -= dt;
   if (e.fire <= 0 && aim < 0.4 && dist > 250 && dist < 1500 && hostile.length < (e.ace ? 2 : 1 + loop)) {
     e.fire = (e.ace ? 4 : sortie.fireEvery) * rand(0.8, 1.4) / (1 + loop * 0.2);
-    const jammed = player.mod === 'JAMMER' && Math.random() < 0.4;
+    const jammed = Math.random() < player.jam;
     hostile.push({ p: e.p.slice(), dir: forward(e), t: 0, decoyed: null, jammed }); beepT = 0;
   }
   e.gun -= dt;
@@ -541,6 +542,8 @@ function waveOff(msg, crashed) {
   land.phase = crashed ? 'crash' : 'bolter'; land.t = 0;
   say(msg, '#ff5d5d', 2.2); buzz(crashed ? 200 : 60);
 }
+// the island and mast, padded by the jet's half-span and length
+const hitsIsland = p => p[0] > 41 && p[0] < 86 && p[2] > -47 && p[2] < 70 && p[1] - GEAR < DECK + 84;
 function updateLanding(dt) {
   land.t += dt;
   const p = player.p;
@@ -548,6 +551,9 @@ function updateLanding(dt) {
   if (land.phase === 'bolter') {
     player.pitch = approach(player.pitch, 0.3, dt); player.vel = V.mul(forward(player), player.v);
     player.p = V.mad(p, player.vel, dt);
+    const [bx, by, bz] = player.p;
+    if (bx > -88 && bx < 76 && bz > -264 && bz < 264 && by < DECK + GEAR) player.p[1] = DECK + GEAR;
+    if (hitsIsland(player.p)) return waveOff('CLIPPED THE ISLAND', true);
     if (land.t > 2) startApproach(true);
     return;
   }
@@ -575,10 +581,14 @@ function updateLanding(dt) {
   player.p = next;
   const [x, y, z] = next, wheels = DECK + GEAR;
   if (y < 6) return waveOff('IN THE DRINK', true);
+  if (hitsIsland(next)) return waveOff('CLIPPED THE ISLAND', true);
+  // the nose reaches the stern before the wheels do
+  if (z <= -264 && z + 0.74 * JET > -264 && x > -88 && x < 76 && y < wheels - 1.5) return waveOff('RAMP STRIKE', true);
   const overDeck = z > -264 && z < 264 && x > -88 && x < 76;
   if (overDeck && y <= wheels) {
     if (p[1] < wheels - 1.5) return waveOff('RAMP STRIKE', true);   // came in below deck level
-    if (x > 40) return waveOff('CLIPPED THE ISLAND', true);
+    player.p[1] = wheels;   // the deck is solid
+    if (x > 40) return waveOff('CLIPPED THE ISLAND', true);   // the rollout would run into it
     if (z > -20) return waveOff('BOLTER!', false);
     return touchdown(x, z);
   }
