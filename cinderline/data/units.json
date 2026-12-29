@@ -5,7 +5,9 @@
     "squadSize": 5,
     "speed": 3.0,
     "sight": 14,
-    "radius": 0.28
+    "radius": 0.28,
+    "health": 60,
+    "weapon": "rifle"
   },
   "recon_team": {
     "name": "Recon Team",
@@ -13,7 +15,9 @@
     "squadSize": 3,
     "speed": 3.8,
     "sight": 20,
-    "radius": 0.28
+    "radius": 0.28,
+    "health": 50,
+    "weapon": "carbine"
   },
   "scout_car": {
     "name": "Scout Car",
@@ -22,7 +26,9 @@
     "speed": 6.0,
     "turnRate": 4.5,
     "sight": 18,
-    "radius": 0.8
+    "radius": 0.8,
+    "health": 220,
+    "weapon": "mg"
   },
   "battle_tank": {
     "name": "Battle Tank",
@@ -31,6 +37,18 @@
     "speed": 2.6,
     "turnRate": 1.8,
     "sight": 12,
-    "radius": 1.0
+    "radius": 1.0,
+    "health": 520,
+    "weapon": "cannon"
+  },
+  "rocket_team": {
+    "name": "Rocket Team",
+    "kind": "infantry",
+    "squadSize": 2,
+    "speed": 2.7,
+    "sight": 14,
+    "radius": 0.28,
+    "health": 60,
+    "weapon": "rocket"
   }
 }

@@ -6,6 +6,57 @@ import { build, preview } from 'vite';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 
+/** Centres the camera on an enemy rifle squad and returns where one soldier is drawn. */
+function enemyOnScreen(page) {
+  return page.evaluate(() => {
+    const { world, rig, input } = window.game;
+    const u = [...world.units.values()].find((x) => x.team === 1 && !x.down && x.def.kind === 'infantry');
+    rig.moveTo(u.x, u.y);
+    const p = rig.target.clone().set(u.x, world.grid.level(Math.floor(u.x), Math.floor(u.y)) * 0.55 + 0.4, u.y);
+    return input.toScreen(p);
+  });
+}
+
+/** Attack by right-click, watch a firefight, then finish the battle and start again. */
+async function combat(page) {
+  await page.evaluate(() => {
+    const { world, input } = window.game;
+    world.reset();
+    input.selectAll();
+    world.orderMove([...input.selected], { x: 27, y: 58 });
+    for (let i = 0; i < 400; i++) world.step();
+  });
+  const foe = await enemyOnScreen(page);
+  await page.waitForTimeout(150);
+  await page.mouse.click(foe.x, foe.y, { button: 'right' });
+  assert.ok(await page.evaluate(() => [...window.game.world.squads.values()].some((s) => s.team === 0 && s.attack !== null)), 'right-click attacks');
+  const wounded = await page.evaluate(() => {
+    const { world, rig } = window.game;
+    for (let i = 0; i < 1200; i++) {
+      world.step();
+      const units = [...world.units.values()];
+      if (i > 200 && units.some((u) => u.down) && units.some((u) => u.suppression > 0.4)) break;
+    }
+    const down = [...world.units.values()].find((u) => u.down);
+    if (down) rig.moveTo(down.x, down.y);
+    return world.units.size;
+  });
+  assert.ok(wounded < 49, 'there were casualties');
+  await page.evaluate(() => window.game.rig.zoomBy(0.7));
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: 'e2e/fight.png' });
+
+  await page.evaluate(() => {
+    const { world } = window.game;
+    for (const u of [...world.units.values()]) if (u.team === 1) world.remove(u);
+  });
+  await page.locator('#result').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#result-title').textContent(), 'VICTORY');
+  await page.locator('#again').click();
+  await page.locator('#result').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.game.world.units.size), 49, 'restart restores everyone');
+}
+
 /** The same game driven only by fingers on an emulated phone. */
 async function phone(url, viewport, name) {
   const context = await browser.newContext({ ...devices['iPhone 13'], viewport });
@@ -78,8 +129,14 @@ async function phone(url, viewport, name) {
   await swipe([[2, 50]], [[w - 2, h - 130]]);
   assert.ok((await selected()) > 1, `${name}: box selects several`);
   await page.locator('#t-all').tap();
-  assert.equal(await selected(), 6, `${name}: all`);
+  assert.equal(await selected(), 7, `${name}: all`);
   await page.screenshot({ path: `e2e/${name}-selected.png` });
+
+  // Tapping an enemy with squads selected orders an attack.
+  const foe = await enemyOnScreen(page);
+  await page.waitForTimeout(100);
+  await page.touchscreen.tap(foe.x, foe.y);
+  assert.ok(await read(() => [...window.game.world.squads.values()].some((s) => s.team === 0 && s.attack !== null)), `${name}: tap attacks`);
   assert.deepEqual(errors, []);
   await context.close();
 }
@@ -105,7 +162,7 @@ try {
   await page.mouse.down();
   await page.mouse.move(1260, 780, { steps: 5 });
   await page.mouse.up();
-  assert.equal(await selected(), 6, 'box selects all squads');
+  assert.equal(await selected(), 7, 'box selects all of your squads and no enemies');
 
   // Right-click moves them.
   const before = await state(() => window.game.world.squadCentre([...window.game.input.selected][0]));
@@ -127,7 +184,7 @@ try {
   await page.keyboard.press('Escape');
   assert.equal(await selected(), 0);
   await page.keyboard.press('Digit1');
-  assert.equal(await selected(), 6, 'control group recall');
+  assert.equal(await selected(), 7, 'control group recall');
 
   // Camera: rotate, zoom, minimap jump.
   await page.keyboard.press('KeyE');
@@ -142,6 +199,7 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'e2e/overview.png' });
 
+  await combat(page);
   assert.deepEqual(errors, []);
   await phone(server.resolvedUrls.local[0], { width: 390, height: 664 }, 'portrait');
   await phone(server.resolvedUrls.local[0], { width: 750, height: 342 }, 'landscape');

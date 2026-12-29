@@ -57,7 +57,7 @@ export class Minimap {
     const sx = canvas.width / world.grid.width;
     const sy = canvas.height / world.grid.height;
     for (const u of world.units.values()) {
-      ctx.fillStyle = selected.has(u.squadId) ? '#7dffb0' : '#ffb45c';
+      ctx.fillStyle = u.down ? '#ff4d4d' : u.team === 1 ? '#c04dff' : selected.has(u.squadId) ? '#7dffb0' : '#ffb45c';
       const s = u.def.kind === 'vehicle' ? 5 : 3;
       ctx.fillRect(u.x * sx - s / 2, u.y * sy - s / 2, s, s);
     }

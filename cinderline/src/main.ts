@@ -2,19 +2,23 @@ import * as THREE from 'three';
 import mapJson from '../data/maps/crossing.json';
 import terrainJson from '../data/terrain.json';
 import unitsJson from '../data/units.json';
+import weaponsJson from '../data/weapons.json';
 import { Input } from './input';
 import { CameraRig } from './render/cameraRig';
+import { Effects } from './render/effects';
 import { buildTerrain } from './render/terrainView';
 import { UnitView } from './render/unitView';
-import { parseMap, parseTerrain, parseUnits } from './sim/data';
+import { PINNED, SUPPRESSED } from './sim/combat';
+import { parseMap, parseTerrain, parseUnits, parseWeapons } from './sim/data';
 import { DT, World } from './sim/world';
 import { Minimap } from './ui/minimap';
+import { StatusOverlay } from './ui/status';
 import './ui/style.css';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const map = parseMap(mapJson);
-const world = new World(map, parseTerrain(terrainJson), parseUnits(unitsJson));
+const world = new World(map, parseTerrain(terrainJson), parseUnits(unitsJson), parseWeapons(weaponsJson));
 
 const canvas = $<HTMLCanvasElement>('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -36,7 +40,8 @@ scene.add(sun, sun.target);
 
 const terrain = buildTerrain(world.grid);
 const unitView = new UnitView(world);
-scene.add(terrain.group, unitView.group);
+const effects = new Effects(world.grid);
+scene.add(terrain.group, unitView.group, effects.group);
 
 const rig = new CameraRig(map.width, map.height);
 rig.moveTo(24, 80);
@@ -58,7 +63,7 @@ window.addEventListener('pointerdown', (e) => {
 }, true);
 const toggleHelp = () => (help.hidden = !help.hidden);
 $('help-toggle').addEventListener('click', toggleHelp);
-$('mapname').textContent = `${map.name} · milestone 1: movement`;
+$('mapname').textContent = `${map.name} · milestone 2: combat`;
 
 const input = new Input(canvas, $('box'), world, rig, unitView, terrain.ground, {
   togglePause: () => (paused = !paused),
@@ -70,7 +75,7 @@ const minimap = new Minimap($<HTMLCanvasElement>('minimap'), world, rig, (x, y) 
 );
 
 const press = (id: string, fn: () => void) => $(id).addEventListener('click', fn);
-press('t-all', () => input.select([...world.squads.keys()]));
+press('t-all', () => input.selectAll());
 press('t-box', () => (input.boxMode = !input.boxMode));
 press('t-none', () => input.selected.clear());
 press('t-stop', () => world.orderStop([...input.selected]));
@@ -78,6 +83,18 @@ press('t-left', () => rig.rotate(-1));
 press('t-right', () => rig.rotate(1));
 press('t-pause', () => (paused = !paused));
 press('t-speed', () => (speedIndex = (speedIndex + 1) % SPEEDS.length));
+
+const status = new StatusOverlay($<HTMLCanvasElement>('status'), world, rig, unitView);
+const result = $('result');
+press('again', () => {
+  world.reset();
+  effects.clear();
+  unitView.reset();
+  input.selected.clear();
+  rig.moveTo(24, 80);
+  paused = false;
+  result.hidden = true;
+});
 
 const squadsEl = $('squads');
 const clock = $('clock');
@@ -90,8 +107,17 @@ function updateHud(): void {
   $('t-speed').textContent = `${SPEEDS[speedIndex]}×`;
   const rows = [...input.selected].map((id) => {
     const s = world.squads.get(id)!;
-    const moving = world.squadUnits(id).some((u) => u.goal);
-    return { id, name: s.def.name, detail: `${s.unitIds.length > 1 ? `${s.unitIds.length} soldiers · ` : ''}${moving ? 'moving' : 'holding'}` };
+    const units = world.squadUnits(id);
+    const able = units.filter((u) => !u.down);
+    const wounded = units.length - able.length;
+    const state = !able.length ? 'bleeding out'
+      : able.some((u) => u.suppression >= PINNED) ? 'pinned'
+      : able.some((u) => u.rescue) ? 'rescuing'
+      : able.some((u) => u.suppression >= SUPPRESSED) ? 'under fire'
+      : able.some((u) => u.targetId !== null) ? 'firing'
+      : able.some((u) => u.goal) ? 'moving' : 'holding';
+    const strength = s.def.squadSize > 1 ? `${able.length}/${s.def.squadSize}` : `${Math.ceil((100 * units[0].hp) / s.def.health)}%`;
+    return { id, name: s.def.name, detail: `${strength}${wounded ? ` · ${wounded} wounded` : ''} · ${state}` };
   });
   const key = JSON.stringify(rows);
   if (key === hudKey) return;
@@ -129,8 +155,16 @@ renderer.setAnimationLoop((now: number) => {
   }
   input.update(dt);
   rig.update(dt);
+  input.prune();
   unitView.update(pending / DT, dt, input.selected);
+  effects.update(world.events, paused ? 0 : dt * SPEEDS[speedIndex]);
   renderer.render(scene, rig.camera);
+  status.draw(pending / DT, input.selected);
+  const outcome = world.outcome();
+  if (outcome && result.hidden) {
+    $('result-title').textContent = outcome === 'won' ? 'VICTORY' : 'DEFEAT';
+    result.hidden = false;
+  }
   minimap.draw(input.selected);
   updateHud();
 });

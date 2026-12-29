@@ -8,6 +8,19 @@ const unitSchema = z.strictObject({
   turnRate: z.number().positive().optional(),
   sight: z.number().positive(),
   radius: z.number().positive(),
+  health: z.number().positive(),
+  weapon: z.string(),
+});
+
+const weaponSchema = z.strictObject({
+  range: z.number().positive(),
+  damage: z.number().positive(),
+  cooldown: z.number().positive(),
+  accuracy: z.number().min(0).max(1),
+  suppression: z.number().min(0),
+  vsInfantry: z.number().min(0),
+  vsVehicle: z.number().min(0),
+  splash: z.number().min(0),
 });
 
 const costSchema = z.number().positive().nullable();
@@ -42,16 +55,31 @@ const mapSchema = z.strictObject({
   height: z.number().int().min(8).max(256),
   seed: z.number().int(),
   features: z.array(featureSchema),
-  spawns: z.array(z.strictObject({ unit: z.string(), x: z.number(), y: z.number() })),
+  spawns: z.array(
+    z.strictObject({
+      unit: z.string(),
+      x: z.number(),
+      y: z.number(),
+      /** 0 is the player. */
+      team: z.union([z.literal(0), z.literal(1)]).optional(),
+      /** Seconds before an enemy squad leaves its post to attack. */
+      attackAfter: z.number().min(0).optional(),
+    }),
+  ),
 });
 
 export type UnitDef = z.infer<typeof unitSchema>;
+export type WeaponDef = z.infer<typeof weaponSchema>;
 export type TerrainDef = z.infer<typeof terrainSchema>;
 export type TerrainTable = Record<TerrainId, TerrainDef>;
 export type MapDef = z.infer<typeof mapSchema>;
 
 export function parseUnits(raw: unknown): Record<string, UnitDef> {
   return z.record(z.string(), unitSchema).parse(raw);
+}
+
+export function parseWeapons(raw: unknown): Record<string, WeaponDef> {
+  return z.record(z.string(), weaponSchema).parse(raw);
 }
 
 export function parseTerrain(raw: unknown): TerrainTable {

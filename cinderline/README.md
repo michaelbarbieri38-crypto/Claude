@@ -11,10 +11,21 @@ npm run smoke   # builds the game and plays it in a headless browser (needs Play
 
 ## Status
 
-**Milestone 1, map and movement: done.** No enemies, combat or fog yet.
+**Milestone 2, combat and cover: done.** Take out the enemy squads across the
+river; their attack force leaves base after 90 seconds. No fog of war yet.
 
-Next: 2 combat and cover AI, 3 destruction, 4 economy and supply, 5 air units,
-6 factions and AI opponent, 7 balance and polish.
+- Soldiers fire on their own when standing still. A move order comes first.
+- Under fire they look for cover nearby. Walls, rocks and buildings stop 60% of
+  hits from that side, forest 30%. Heavy fire pins them flat.
+- A wounded soldier has 30 seconds. A squadmate drags them to cover and revives
+  them; a move order takes priority over rescuing.
+- Buildings, hill crests and deep forest block line of sight.
+
+On screen: red cross = wounded (the ring is time left), yellow chevron = under
+heavy fire, blue dot = in cover.
+
+Next: 3 destruction, 4 economy and supply, 5 air units, 6 factions and AI
+opponent, 7 balance and polish.
 
 ## Controls
 
@@ -22,6 +33,7 @@ Next: 2 combat and cover AI, 3 destruction, 4 economy and supply, 5 air units,
 | --- | --- |
 | Select | Click or drag a box; Shift adds; double-click selects all of a type |
 | Move | Right-click the ground or minimap |
+| Attack | Right-click an enemy (tap it on a touch screen) |
 | Stop | X |
 | Pan | WASD, arrows, screen edge, middle-drag |
 | Zoom / rotate | Wheel / Q and E |
@@ -43,8 +55,9 @@ On phones and tablets:
 | File | Holds |
 | --- | --- |
 | `data/units.json` | Unit stats (placeholders until the factions arrive) |
+| `data/weapons.json` | Range, damage, rate of fire, accuracy, suppression |
 | `data/terrain.json` | Movement cost and colour per terrain; `null` means impassable |
-| `data/maps/crossing.json` | Map layout and starting units |
+| `data/maps/crossing.json` | Map layout, both armies, when enemies attack |
 
 Files are checked on load, so a misspelled stat fails with an error instead of
 being ignored. `src/sim` is the game itself and never touches rendering;

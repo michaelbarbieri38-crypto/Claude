@@ -33,6 +33,12 @@
     { "type": "wall", "x": 52, "y": 60, "w": 1,  "h": 8 },
     { "type": "wall", "x": 54, "y": 30, "w": 9,  "h": 1 },
 
+    { "type": "wall", "x": 18, "y": 37, "w": 5,  "h": 1 },
+    { "type": "wall", "x": 31, "y": 37, "w": 5,  "h": 1 },
+    { "type": "wall", "x": 71, "y": 36, "w": 6,  "h": 1 },
+    { "type": "wall", "x": 17, "y": 58, "w": 4,  "h": 1 },
+    { "type": "wall", "x": 30, "y": 57, "w": 5,  "h": 1 },
+
     { "type": "rocks", "x": 14, "y": 84, "r": 3 },
     { "type": "rocks", "x": 82, "y": 12, "r": 3 },
     { "type": "rocks", "x": 58, "y": 72, "r": 2 }
@@ -42,7 +48,17 @@
     { "unit": "rifle_squad", "x": 24, "y": 84 },
     { "unit": "rifle_squad", "x": 30, "y": 82 },
     { "unit": "recon_team",  "x": 24, "y": 78 },
+    { "unit": "rocket_team", "x": 21, "y": 77 },
     { "unit": "scout_car",   "x": 19, "y": 89 },
-    { "unit": "battle_tank", "x": 29, "y": 89 }
+    { "unit": "battle_tank", "x": 29, "y": 89 },
+
+    { "unit": "rifle_squad", "x": 20, "y": 36, "team": 1 },
+    { "unit": "rifle_squad", "x": 33, "y": 36, "team": 1 },
+    { "unit": "rifle_squad", "x": 58, "y": 29, "team": 1 },
+    { "unit": "rocket_team", "x": 73, "y": 35, "team": 1 },
+    { "unit": "scout_car",   "x": 50, "y": 18, "team": 1 },
+    { "unit": "recon_team",  "x": 50, "y": 12, "team": 1, "attackAfter": 90 },
+    { "unit": "rifle_squad", "x": 66, "y": 10, "team": 1, "attackAfter": 90 },
+    { "unit": "battle_tank", "x": 68, "y": 22, "team": 1, "attackAfter": 90 }
   ]
 }

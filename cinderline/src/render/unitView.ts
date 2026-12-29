@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { coverAt, PINNED, SUPPRESSED } from '../sim/combat';
 import type { Unit, World } from '../sim/world';
 import { groundY } from './terrainView';
 
-const TEAM = '#ffb45c';
+export const TEAM_COLORS = ['#ffb45c', '#b36ae2'];
 const DARK = '#2b3038';
 
 function box(w: number, h: number, d: number, x: number, y: number, z: number, color: string): THREE.BufferGeometry {
@@ -18,23 +19,27 @@ function box(w: number, h: number, d: number, x: number, y: number, z: number, c
 }
 
 /** Original low-poly models, all facing +X. */
-function model(type: string, kind: string): THREE.BufferGeometry {
+function model(type: string, kind: string, team: number): THREE.BufferGeometry {
+  const main = TEAM_COLORS[team];
+  const shade = '#' + new THREE.Color(main).multiplyScalar(0.62).getHexString();
+  const lens = team === 0 ? '#39d0ff' : '#ff4d6d';
   let parts: THREE.BufferGeometry[];
   if (kind === 'infantry') {
-    const armour = type === 'recon_team' ? '#8fd0c4' : TEAM;
+    const armour = type === 'recon_team' ? (team === 0 ? '#8fd0c4' : '#7d86e8') : main;
     parts = [
       box(0.14, 0.26, 0.1, 0, 0.13, -0.08, DARK),
       box(0.14, 0.26, 0.1, 0, 0.13, 0.08, DARK),
       box(0.22, 0.3, 0.32, 0, 0.41, 0, armour),
       box(0.18, 0.18, 0.18, 0.01, 0.66, 0, '#d9dde2'),
-      box(0.05, 0.05, 0.19, 0.11, 0.66, 0, '#39d0ff'),
+      box(0.05, 0.05, 0.19, 0.11, 0.66, 0, lens),
       box(0.46, 0.07, 0.07, 0.2, 0.42, 0.15, DARK),
     ];
+    if (type === 'rocket_team') parts.push(box(0.6, 0.14, 0.14, 0, 0.62, -0.17, '#5c6b4a'));
   } else if (type === 'scout_car') {
     parts = [
-      box(1.5, 0.3, 0.8, 0, 0.42, 0, TEAM),
-      box(0.7, 0.3, 0.7, -0.15, 0.72, 0, '#c98a44'),
-      box(0.08, 0.2, 0.6, 0.22, 0.74, 0, '#39d0ff'),
+      box(1.5, 0.3, 0.8, 0, 0.42, 0, main),
+      box(0.7, 0.3, 0.7, -0.15, 0.72, 0, shade),
+      box(0.08, 0.2, 0.6, 0.22, 0.74, 0, lens),
       box(0.5, 0.08, 0.08, 0.1, 0.96, 0, DARK),
       ...[[-0.52, -0.46], [-0.52, 0.46], [0.52, -0.46], [0.52, 0.46]].map(([x, z]) =>
         box(0.38, 0.38, 0.2, x, 0.21, z, DARK),
@@ -44,10 +49,10 @@ function model(type: string, kind: string): THREE.BufferGeometry {
     parts = [
       box(1.9, 0.4, 0.36, 0, 0.24, -0.52, DARK),
       box(1.9, 0.4, 0.36, 0, 0.24, 0.52, DARK),
-      box(1.7, 0.36, 0.86, 0, 0.5, 0, TEAM),
-      box(0.82, 0.34, 0.7, -0.15, 0.85, 0, '#c98a44'),
+      box(1.7, 0.36, 0.86, 0, 0.5, 0, main),
+      box(0.82, 0.34, 0.7, -0.15, 0.85, 0, shade),
       box(1.15, 0.13, 0.13, 0.7, 0.88, 0, DARK),
-      box(0.22, 0.14, 0.22, -0.3, 1.09, 0, '#39d0ff'),
+      box(0.22, 0.14, 0.22, -0.3, 1.09, 0, lens),
     ];
   }
   return mergeGeometries(parts)!;
@@ -73,13 +78,13 @@ export class UnitView {
     this.group.add(this.rings, this.markers);
   }
 
-  private meshFor(type: string, kind: string): THREE.InstancedMesh {
-    let mesh = this.meshes.get(type);
+  private meshFor(key: string, type: string, kind: string, team: number): THREE.InstancedMesh {
+    let mesh = this.meshes.get(key);
     if (!mesh) {
-      mesh = new THREE.InstancedMesh(model(type, kind), new THREE.MeshLambertMaterial({ vertexColors: true }), 512);
+      mesh = new THREE.InstancedMesh(model(type, kind, team), new THREE.MeshLambertMaterial({ vertexColors: true }), 512);
       mesh.castShadow = true;
       mesh.frustumCulled = false;
-      this.meshes.set(type, mesh);
+      this.meshes.set(key, mesh);
       this.group.add(mesh);
     }
     return mesh;
@@ -92,6 +97,10 @@ export class UnitView {
     return out.set(x, this.heights.get(u.id) ?? groundY(this.world.grid, x, y), y);
   }
 
+  reset(): void {
+    this.heights.clear();
+  }
+
   update(alpha: number, dt: number, selected: Set<number>): void {
     const counts = new Map<string, number>();
     let rings = 0;
@@ -100,22 +109,32 @@ export class UnitView {
     const p = new THREE.Vector3();
     for (const u of this.world.units.values()) {
       const squad = this.world.squads.get(u.squadId)!;
-      const mesh = this.meshFor(squad.type, u.def.kind);
+      const key = `${squad.type}:${u.team}`;
+      const mesh = this.meshFor(key, squad.type, u.def.kind, u.team);
       const target = groundY(this.world.grid, u.x, u.y);
       const h = this.heights.get(u.id) ?? target;
       this.heights.set(u.id, h + (target - h) * Math.min(1, dt * 12));
       this.position(u, alpha, p);
 
-      const i = counts.get(squad.type) ?? 0;
-      counts.set(squad.type, i + 1);
+      const i = counts.get(key) ?? 0;
+      counts.set(key, i + 1);
       o.position.copy(p);
-      o.rotation.set(0, -u.heading, 0);
+      o.rotation.set(0, -u.heading, 0, 'YXZ');
       o.scale.setScalar(1);
+      if (u.down) {
+        // Lying on their back.
+        o.rotation.z = Math.PI / 2;
+        o.position.y += 0.12;
+      } else if (u.def.kind === 'infantry' && !u.moving) {
+        if (u.suppression >= PINNED) o.scale.y = 0.45;
+        else if (u.suppression >= SUPPRESSED || (u.threat && u.threatAge < 6 && coverAt(this.world.grid, u, u.threat) > 0)) o.scale.y = 0.7;
+      }
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
 
       if (!selected.has(u.squadId)) continue;
-      o.position.y += 0.04;
+      o.position.copy(p).y += 0.04;
+      o.rotation.set(0, 0, 0);
       o.scale.setScalar(u.def.kind === 'vehicle' ? u.def.radius * 1.35 : 0.36);
       o.updateMatrix();
       this.rings.setMatrixAt(rings++, o.matrix);
@@ -126,8 +145,8 @@ export class UnitView {
         this.markers.setMatrixAt(markers++, o.matrix);
       }
     }
-    for (const [type, mesh] of this.meshes) {
-      mesh.count = counts.get(type) ?? 0;
+    for (const [key, mesh] of this.meshes) {
+      mesh.count = counts.get(key) ?? 0;
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.rings.count = rings;

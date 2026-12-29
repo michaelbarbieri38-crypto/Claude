@@ -82,7 +82,7 @@ export class Input {
     if (e.ctrlKey || e.metaKey) {
       if (e.code === 'KeyA') {
         e.preventDefault();
-        this.select([...this.world.squads.keys()]);
+        this.selectAll();
       }
       return;
     }
@@ -102,7 +102,16 @@ export class Input {
 
   select(ids: number[], add = false): void {
     if (!add) this.selected.clear();
-    for (const id of ids) if (this.world.squads.has(id)) this.selected.add(id);
+    for (const id of ids) if (this.world.squads.get(id)?.team === 0) this.selected.add(id);
+  }
+
+  selectAll(): void {
+    this.select([...this.world.squads.keys()]);
+  }
+
+  /** Forgets squads that no longer exist. */
+  prune(): void {
+    for (const id of this.selected) if (!this.world.squads.has(id)) this.selected.delete(id);
   }
 
   focusSelection(): void {
@@ -129,11 +138,12 @@ export class Input {
     return { u, ...this.toScreen(p) };
   }
 
-  private squadAt(x: number, y: number, minReach = 10): number | null {
+  private squadAt(x: number, y: number, team: number, minReach = 10): number | null {
     const pxPerTile = this.canvas.clientHeight / (2 * this.rig.zoom);
     let best: number | null = null;
     let bestScore = 1;
-    for (const id of this.world.units.keys()) {
+    for (const [id, unit] of this.world.units) {
+      if (unit.team !== team || unit.down) continue;
       const s = this.unitScreen(id);
       const reach = Math.max(minReach, pxPerTile * (s.u.def.kind === 'vehicle' ? s.u.def.radius : 0.45));
       const score = Math.hypot(s.x - x, s.y - y) / reach;
@@ -145,7 +155,9 @@ export class Input {
     return best;
   }
 
-  private orderTo(clientX: number, clientY: number): void {
+  private orderTo(clientX: number, clientY: number, reach = 10): void {
+    const enemy = this.squadAt(clientX, clientY, 1, reach);
+    if (enemy !== null) return this.world.orderAttack([...this.selected], enemy);
     const r = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(
       new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2),
@@ -187,7 +199,7 @@ export class Input {
     this.dragStart = null;
     this.box.hidden = true;
     if (Math.abs(e.clientX - a.x) + Math.abs(e.clientY - a.y) < 6) {
-      const id = this.squadAt(e.clientX, e.clientY);
+      const id = this.squadAt(e.clientX, e.clientY, 0);
       if (id === null) {
         if (!e.shiftKey) this.selected.clear();
       } else if (e.shiftKey && this.selected.has(id)) this.selected.delete(id);
@@ -255,9 +267,9 @@ export class Input {
       return;
     }
     if (!tap) return;
-    const id = this.squadAt(tap.x, tap.y, 26);
+    const id = this.squadAt(tap.x, tap.y, 0, 26);
     if (id === null) {
-      if (this.selected.size) this.orderTo(tap.x, tap.y);
+      if (this.selected.size) this.orderTo(tap.x, tap.y, 24);
     } else if (id === this.lastTap.squad && e.timeStamp - this.lastTap.time < DOUBLE_TAP_MS) {
       this.selectType(tap.x, tap.y, false);
     } else this.select([id]);
@@ -286,7 +298,7 @@ export class Input {
   }
 
   private selectType(x: number, y: number, add: boolean): void {
-    const id = this.squadAt(x, y, 20);
+    const id = this.squadAt(x, y, 0, 20);
     if (id === null) return;
     const type = this.world.squads.get(id)!.type;
     const onScreen = [...this.world.units.keys()]

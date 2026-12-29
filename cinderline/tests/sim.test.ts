@@ -2,16 +2,20 @@ import { describe, expect, it } from 'vitest';
 import mapJson from '../data/maps/crossing.json';
 import terrainJson from '../data/terrain.json';
 import unitsJson from '../data/units.json';
-import { parseMap, parseTerrain, parseUnits, type MapDef } from '../src/sim/data';
+import weaponsJson from '../data/weapons.json';
+import { parseMap, parseTerrain, parseUnits, parseWeapons, type MapDef } from '../src/sim/data';
 import { findPath } from '../src/sim/pathfinding';
 import { TICK_RATE, World } from '../src/sim/world';
 
 const units = parseUnits(unitsJson);
 const terrain = parseTerrain(terrainJson);
-const crossing = parseMap(mapJson);
+const weapons = parseWeapons(weaponsJson);
+const fullMap = parseMap(mapJson);
+// Movement tests walk the real map with nobody shooting.
+const crossing = { ...fullMap, spawns: fullMap.spawns.filter((x) => !x.team) };
 
 function flat(features: MapDef['features'] = [], spawns: MapDef['spawns'] = []): World {
-  return new World({ name: 't', width: 32, height: 32, seed: 1, features, spawns }, terrain, units);
+  return new World({ name: 't', width: 32, height: 32, seed: 1, features, spawns }, terrain, units, weapons);
 }
 
 function run(w: World, seconds: number, each?: () => void) {
@@ -33,7 +37,7 @@ describe('data files', () => {
   });
 
   it('spawns every full squad of the shipped map', () => {
-    const w = new World(crossing, terrain, units);
+    const w = new World(crossing, terrain, units, weapons);
     expect(w.squads.size).toBe(crossing.spawns.length);
     for (const s of w.squads.values()) expect(s.unitIds).toHaveLength(s.def.squadSize);
     expectAllOnOpenGround(w);
@@ -51,7 +55,7 @@ describe('movement', () => {
   });
 
   it('crosses the river by a bridge', () => {
-    const w = new World(crossing, terrain, units);
+    const w = new World(crossing, terrain, units, weapons);
     const all = [...w.squads.keys()];
     w.orderMove(all, { x: 30, y: 20 });
     let bridged = false;
@@ -70,7 +74,7 @@ describe('movement', () => {
   });
 
   it('gives each unit its own spot', () => {
-    const w = new World(crossing, terrain, units);
+    const w = new World(crossing, terrain, units, weapons);
     w.orderMove([...w.squads.keys()], { x: 24, y: 68 });
     run(w, 20);
     const list = [...w.units.values()];
@@ -84,7 +88,7 @@ describe('movement', () => {
   });
 
   it('keeps each squad together after a group order', () => {
-    const w = new World(crossing, terrain, units);
+    const w = new World(crossing, terrain, units, weapons);
     w.orderMove([...w.squads.keys()], { x: 24, y: 68 });
     run(w, 20);
     for (const id of w.squads.keys()) {
@@ -136,7 +140,7 @@ describe('movement', () => {
 
   it('plays out identically every time', () => {
     const play = () => {
-      const w = new World(crossing, terrain, units);
+      const w = new World(crossing, terrain, units, weapons);
       w.orderMove([...w.squads.keys()], { x: 60, y: 20 });
       run(w, 20);
       return JSON.stringify([...w.units.values()].map((u) => [u.x, u.y]));

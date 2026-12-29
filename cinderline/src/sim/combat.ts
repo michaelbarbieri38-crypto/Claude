@@ -1,0 +1,173 @@
+import type { Grid } from './grid';
+import type { Point } from './pathfinding';
+import { DT, type Unit, type World } from './world';
+
+export const HEAVY_COVER = 0.6;
+export const LIGHT_COVER = 0.3;
+/** Above this a soldier shoots badly and moves slowly. */
+export const SUPPRESSED = 0.45;
+/** Above this a soldier drops flat and will not move on their own. */
+export const PINNED = 0.85;
+export const BLEED_SECONDS = 30;
+const EYE = 0.7;
+const FOREST_SIGHT = 3.5;
+
+/** Buildings, hill crests and deep forest block sight; low walls and rocks do not. */
+export function lineOfSight(grid: Grid, a: Point, b: Point): boolean {
+  const dist = Math.hypot(b.x - a.x, b.y - a.y);
+  if (dist < 1.5) return true;
+  const tile = (p: Point) => ({
+    x: Math.max(0, Math.min(grid.width - 1, Math.floor(p.x))),
+    y: Math.max(0, Math.min(grid.height - 1, Math.floor(p.y))),
+  });
+  const from = tile(a);
+  const to = tile(b);
+  const ha = grid.level(from.x, from.y) + EYE;
+  const hb = grid.level(to.x, to.y) + EYE;
+  const step = 0.25;
+  let woods = 0;
+  for (let d = step; d < dist; d += step) {
+    const t = d / dist;
+    const x = Math.floor(a.x + (b.x - a.x) * t);
+    const y = Math.floor(a.y + (b.y - a.y) * t);
+    if ((x === from.x && y === from.y) || (x === to.x && y === to.y)) continue;
+    if (grid.obstacle(x, y) === 'building') return false;
+    if (grid.level(x, y) > ha + (hb - ha) * t) return false;
+    if (grid.terrain(x, y) === 'forest' && (woods += step) > FOREST_SIGHT) return false;
+  }
+  return true;
+}
+
+/** How much of the incoming fire from `from` is stopped for someone standing at `at`. */
+export function coverAt(grid: Grid, at: Point, from: Point): number {
+  const tx = Math.floor(at.x);
+  const ty = Math.floor(at.y);
+  const own = grid.inBounds(tx, ty) && grid.terrain(tx, ty) === 'forest' ? LIGHT_COVER : 0;
+  const dx = from.x - at.x;
+  const dy = from.y - at.y;
+  const d = Math.hypot(dx, dy);
+  // At point-blank range the shooter is round the side of anything.
+  if (d < 1.8) return own;
+  const sx = Math.abs(dx / d) > 0.38 ? Math.sign(dx) : 0;
+  const sy = Math.abs(dy / d) > 0.38 ? Math.sign(dy) : 0;
+  const solid = (x: number, y: number) => grid.inBounds(x, y) && grid.obstacle(x, y) !== 'none';
+  if (solid(tx + sx, ty + sy) || (sx && solid(tx + sx, ty)) || (sy && solid(tx, ty + sy))) {
+    return HEAVY_COVER;
+  }
+  return own;
+}
+
+export function canShoot(world: World, u: Unit, target: Unit): boolean {
+  return (
+    Math.hypot(target.x - u.x, target.y - u.y) <= world.weaponOf(u).range &&
+    lineOfSight(world.grid, u, target)
+  );
+}
+
+/** Nearest sensible enemy this unit can hit right now. */
+function pickTarget(world: World, u: Unit): Unit | null {
+  const weapon = world.weaponOf(u);
+  const wanted = world.squads.get(u.squadId)!.attack;
+  let best: Unit | null = null;
+  let bestScore = Infinity;
+  for (const e of world.units.values()) {
+    if (e.team === u.team || e.down) continue;
+    const d = Math.hypot(e.x - u.x, e.y - u.y);
+    if (d > weapon.range) continue;
+    // Rockets and cannon save themselves for armour; rifles leave it alone.
+    const bonus = e.def.kind === 'vehicle' ? weapon.vsVehicle : weapon.vsInfantry;
+    if (bonus < 0.1) continue;
+    const score = (d / Math.max(0.2, bonus)) * (e.squadId === wanted ? 0.25 : 1);
+    if (score < bestScore && lineOfSight(world.grid, u, e)) {
+      best = e;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+export function suppress(u: Unit, amount: number, from: Point): void {
+  if (u.def.kind === 'vehicle' || u.down) return;
+  u.suppression = Math.min(1, u.suppression + amount);
+  u.threat = { x: from.x, y: from.y };
+  u.threatAge = 0;
+}
+
+export function damage(world: World, u: Unit, amount: number): void {
+  if (u.down) return;
+  u.hp -= amount;
+  if (u.hp > 0) return;
+  // A very heavy hit kills outright; otherwise infantry go down wounded.
+  if (u.def.kind === 'vehicle' || amount > u.def.health * 0.8 || world.rng() < 0.3) {
+    world.remove(u);
+  } else {
+    world.knockDown(u);
+  }
+}
+
+function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
+  const w = world.weaponOf(u);
+  u.cooldown = w.cooldown * (0.85 + world.rng() * 0.3);
+  const dist = Math.hypot(target.x - u.x, target.y - u.y);
+  const cover = target.def.kind === 'vehicle' ? 0 : coverAt(world.grid, target, u);
+  let chance = w.accuracy * (1 - 0.35 * (dist / w.range)) * (1 - 0.6 * u.suppression);
+  if (moving) chance *= 0.55;
+  if (target.moving) chance *= 0.75;
+  if (target.def.kind === 'infantry') {
+    chance *= 1 - cover;
+    if (target.suppression >= PINNED) chance *= 0.6;
+  }
+  const hit = world.rng() < chance;
+  const at = { x: target.x, y: target.y };
+  if (!hit) {
+    at.x += (world.rng() - 0.5) * 1.6;
+    at.y += (world.rng() - 0.5) * 1.6;
+  }
+  world.emit({ type: 'shot', from: { x: u.x, y: u.y }, to: at, splash: w.splash, heavy: w.damage > 40 });
+
+  const calm = 1 - cover * 0.6;
+  suppress(target, w.suppression * calm, u);
+  for (const n of world.units.values()) {
+    if (n !== target && n.team === target.team && Math.hypot(n.x - at.x, n.y - at.y) < 1.8) {
+      suppress(n, w.suppression * 0.4 * calm, u);
+    }
+  }
+  if (w.splash > 0) {
+    for (const n of [...world.units.values()]) {
+      if (n.team === u.team || n === target || n.def.kind === 'vehicle') continue;
+      const d = Math.hypot(n.x - at.x, n.y - at.y);
+      if (d < w.splash) damage(world, n, w.damage * 0.6 * (1 - d / w.splash) * (1 - coverAt(world.grid, n, at)));
+    }
+  }
+  if (hit) damage(world, target, w.damage * (target.def.kind === 'vehicle' ? w.vsVehicle : w.vsInfantry));
+}
+
+/** One tick of aiming and shooting for every unit that is able to. */
+export function updateCombat(world: World): void {
+  for (const u of [...world.units.values()]) {
+    if (!world.units.has(u.id) || u.down) continue;
+    u.suppression = Math.max(0, u.suppression - 0.16 * DT);
+    u.threatAge += DT;
+    u.cooldown = Math.max(0, u.cooldown - DT);
+    // Soldiers cannot fire on the run or with a wounded friend in their arms.
+    if (u.rescue || (u.moving && u.def.kind === 'infantry')) {
+      u.targetId = null;
+      continue;
+    }
+    let target = u.targetId === null ? undefined : world.units.get(u.targetId);
+    if ((world.tick + u.id) % 10 === 0 || !target || target.down) {
+      target = (world.tick + u.id) % 5 === 0 ? pickTarget(world, u) ?? undefined : undefined;
+      if (target) u.targetId = target.id;
+      else if ((world.tick + u.id) % 5 === 0) u.targetId = null;
+    }
+    if (!target) continue;
+    if (!u.moving) {
+      const want = Math.atan2(target.y - u.y, target.x - u.x);
+      const diff = Math.atan2(Math.sin(want - u.heading), Math.cos(want - u.heading));
+      const turn = (u.def.turnRate ?? 20) * DT;
+      u.heading += Math.max(-turn, Math.min(turn, diff));
+      if (Math.abs(diff) > 0.5) continue;
+    }
+    if (u.cooldown === 0 && canShoot(world, u, target)) fire(world, u, target, u.moving);
+  }
+}
