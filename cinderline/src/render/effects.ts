@@ -92,6 +92,11 @@ export class Effects {
           this.burst(b.x, b.y, b.z, Math.max(0.8, e.splash), 0.35, '#ff8a2a');
           this.scorch(e.to.x, e.to.y, 0.6);
         }
+      } else if (e.type === 'burst') {
+        const y = groundY(this.grid, e.at.x, e.at.y);
+        this.burst(e.at.x, y + 0.4, e.at.y, e.radius, 0.4, '#ffb03a');
+        this.burst(e.at.x, y + 0.8, e.at.y, e.radius * 0.7, 1.1, '#8d8275', 1.2);
+        this.scorch(e.at.x, e.at.y, e.radius * 0.6);
       } else if (e.type === 'collapse') {
         // Dust for masonry, spray for a bridge going into the river.
         const bridge = e.kind === 'bridge';

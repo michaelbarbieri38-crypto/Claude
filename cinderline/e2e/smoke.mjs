@@ -87,6 +87,29 @@ async function tactics(page) {
   await page.evaluate(() => { for (let i = 0; i < 30; i++) window.game.world.step(); });
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'e2e/smoke-cloud.png' });
+
+  await page.keyboard.press('KeyV');
+  assert.ok(await page.evaluate(() => [...window.game.input.selected].every((id) => window.game.world.squads.get(id).overwatch)), 'V sets overwatch');
+  assert.equal(await page.locator('#a-overwatch').getAttribute('aria-pressed'), 'true');
+
+  // A mortar strike on an enemy the recon team can see.
+  await page.evaluate(() => {
+    const { world, input } = window.game;
+    world.reset();
+    input.selected.clear();
+    world.spawn('recon_team', { x: 30, y: 71 });
+    world.economy.teams[0].alloy = 500;
+  });
+  await page.keyboard.press('KeyM');
+  await page.locator('#mode').waitFor({ state: 'visible' });
+  const spot = await onScreen(page, 30, 64);
+  await page.mouse.click(spot.x, spot.y);
+  assert.equal(await page.evaluate(() => window.game.world.support.pending.length), 1, 'mortar called');
+  await page.locator('#mode').waitFor({ state: 'hidden' });
+  await page.screenshot({ path: 'e2e/strike-warning.png' });
+  await page.evaluate(() => { for (let i = 0; i < 100; i++) window.game.world.step(); });
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: 'e2e/strike.png' });
 }
 
 /** Where a spot on flat ground is drawn, after centring the camera on it. */

@@ -2,7 +2,7 @@ import type { TerrainId, WeaponDef } from './data';
 import type { Grid } from './grid';
 import { shaken } from './morale';
 import type { Point } from './pathfinding';
-import { DT, type Unit, type World } from './world';
+import { DT, TICK_RATE, type Unit, type World } from './world';
 
 export const HEAVY_COVER = 0.6;
 export const LIGHT_COVER = 0.3;
@@ -65,10 +65,54 @@ export function coverAt(grid: Grid, at: Point, from: Point): number {
   return own;
 }
 
+/** Levels `from` stands above `to`, counted only when positive. */
+function above(grid: Grid, from: Point, to: Point): number {
+  const level = (p: Point) => grid.level(Math.max(0, Math.min(grid.width - 1, Math.floor(p.x))), Math.max(0, Math.min(grid.height - 1, Math.floor(p.y))));
+  return Math.max(0, level(from) - level(to));
+}
+
+/** The most that position can ever add to a weapon's range. */
+export const rangeSlack = (world: World): number => world.tactics.highGround.maxRange;
+
+/** How far `u` can reach something at `target` when firing from `from`: high ground helps. */
+export function reachOf(world: World, u: Unit, target: Point, from: Point = u): number {
+  const { range, maxRange } = world.tactics.highGround;
+  return world.weaponOf(u).range + Math.min(maxRange, above(world.grid, from, target) * range);
+}
+
+/** Ends a squad's overwatch: it opens up, and for a moment does so with surprise. */
+export function spring(world: World, squadId: number): void {
+  const squad = world.squads.get(squadId);
+  if (!squad?.overwatch) return;
+  squad.overwatch = false;
+  squad.ambushUntil = world.tick + world.tactics.overwatch.seconds * TICK_RATE;
+}
+
+/** Overwatch gives way to anything walking into its sights, or anyone getting close. */
+function watch(world: World): void {
+  if (world.tick % 5) return;
+  for (const squad of world.squads.values()) {
+    if (!squad.overwatch) continue;
+    const units = world.squadUnits(squad.id).filter((u) => !u.down && u.def.weapon && u.ammo >= 1);
+    for (const e of world.units.values()) {
+      if (e.team === squad.team || e.down) continue;
+      const seen = units.some((u) => {
+        const d = Math.hypot(e.x - u.x, e.y - u.y);
+        const reach = reachOf(world, u, e);
+        return d <= (e.moving ? reach : reach / 2) && lineOfSight(world.grid, u, e);
+      });
+      if (seen) {
+        spring(world, squad.id);
+        break;
+      }
+    }
+  }
+}
+
 /** Whether a unit can put a shell on the spot it was ordered to, from where `from` is. */
 export function canShell(world: World, u: Unit, from: Point = u): boolean {
   const aim = u.fireAt;
-  if (!u.def.weapon || !aim || Math.hypot(aim.x - from.x, aim.y - from.y) > world.weaponOf(u).range) return false;
+  if (!u.def.weapon || !aim || Math.hypot(aim.x - from.x, aim.y - from.y) > reachOf(world, u, aim, from)) return false;
   const own = aim.structure < 0 ? undefined : new Set(world.destruction.tilesOf(aim.structure));
   return lineOfSight(world.grid, from, aim, own);
 }
@@ -76,7 +120,7 @@ export function canShell(world: World, u: Unit, from: Point = u): boolean {
 export function canShoot(world: World, u: Unit, target: Unit): boolean {
   return (
     !!u.def.weapon &&
-    Math.hypot(target.x - u.x, target.y - u.y) <= world.weaponOf(u).range &&
+    Math.hypot(target.x - u.x, target.y - u.y) <= reachOf(world, u, target) &&
     lineOfSight(world.grid, u, target)
   );
 }
@@ -95,7 +139,7 @@ function pickTarget(world: World, u: Unit): Unit | null {
   for (const e of world.units.values()) {
     if (e.team === u.team || e.down) continue;
     const d = Math.hypot(e.x - u.x, e.y - u.y);
-    if (d > weapon.range) continue;
+    if (d > reachOf(world, u, e)) continue;
     // Rockets and cannon save themselves for armour; rifles leave it alone.
     const bonus = against(weapon, e);
     if (bonus < 0.1) continue;
@@ -144,7 +188,9 @@ function impact(world: World, u: Unit, w: WeaponDef, at: Point, target: Unit | n
     for (const n of [...world.units.values()]) {
       if (n.team === u.team || n === target || n.def.kind === 'vehicle') continue;
       const d = Math.hypot(n.x - at.x, n.y - at.y);
-      if (d < w.splash) damage(world, n, w.damage * 0.6 * (1 - d / w.splash) * (1 - coverAt(world.grid, n, at)));
+      if (d >= w.splash) continue;
+      spring(world, n.squadId);
+      damage(world, n, w.damage * 0.6 * (1 - d / w.splash) * (1 - coverAt(world.grid, n, at)));
     }
   }
 }
@@ -155,10 +201,14 @@ function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
   u.ammo--;
   const dist = Math.hypot(target.x - u.x, target.y - u.y);
   const cover = target.def.kind === 'vehicle' ? 0 : coverAt(world.grid, target, u);
-  let chance = w.accuracy * (1 - 0.35 * (dist / w.range)) * (1 - 0.6 * u.suppression);
+  const squad = world.squads.get(u.squadId)!;
+  const surprise = world.tick < squad.ambushUntil ? world.tactics.overwatch : null;
+  let chance = w.accuracy * (1 - 0.35 * (dist / reachOf(world, u, target))) * (1 - 0.6 * u.suppression);
+  chance *= 1 + above(world.grid, u, target) * world.tactics.highGround.accuracy;
+  if (surprise) chance *= surprise.accuracy;
   if (moving) chance *= 0.55;
   if (u.pinned) chance *= world.tactics.suppression.pinnedAccuracy;
-  if (shaken(world, world.squads.get(u.squadId)!)) chance *= world.tactics.morale.shakenAccuracy;
+  if (shaken(world, squad)) chance *= world.tactics.morale.shakenAccuracy;
   if (target.moving) chance *= 0.75;
   if (target.def.kind === 'infantry') {
     chance *= 1 - cover;
@@ -171,7 +221,8 @@ function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
     at.y += (world.rng() - 0.5) * 1.6;
   }
   const calm = 1 - cover * 0.6;
-  suppress(target, w.suppression * calm, u);
+  suppress(target, w.suppression * calm * (surprise?.suppression ?? 1), u);
+  spring(world, target.squadId);
   impact(world, u, w, at, target, calm);
   if (hit) damage(world, target, w.damage * against(w, target));
   world.destruction.hit(at, w, !hit);
@@ -201,6 +252,7 @@ function turnTo(u: Unit, at: Point): boolean {
 
 /** One tick of aiming and shooting for every unit that is able to. */
 export function updateCombat(world: World): void {
+  watch(world);
   for (const u of [...world.units.values()]) {
     if (!world.units.has(u.id) || u.down) continue;
     u.suppression = Math.max(0, u.suppression - 0.16 * DT);
@@ -210,6 +262,11 @@ export function updateCombat(world: World): void {
     u.threatAge += DT;
     u.cooldown = Math.max(0, u.cooldown - DT);
     if (!u.def.weapon || u.ammo < 1 || world.squads.get(u.squadId)!.broken) {
+      u.targetId = null;
+      continue;
+    }
+    // Overwatch holds its fire until something sets it off.
+    if (world.squads.get(u.squadId)!.overwatch) {
       u.targetId = null;
       continue;
     }

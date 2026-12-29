@@ -1,7 +1,7 @@
 import destructionJson from '../../data/destruction.json';
 import economyJson from '../../data/economy.json';
 import tacticsJson from '../../data/tactics.json';
-import { BLEED_SECONDS, coverAt, damage, lineOfSight, SUPPRESSED, updateCombat } from './combat';
+import { BLEED_SECONDS, coverAt, damage, lineOfSight, rangeSlack, reachOf, SUPPRESSED, updateCombat } from './combat';
 import { parseDestruction, parseEconomy, parseTactics, type DestructionDef, type EconomyDef, type MapDef, type TacticsDef, type TerrainTable, type UnitDef, type WeaponDef } from './data';
 import { Destruction, type StructureKind } from './destruction';
 import { Economy } from './economy';
@@ -13,6 +13,7 @@ import { buildGrid } from './mapLoader';
 import { findPath, searchStats, type Point } from './pathfinding';
 import { makeRng } from './rng';
 import { Smoke } from './smoke';
+import { Support } from './support';
 import { updateSupply } from './supply';
 import { updateTactics } from './tactics';
 
@@ -64,6 +65,7 @@ export interface Unit {
 
 export type GameEvent =
   | { type: 'shot'; from: Point; to: Point; splash: number; heavy: boolean }
+  | { type: 'burst'; at: Point; radius: number }
   | { type: 'death'; at: Point; vehicle: boolean }
   | { type: 'collapse'; kind: StructureKind; tiles: Point[] };
 
@@ -79,6 +81,10 @@ export interface Squad {
   /** Nerve, from 1 down to 0. A broken squad runs and takes no orders until it rallies. */
   morale: number;
   broken: boolean;
+  /** Holding its fire until an enemy walks into it. */
+  overwatch: boolean;
+  /** Tick until which its opening fire has the edge of surprise. */
+  ambushUntil: number;
   /** The tick from which it may fall back again. */
   fallBackAt: number;
 }
@@ -97,6 +103,7 @@ export class World {
   readonly economy: Economy;
   readonly logistics = new Logistics(this);
   readonly smoke: Smoke;
+  readonly support = new Support(this);
   /** Off for battles that should never run short, like the stress test. */
   supplied = true;
   /** The map as it started, to restore on a restart. */
@@ -144,6 +151,7 @@ export class World {
     this.economy.reset();
     this.logistics.reset();
     this.smoke.reset();
+    this.support.reset();
     this.rng = makeRng(this.map.seed);
     muster();
   }
@@ -192,7 +200,7 @@ export class World {
     const def = this.unitDef(type);
     const supplied = this.economy.supplied(team);
     const cls = def.kind;
-    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, morale: 1, broken: false, fallBackAt: 0 };
+    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, morale: 1, broken: false, overwatch: false, ambushUntil: 0, fallBackAt: 0 };
 
     const labels = this.grid.regions(cls);
     // Largest connected area, so a squad never spawns sealed inside a pocket.
@@ -265,6 +273,7 @@ export class World {
       const squad = this.squads.get(id);
       if (!squad || squad.broken || squad.team === enemy.team) continue;
       squad.attack = enemySquad;
+      squad.overwatch = false;
       for (const u of this.squadUnits(id)) {
         if (u.down) continue;
         this.dropRescue(u);
@@ -299,6 +308,7 @@ export class World {
     const taken: { x: number; y: number; spacing: number }[] = [];
     for (const id of ids) {
       this.squads.get(id)!.attack = null;
+      this.squads.get(id)!.overwatch = false;
       const units = this.squadUnits(id).filter((u) => !u.down);
       const def = this.squads.get(id)!.def;
       const cls = def.kind;
@@ -337,6 +347,7 @@ export class World {
       const squad = this.squads.get(id);
       if (!squad || squad.broken) continue;
       squad.attack = null;
+      squad.overwatch = false;
       for (const u of this.squadUnits(id)) {
         if (u.down) continue;
         this.dropRescue(u);
@@ -361,6 +372,7 @@ export class World {
     for (const id of squadIds) {
       if (!this.canShellSquad(id) || this.squads.get(id)!.broken) continue;
       this.squads.get(id)!.attack = null;
+      this.squads.get(id)!.overwatch = false;
       for (const u of this.squadUnits(id)) {
         if (u.down) continue;
         this.dropRescue(u);
@@ -403,6 +415,16 @@ export class World {
       }
       squad.fallBackAt = this.tick + this.tactics.fallBack.cooldown * TICK_RATE;
       this.march([id], spot);
+    }
+  }
+
+  /** Armed squads stop where they are and wait for a target worth the surprise. */
+  orderOverwatch(squadIds: number[]): void {
+    for (const id of squadIds) {
+      const squad = this.squads.get(id);
+      if (!squad?.def.weapon || squad.broken) continue;
+      this.orderStop([id]);
+      squad.overwatch = true;
     }
   }
 
@@ -538,11 +560,12 @@ export class World {
     if ((e.def.kind === 'vehicle' && !e.def.soft ? w.vsVehicle : w.vsInfantry) < 0.1) return false;
     const region = this.grid.regionAt(u.x, u.y, u.def.kind);
     const labels = this.grid.regions(u.def.kind);
-    for (let y = Math.floor(e.y - w.range); y <= Math.floor(e.y + w.range); y++) {
-      for (let x = Math.floor(e.x - w.range); x <= Math.floor(e.x + w.range); x++) {
+    const far = w.range + rangeSlack(this);
+    for (let y = Math.floor(e.y - far); y <= Math.floor(e.y + far); y++) {
+      for (let x = Math.floor(e.x - far); x <= Math.floor(e.x + far); x++) {
         if (!this.grid.inBounds(x, y) || labels[this.grid.index(x, y)] !== region) continue;
         const p = { x: x + 0.5, y: y + 0.5 };
-        if (Math.hypot(p.x - e.x, p.y - e.y) <= w.range && lineOfSight(this.grid, p, e)) return true;
+        if (Math.hypot(p.x - e.x, p.y - e.y) <= reachOf(this, u, e, p) && lineOfSight(this.grid, p, e)) return true;
       }
     }
     return false;
@@ -563,8 +586,7 @@ export class World {
     for (const u of distinct(mine)) if (theirs.some((e) => this.canEverShoot(u, e))) return false;
     for (const u of distinct(hunters)) if (mine.some((e) => this.canEverShoot(u, e))) return false;
     return !theirs.some((u) => mine.some((e) => {
-      const w = this.weaponOf(u);
-      return Math.hypot(e.x - u.x, e.y - u.y) <= w.range && lineOfSight(this.grid, u, e);
+      return Math.hypot(e.x - u.x, e.y - u.y) <= reachOf(this, u, e) && lineOfSight(this.grid, u, e);
     }));
   }
 
@@ -587,6 +609,7 @@ export class World {
     for (const u of this.units.values()) this.advance(u);
     this.separate();
     this.smoke.step(DT);
+    this.support.step();
     updateCombat(this);
     updateMorale(this);
     updateTactics(this);

@@ -6,5 +6,11 @@
     "shaken": 0.5, "shakenAccuracy": 0.75, "breaks": 0.25, "rallies": 0.6
   },
   "fallBack": { "cooldown": 30, "near": 6, "far": 12 },
-  "smoke": { "seconds": 12, "radius": 3 }
+  "smoke": { "seconds": 12, "radius": 3 },
+  "highGround": { "range": 1.5, "maxRange": 3, "accuracy": 0.1 },
+  "overwatch": { "seconds": 3, "accuracy": 1.5, "suppression": 2 },
+  "strikes": {
+    "mortar": { "alloy": 80, "ammo": 40, "delay": 4, "shells": 6, "interval": 0.35, "spread": 3.5, "damage": 35, "splash": 1.6, "vsVehicle": 0.3, "suppression": 0.5, "structure": 25, "ignite": 0.15, "cooldown": 30 },
+    "artillery": { "alloy": 200, "ammo": 120, "delay": 8, "shells": 4, "interval": 0.6, "spread": 2.5, "damage": 140, "splash": 2.4, "vsVehicle": 1.2, "suppression": 0.8, "structure": 250, "ignite": 0.5, "cooldown": 90 }
+  }
 }

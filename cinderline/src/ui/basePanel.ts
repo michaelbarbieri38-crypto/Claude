@@ -1,4 +1,5 @@
 import type { Input } from '../input';
+import type { StrikeKind } from '../sim/support';
 import type { BaseKind } from '../sim/data';
 import { MAX_WAYPOINTS } from '../sim/logistics';
 import type { World } from '../sim/world';
@@ -9,6 +10,7 @@ const UNITS: [string, string][] = [
   ['scout_car', 'Scout car'], ['battle_tank', 'Tank'], ['truck', 'Truck'],
 ];
 const PLACED: [Exclude<BaseKind, 'hq'>, string][] = [['mine', 'Mine'], ['pump', 'Pump'], ['cache', 'Cache']];
+const STRIKES: [StrikeKind, string, string][] = [['mortar', 'Mortar', 'KeyM'], ['artillery', 'Artillery', 'KeyN']];
 const NAMES: Record<BaseKind, string> = { hq: 'Headquarters', mine: 'Alloy mine', pump: 'Fuel pump', cache: 'Supply cache' };
 const SHORT: Record<string, string> = { 'not enough alloy': 'need alloy', 'not enough fuel': 'need fuel', 'limit reached': 'at limit' };
 
@@ -33,6 +35,7 @@ export class BasePanel {
   private sitePanel = $('site');
   private site: number | null = null;
   private buys: { type: string; el: HTMLButtonElement; small: HTMLElement }[];
+  private strikes: { kind: StrikeKind; el: HTMLButtonElement; small: HTMLElement }[];
   private places: { kind: Exclude<BaseKind, 'hq'>; el: HTMLButtonElement; small: HTMLElement }[];
 
   constructor(
@@ -50,6 +53,14 @@ export class BasePanel {
         input.setPlacing(kind);
       }),
     }));
+    this.strikes = STRIKES.map(([kind, label]) => ({
+      kind,
+      ...button($('strike'), label, () => this.aimStrike(kind, label)),
+    }));
+    window.addEventListener('keydown', (e) => {
+      const strike = STRIKES.find(([, , key]) => key === e.code);
+      if (strike && !e.repeat && !e.ctrlKey && !e.metaKey && !world.support.refusal(0, strike[0])) this.aimStrike(strike[0], strike[1]);
+    });
     $('base-toggle').addEventListener('click', () => this.toggle());
     $('base-close').addEventListener('click', () => this.close());
     $('site-close').addEventListener('click', () => this.close());
@@ -60,6 +71,19 @@ export class BasePanel {
     });
     $('mode-done').addEventListener('click', () => input.finishMode());
     $('mode-cancel').addEventListener('click', () => input.cancelModes());
+  }
+
+  /** Closes the panel and asks for the spot to hit. */
+  private aimStrike(kind: StrikeKind, label: string): void {
+    const { world } = this;
+    const def = world.tactics.strikes[kind];
+    const r = def.spread + def.splash;
+    this.close();
+    this.input.setPicking({
+      hint: `${label}: choose a spot your units can see`,
+      preview: (at) => ({ x: at.x - r, y: at.y - r, w: r * 2, h: r * 2, reason: world.support.canCall(0, kind, at) }),
+      commit: (at) => world.support.call(0, kind, at),
+    });
   }
 
   /** The site whose route is on show. */
@@ -122,6 +146,14 @@ export class BasePanel {
         p.el.disabled = full || stock.alloy < cost;
         write(p.small, full ? 'at limit' : p.el.disabled ? 'need alloy' : `${cost} alloy`);
       }
+      for (const s of this.strikes) {
+        const reason = world.support.refusal(0, s.kind);
+        const def = world.tactics.strikes[s.kind];
+        s.el.disabled = reason !== null;
+        write(s.small, reason === 'reloading' ? `ready in ${world.support.cooling(0, s.kind)} s`
+          : reason === 'not enough ammo' ? 'need ammo'
+          : reason ? SHORT[reason] ?? reason : `${def.alloy} alloy + ${def.ammo} ammo`);
+      }
       const next = stock.queue[0];
       write($('queue'), next ? `Building ${world.unitDef(next.type).name} (${Math.ceil(next.left)} s)${stock.queue.length > 1 ? ` + ${stock.queue.length - 1} waiting` : ''}` : 'Nothing being built');
     }
@@ -136,7 +168,9 @@ export class BasePanel {
     }
 
     const hint = $('mode');
-    const text = input.placing
+    const text = input.picking
+      ? `${input.picking.hint}${input.placeReason ? ` · ${input.placeReason}` : ''}`
+      : input.placing
       ? `${input.placing === 'cache' ? 'Choose open ground for the cache' : `Choose a ${input.placing === 'mine' ? 'white alloy' : 'orange fuel'} patch`}${input.placeReason ? ` · ${input.placeReason}` : ''}`
       : input.routing ? `Mark up to ${MAX_WAYPOINTS} points for the trucks (${input.routing.points.length})` : '';
     hint.hidden = !text;

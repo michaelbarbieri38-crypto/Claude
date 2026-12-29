@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+const positive = z.number().positive();
+const amount = z.number().min(0);
+const share = z.number().min(0).max(1);
+
 const unitSchema = z.strictObject({
   name: z.string(),
   kind: z.enum(['infantry', 'vehicle']),
@@ -52,8 +56,6 @@ const destructionSchema = z.strictObject({
   }),
 });
 
-const positive = z.number().positive();
-const amount = z.number().min(0);
 const baseSize = { hp: positive, w: z.number().int().positive(), h: z.number().int().positive() };
 
 const economySchema = z.strictObject({
@@ -74,8 +76,15 @@ const economySchema = z.strictObject({
   assaultRange: positive,
 });
 
-const share = z.number().min(0).max(1);
+const strike = z.strictObject({
+  alloy: amount, ammo: amount, delay: amount, shells: z.number().int().positive(), interval: positive, spread: amount,
+  damage: positive, splash: positive, vsVehicle: amount, suppression: amount, structure: amount, ignite: share, cooldown: amount,
+});
+
 const tacticsSchema = z.strictObject({
+  highGround: z.strictObject({ range: amount, maxRange: amount, accuracy: amount }),
+  overwatch: z.strictObject({ seconds: positive, accuracy: positive, suppression: positive }),
+  strikes: z.strictObject({ mortar: strike, artillery: strike }),
   suppression: z.strictObject({ pinnedRelease: share, pinnedAccuracy: share, pinnedCooldown: positive }),
   morale: z.strictObject({
     casualty: amount, flankAngle: positive, flankDrain: amount, pinnedDrain: amount, recover: amount,

@@ -86,7 +86,7 @@ export class Destruction {
   }
 
   /** Applies one shot landing at `at`; `ground` is false when it burst on a target instead. */
-  hit(at: Point, weapon: WeaponDef, ground = true): void {
+  hit(at: Point, weapon: Pick<WeaponDef, 'structure' | 'splash' | 'ignite'>, ground = true): void {
     if (weapon.structure <= 0) return;
     const { grid } = this;
     const reach = Math.max(weapon.splash, 0.5);

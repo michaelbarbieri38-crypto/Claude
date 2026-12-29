@@ -1,5 +1,5 @@
 /** What soldiers decide for themselves: taking cover, rescuing friends, pressing attacks. */
-import { canShell, canShoot, coverAt, lineOfSight } from './combat';
+import { canShell, canShoot, coverAt, lineOfSight, rangeSlack, reachOf } from './combat';
 import { centreOf } from './economy';
 import { findSlots } from './formation';
 import type { Point } from './pathfinding';
@@ -51,7 +51,7 @@ function leaveFire(world: World, u: Unit): void {
 function firingSpot(world: World, u: Unit): Point | null {
   const { grid } = world;
   const aim = u.fireAt!;
-  const range = world.weaponOf(u).range;
+  const range = world.weaponOf(u).range + rangeSlack(world);
   const region = grid.regionAt(u.x, u.y, u.def.kind);
   const labels = grid.regions(u.def.kind);
   const spots: (Point & { d: number })[] = [];
@@ -59,7 +59,7 @@ function firingSpot(world: World, u: Unit): Point | null {
     for (let x = Math.floor(aim.x - range); x <= Math.floor(aim.x + range); x++) {
       if (!grid.inBounds(x, y) || grid.burning(x, y) || labels[grid.index(x, y)] !== region) continue;
       // Half a tile inside range, so arriving a touch short still counts.
-      if (Math.hypot(x + 0.5 - aim.x, y + 0.5 - aim.y) > range - 0.5) continue;
+      if (Math.hypot(x + 0.5 - aim.x, y + 0.5 - aim.y) > reachOf(world, u, aim, { x: x + 0.5, y: y + 0.5 }) - 0.5) continue;
       spots.push({ x: x + 0.5, y: y + 0.5, d: Math.hypot(x + 0.5 - u.x, y + 0.5 - u.y) });
     }
   }
@@ -103,10 +103,9 @@ function threatFor(world: World, u: Unit): Point | null {
 /** The best nearby tile to shelter in against `threat`, if clearly better than here. */
 export function findCover(world: World, u: Unit, threat: Point, leashFrom: Point): Point | null {
   const { grid } = world;
-  const range = world.weaponOf(u).range;
   const region = grid.regions('infantry')[grid.index(Math.floor(u.x), Math.floor(u.y))];
   const score = (p: Point) => {
-    const fire = Math.hypot(threat.x - p.x, threat.y - p.y) <= range && lineOfSight(grid, p, threat);
+    const fire = Math.hypot(threat.x - p.x, threat.y - p.y) <= reachOf(world, u, threat, p) && lineOfSight(grid, p, threat);
     return coverAt(grid, p, threat) * 12 + (fire ? 3 : 0) - Math.hypot(p.x - u.x, p.y - u.y) * 0.5;
   };
   let best: Point | null = null;
@@ -137,7 +136,7 @@ export function findCover(world: World, u: Unit, threat: Point, leashFrom: Point
 }
 
 function seekCover(world: World, u: Unit): void {
-  if (u.def.kind !== 'infantry' || u.rescue || u.fireAt || u.goal || u.pinned || world.squads.get(u.squadId)!.broken) return;
+  if (world.squads.get(u.squadId)!.overwatch || u.def.kind !== 'infantry' || u.rescue || u.fireAt || u.goal || u.pinned || world.squads.get(u.squadId)!.broken) return;
   if ((world.tick + u.id * 3) % 24 !== 0) return;
   const threat = threatFor(world, u);
   if (!threat) return;

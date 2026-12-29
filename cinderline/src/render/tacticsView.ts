@@ -1,14 +1,16 @@
-/** Smoke clouds. */
+/** Smoke clouds and the rings that warn where shells are about to land. */
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import { groundY } from './terrainView';
 
 const PUFFS = 14;
 const MAX_CLOUDS = 30;
+const MAX_WARNINGS = 8;
 
 export class TacticsView {
   readonly group = new THREE.Group();
   private smoke: THREE.InstancedMesh;
+  private warnings: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
   private time = 0;
 
@@ -21,6 +23,16 @@ export class TacticsView {
     this.smoke.count = 0;
     this.smoke.frustumCulled = false;
     this.group.add(this.smoke);
+    this.warnings = new THREE.InstancedMesh(
+      new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2),
+      // Drawn over everything, so a warning is never hidden behind a roof.
+      new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, depthTest: false }),
+      MAX_WARNINGS,
+    );
+    this.warnings.count = 0;
+    this.warnings.frustumCulled = false;
+    this.warnings.renderOrder = 3;
+    this.group.add(this.warnings);
   }
 
   update(dt: number): void {
@@ -45,5 +57,16 @@ export class TacticsView {
     }
     this.smoke.count = n;
     this.smoke.instanceMatrix.needsUpdate = true;
+
+    let w = 0;
+    for (const s of this.world.support.pending.slice(0, MAX_WARNINGS)) {
+      const def = this.world.tactics.strikes[s.kind];
+      o.position.set(s.x, groundY(grid, s.x, s.y) + 0.1, s.y);
+      o.scale.setScalar((def.spread + def.splash) * (1 + 0.06 * Math.sin(this.time * 8)));
+      o.updateMatrix();
+      this.warnings.setMatrixAt(w++, o.matrix);
+    }
+    this.warnings.count = w;
+    this.warnings.instanceMatrix.needsUpdate = true;
   }
 }

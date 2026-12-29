@@ -18,6 +18,15 @@ export interface GameControls {
   closePanels(): void;
 }
 
+/** A one-off choice of a spot on the ground: a strike, or something to build. */
+export interface Picking {
+  hint: string;
+  /** The footprint to outline with the pointer at `at`, and what is wrong with it. */
+  preview: (at: Point) => Placement;
+  /** Does it, or returns why not. */
+  commit: (at: Point) => string | null;
+}
+
 const EDGE = 6;
 const TAP_SLOP = 10;
 const DOUBLE_TAP_MS = 320;
@@ -41,6 +50,8 @@ export class Input {
   aiming = false;
   /** The next click or tap puts this building down. */
   placing: Exclude<BaseKind, 'hq'> | null = null;
+  /** The next click or tap chooses a spot for this. */
+  picking: Picking | null = null;
   /** Clicks and taps are marking a site's truck route. */
   routing: { site: number; points: Point[] } | null = null;
   /** Where the pointer last was, for the placing outline. */
@@ -118,7 +129,7 @@ export class Input {
     else if (e.code === 'Minus') controls.changeSpeed(-1);
     else if (e.code === 'Equal') controls.changeSpeed(1);
     else if (e.code === 'Escape') {
-      if (this.aiming || this.placing || this.routing) this.cancelModes();
+      if (this.aiming || this.placing || this.picking || this.routing) this.cancelModes();
       else {
         controls.closePanels();
         this.selected.clear();
@@ -165,6 +176,13 @@ export class Input {
     this.canvas.style.cursor = 'crosshair';
   }
 
+  setPicking(picking: Picking): void {
+    this.cancelModes();
+    this.picking = picking;
+    this.hover = null;
+    this.canvas.style.cursor = 'crosshair';
+  }
+
   setRouting(site: number): void {
     this.cancelModes();
     this.routing = { site, points: [] };
@@ -174,6 +192,7 @@ export class Input {
   cancelModes(): void {
     this.aiming = false;
     this.placing = null;
+    this.picking = null;
     this.routing = null;
     this.canvas.style.cursor = '';
   }
@@ -186,7 +205,9 @@ export class Input {
 
   /** The outline to draw for the building about to be placed. */
   get placement(): Placement | null {
-    return this.placing && this.hover ? this.world.economy.canPlace(0, this.placing, this.hover) : null;
+    if (!this.hover) return null;
+    if (this.picking) return this.picking.preview(this.hover);
+    return this.placing ? this.world.economy.canPlace(0, this.placing, this.hover) : null;
   }
 
   get placeReason(): string | null {
@@ -207,6 +228,9 @@ export class Input {
       this.hover = at;
       // A refused spot keeps the mode, with the reason showing.
       if (!this.world.economy.place(0, this.placing, at)) this.cancelModes();
+    } else if (this.picking) {
+      this.hover = at;
+      if (!this.picking.commit(at)) this.cancelModes();
     } else if (this.routing && this.routing.points.length < MAX_WAYPOINTS) {
       this.routing.points.push(at);
     }
@@ -321,7 +345,7 @@ export class Input {
     if (e.button === 1) {
       e.preventDefault();
       this.middle = true;
-    } else if ((this.placing || this.routing) && (e.button === 0 || e.button === 2)) {
+    } else if ((this.placing || this.picking || this.routing) && (e.button === 0 || e.button === 2)) {
       if (e.button === 0) this.mark(e.clientX, e.clientY);
       else this.cancelModes();
     } else if (this.aiming && (e.button === 0 || e.button === 2)) {
@@ -343,7 +367,7 @@ export class Input {
     }
     // Edge scrolling only applies while the pointer is over the battlefield.
     this.mouse = e.target === this.canvas ? { x: e.clientX, y: e.clientY } : null;
-    if (this.placing && this.mouse) this.hover = this.groundAt(e.clientX, e.clientY);
+    if ((this.placing || this.picking) && this.mouse) this.hover = this.groundAt(e.clientX, e.clientY);
     if (this.dragStart) this.drawBox(this.dragStart, e);
   }
 
@@ -425,7 +449,7 @@ export class Input {
     }
     if (!tap) return;
     if (this.aiming) return this.fireAt(tap.x, tap.y);
-    if (this.placing || this.routing) return this.mark(tap.x, tap.y);
+    if (this.placing || this.picking || this.routing) return this.mark(tap.x, tap.y);
     const id = this.squadAt(tap.x, tap.y, 0, 26);
     if (id === null || this.isTruck(id)) {
       // An enemy under the finger is an order; your own building opens its panel.

@@ -54,7 +54,12 @@ properly lets up, and shoot badly. Losses and crossfire wear a squad's nerve unt
 it breaks and runs. **Fall back** (R) throws smoke, which blocks fire both ways,
 and runs a squad to cover.
 
-Next: 4b-2 position and firepower, 4b-3 engineers, 4c fog of war, 5 air units, 6 factions and AI
+**Milestone 4b-2, position and firepower: done.** Shooting downhill reaches
+farther and hits more often. **Overwatch** (V) holds fire until an enemy walks into
+range. **Mortar** (M) and **artillery** (N) strikes, bought from the HQ panel, land
+on a spot your units can see and hurt everyone there.
+
+Next: 4b-3 engineers, 4c fog of war, 5 air units, 6 factions and AI
 opponent, 7 balance and polish.
 
 Ideas for later milestones are listed in
@@ -98,7 +103,7 @@ On phones and tablets:
 | `data/weapons.json` | Range, damage, rate of fire, accuracy, suppression |
 | `data/terrain.json` | Movement cost and colour per terrain; `null` means impassable |
 | `data/destruction.json` | Structure hit points and how fire behaves |
-| `data/tactics.json` | Suppression, morale, fall back and smoke |
+| `data/tactics.json` | Suppression, morale, fall back, smoke, high ground, overwatch and strikes |
 | `data/economy.json` | Stocks, truck loads, resupply, building costs and caps |
 | `data/maps/crossing.json` | Map layout, both armies, when enemies attack |
 

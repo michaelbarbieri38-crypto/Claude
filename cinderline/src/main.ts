@@ -82,7 +82,7 @@ const toggleHelp = () => {
   if (!help.hidden) panel.close();
 };
 $('help-toggle').addEventListener('click', toggleHelp);
-$('mapname').textContent = `${map.name} · milestone 4b: under fire`;
+$('mapname').textContent = `${map.name} · milestone 4b: under fire and firepower`;
 
 const input = new Input(canvas, $('box'), world, rig, unitView, terrain.ground, {
   togglePause: () => (paused = !paused),
@@ -108,6 +108,18 @@ const actions = new ActionBar(
       show: (ids) => ids.some((id) => world.squads.get(id)?.def.kind === 'infantry'),
       enabled: (ids) => ids.some((id) => world.canFallBack(id)),
       run: (ids) => world.orderFallBack(ids),
+    },
+    {
+      id: 'overwatch',
+      label: 'Overwatch',
+      key: 'KeyV',
+      show: (ids) => ids.some((id) => world.squads.get(id)?.def.weapon),
+      enabled: (ids) => ids.some((id) => world.squads.get(id)?.broken === false),
+      pressed: () => [...input.selected].every((id) => world.squads.get(id)?.overwatch),
+      run: (ids) => {
+        if (ids.every((id) => world.squads.get(id)?.overwatch)) world.orderStop(ids);
+        else world.orderOverwatch(ids);
+      },
     },
   ],
   () => [...input.selected],
@@ -201,6 +213,7 @@ function updateHud(): void {
       : able.every((u) => u.ammo < 1) ? 'no ammo'
       : able.some((u) => u.fuel <= 0) ? 'no fuel'
       : able.some((u) => u.rescue) ? 'rescuing'
+      : s.overwatch ? 'overwatch'
       : able.some((u) => u.suppression >= SUPPRESSED) ? 'under fire'
       : able.some((u) => u.fireAt) ? 'shelling'
       : able.some((u) => u.targetId !== null) ? 'firing'
