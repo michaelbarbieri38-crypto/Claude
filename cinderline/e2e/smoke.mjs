@@ -356,6 +356,51 @@ async function stress(page, name) {
 }
 
 /** The shop fits the screen, and a cache goes down by finger. */
+/** Aircraft: a dozen over the big battle, then buy one, tap it above a soldier and send it off. */
+async function air(page, name) {
+  await page.evaluate(() => {
+    const { world, rig } = window.game;
+    for (let i = 0; i < 12; i++) {
+      world.spawn(i % 2 ? 'drone' : 'gunship', { x: rig.target.x - 6 + i, y: rig.target.z + (i % 3) }, i < 6 ? 0 : 1);
+    }
+  });
+  await page.waitForTimeout(1500);
+  const draws = await page.evaluate(() => window.game.renderer.info.render.calls);
+  console.log(`${name}: ${draws} draw calls with 12 aircraft`);
+  assert.ok(draws <= 160, `${name}: ${draws} draw calls with aircraft`);
+
+  await page.evaluate(() => {
+    const { world, input } = window.game;
+    world.difficulty = null;
+    world.reset();
+    input.selected.clear();
+    world.economy.teams[0].alloy = 1000;
+    world.economy.teams[0].fuel = 500;
+  });
+  await page.locator('#base-toggle').tap();
+  await page.locator('#buy button', { hasText: 'Gunship' }).tap();
+  await page.locator('#base-close').tap();
+  await page.evaluate(() => { for (let i = 0; i < 520; i++) window.game.world.step(); });
+  // Park it right over a soldier: the tap should take the aircraft, not the man under it.
+  const at = await page.evaluate(() => {
+    const { world, input, rig } = window.game;
+    const ship = [...world.units.values()].find((u) => u.def.kind === 'air');
+    const man = [...world.units.values()].find((u) => u.team === 0 && u.def.kind === 'infantry');
+    Object.assign(ship, { x: man.x, y: man.y, px: man.x, py: man.y, goal: null, path: [] });
+    rig.moveTo(ship.x, ship.y);
+    return { id: ship.id, squad: ship.squadId };
+  });
+  await page.waitForTimeout(1500);
+  const spot = await page.evaluate((id) => window.game.input.unitScreen(id), at.id);
+  await page.touchscreen.tap(spot.x, spot.y);
+  assert.deepEqual(await page.evaluate(() => [...window.game.input.selected]), [at.squad], `${name}: tap picks the aircraft`);
+  await page.screenshot({ path: `e2e/${name}-air.png` });
+  const before = await page.evaluate((id) => ({ ...window.game.world.units.get(id) }).y, at.id);
+  await page.evaluate((squad) => window.game.world.orderMove([squad], { x: 40, y: 50 }), at.squad);
+  await page.evaluate(() => { for (let i = 0; i < 60; i++) window.game.world.step(); });
+  assert.ok(await page.evaluate((id) => window.game.world.units.get(id).y, at.id) < before - 8, `${name}: the aircraft flies`);
+}
+
 async function shop(page, name, viewport) {
   await page.evaluate(() => { window.game.world.reset(); window.game.input.selected.clear(); window.game.input.cancelModes(); });
   await page.locator('#base-toggle').tap();
@@ -497,6 +542,7 @@ async function phone(url, viewport, name) {
   assert.equal(await read(() => window.game.world.engineering.works.size), 1, `${name}: sandbags by tap`);
   await page.locator('#mode-done').tap();
   await stress(page, name);
+  await air(page, name);
   assert.deepEqual(errors, []);
   await context.close();
 }

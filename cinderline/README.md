@@ -76,7 +76,15 @@ It plays by your rules and sees only what its own units see. Pick **Easy**,
 **Normal** or **Hard** under Controls; changing it restarts the battle.
 Numbers are in `data/ai.json`.
 
-Next: 5 air units, 6 factions, 7 balance and polish.
+**Air, first part: done.** Buy a **Drone** (a scout that sees far, unarmed) or a
+**Gunship**, and order it like any squad. Aircraft fly over everything. Low on
+fuel or ammo, they go to a **Landing pad** that your trucks stock, fill up and
+return; with no stocked pad they wait at your HQ. Only **Missile teams** and
+**AA turrets** shoot them down well. The enemy uses all of it on Normal and
+Hard once it has money to spare; Easy only defends itself. Numbers are in
+`data/units.json` and `data/weapons.json`.
+
+Next: bombers and transports, then 6 factions, 7 balance and polish.
 
 Ideas for later milestones are listed in
 [Cinderline: ideas to add after milestone 3](https://claude.ai/artifact/UHshFkYTTCzSmbDFtfvmpN).

@@ -36,6 +36,16 @@ interface Wave {
 const MEMORY = 90;
 /** Below this many rounds in store it buys nothing that would starve its ammunition works. */
 const AMMO_RESERVE = 300;
+/** Aircraft keep this far from anti-air it knows about. */
+const FLAK = 15;
+/** Anti-air squads bought once the other side has been seen flying. */
+const MISSILE_TEAMS = 2;
+/** It saves up for a gunship only while it has at least this much of an army. */
+const ARMY_FIRST = 8;
+/** Air is bought from money to spare; buying it sooner cost Hard its matches against Easy. */
+const AIR_SURPLUS = 500;
+/** Seconds after buying a gunship before it will buy another, so losses do not drain the army. */
+const GUNSHIP_EVERY = 240;
 /** Enemies this close to something of its own are answered. */
 const ALARM = 13;
 const ARMY = [
@@ -54,6 +64,10 @@ export class Commander {
   readonly bases = new Map<number, { kind: BaseKind; at: Point }>();
   wave: Wave | null = null;
   wavesSent = 0;
+  /** Set for good once an enemy aircraft has been seen. */
+  seenAir = false;
+  private droneLeg = 0;
+  private nextGunship = 0;
   private nextThink = 0;
   private nextWave: number;
   private scout: number | null = null;
@@ -82,6 +96,7 @@ export class Commander {
     this.reconnoitre();
     this.campaign();
     this.posts(alarmed);
+    this.fly();
     this.strike();
   }
 
@@ -91,6 +106,7 @@ export class Commander {
     const seen = new Map<number, Point[]>();
     for (const u of world.units.values()) {
       if (u.team !== this.foe || u.down || !world.vision.sees(this.team, u)) continue;
+      if (u.def.kind === 'air') this.seenAir = true;
       seen.set(u.squadId, [...(seen.get(u.squadId) ?? []), { x: u.x, y: u.y }]);
     }
     for (const [id, spots] of seen) {
@@ -117,8 +133,24 @@ export class Commander {
     return false;
   }
 
+  /** Its ground army. Aircraft and missile teams have jobs of their own. */
   private armed(): Squad[] {
-    return [...this.world.squads.values()].filter((s) => s.team === this.team && s.def.weapon);
+    return this.mine().filter((s) => s.def.weapon && s.def.kind !== 'air' && s.type !== 'missile_team');
+  }
+
+  private mine(): Squad[] {
+    return [...this.world.squads.values()].filter((s) => s.team === this.team);
+  }
+
+  /** How many of a type it has, counting those being built. */
+  private owned(type: string): number {
+    return this.mine().filter((s) => s.type === type).length + this.world.economy.teams[this.team].queue.filter((q) => q.type === type).length;
+  }
+
+  /** Whether a squad of its own can do anything to a squad of this type. */
+  private hurts(s: Squad, type: string): boolean {
+    const flying = this.world.unitDef(type).kind === 'air';
+    return !!s.def.weapon && (flying ? this.world.weapons[s.def.weapon].vsAir >= 0.1 : s.type !== 'missile_team');
   }
 
   /** Fit to be sent somewhere: nerve, ammunition and somebody standing. */
@@ -163,16 +195,18 @@ export class Commander {
     const threats = [...this.squads].filter(([, s]) => s.tick === world.tick && mine.some((p) => dist(p, s.at) < ALARM));
     if (!threats.length) return false;
     const home = centreOf(world.economy.hq(this.team)!);
-    const desperate = threats.some(([, s]) => dist(home, s.at) < ALARM);
+    const desperate = threats.some(([, s]) => world.unitDef(s.type).kind !== 'air' && dist(home, s.at) < ALARM);
     if (desperate && this.wave) this.callOff();
-    const free = this.armed().filter((s) => this.fit(s) && !this.wave?.squads.includes(s.id) && s.id !== this.scout);
+    const free = [...this.armed(), ...this.mine().filter((s) => s.type === 'missile_team')]
+      .filter((s) => this.fit(s) && !this.wave?.squads.includes(s.id) && s.id !== this.scout);
     for (const s of free) {
-      if (s.attack !== null && threats.some(([id]) => id === s.attack)) continue;
+      const answerable = threats.filter(([, t]) => this.hurts(s, t.type));
+      if (!answerable.length || (s.attack !== null && answerable.some(([id]) => id === s.attack))) continue;
       const here = world.squadCentre(s.id);
       // Rockets go for armour, everyone else for whoever is nearest.
       const score = ([, t]: [number, Sighting]) =>
         dist(here, t.at) - (s.def.weapon === 'rocket' && world.unitDef(t.type).kind === 'vehicle' ? 15 : 0);
-      const [id] = threats.reduce((a, b) => (score(b) < score(a) ? b : a));
+      const [id] = answerable.reduce((a, b) => (score(b) < score(a) ? b : a));
       world.orderAttack([s.id], id);
     }
     return true;
@@ -185,6 +219,7 @@ export class Commander {
     const stock = economy.teams[this.team];
     if (this.rebuild()) return;
     if (stock.queue.length >= 2) return;
+    if (this.guardSky()) return;
     // A bigger army than it can use only clogs the roads and slows the game.
     const full = this.armed().length + stock.queue.length >= this.profile.maxSquads;
     const have = economy.count(this.team);
@@ -193,7 +228,7 @@ export class Commander {
       economy.buy(this.team, 'truck');
       return;
     }
-    if (full) return;
+    if (this.airForce() || full) return;
     const count = new Map<string, number>();
     for (const s of this.armed()) count.set(s.type, (count.get(s.type) ?? 0) + 1);
     for (const q of stock.queue) count.set(q.type, (count.get(q.type) ?? 0) + 1);
@@ -213,6 +248,96 @@ export class Commander {
     // Alloy under the armory's floor is not turned into rounds, so a dry army comes first.
     const floor = stock.ammo < AMMO_RESERVE ? economy.def.armory.alloyFloor : 0;
     if (stock.alloy - world.unitDef(next.type).cost.alloy >= floor) economy.buy(this.team, next.type);
+  }
+
+  /** Once it has seen aircraft: missile teams, then turrets by the HQ. */
+  private guardSky(): boolean {
+    const { economy } = this.world;
+    if (!this.seenAir) return false;
+    if (this.owned('missile_team') < MISSILE_TEAMS) {
+      economy.buy(this.team, 'missile_team');
+      return true;
+    }
+    const have = [...economy.bases.values()].filter((b) => b.team === this.team && b.kind === 'turret').length;
+    if (have < this.profile.turrets && economy.teams[this.team].alloy >= economy.def.bases.turret.cost + 100) this.build('turret');
+    return false;
+  }
+
+  /** A pad and aircraft, after the first wave. True while it is buying or saving for one. */
+  private airForce(): boolean {
+    const { economy } = this.world;
+    const { drones, gunships } = this.profile;
+    if (!this.wavesSent || drones + gunships === 0 || this.armed().length < ARMY_FIRST) return false;
+    const stock = economy.teams[this.team];
+    // Pads and gunships drink from the same store as the army's rifles.
+    if (stock.ammo < AMMO_RESERVE || stock.alloy < AIR_SURPLUS) return false;
+    if (!economy.sites(this.team).some((b) => b.kind === 'pad')) {
+      if (stock.alloy >= economy.def.bases.pad.cost) this.build('pad');
+      return true;
+    }
+    if (this.owned('drone') < drones) {
+      economy.buy(this.team, 'drone');
+      return true;
+    }
+    if (this.world.tick < this.nextGunship || this.owned('gunship') >= gunships || stock.fuel < this.world.unitDef('gunship').cost.fuel!) return false;
+    if (!economy.buy(this.team, 'gunship')) this.nextGunship = this.world.tick + GUNSHIP_EVERY * TICK_RATE;
+    return true;
+  }
+
+  /** Puts a building on the first open ground it can find behind the HQ. */
+  private build(kind: 'pad' | 'turret'): void {
+    const at = this.rally(kind === 'pad' ? 6 : 9);
+    for (let r = 0; r <= 12; r += 3) {
+      for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]]) {
+        if (!this.world.economy.place(this.team, kind, { x: at.x + dx, y: at.y + dy })) return;
+      }
+    }
+  }
+
+  /** Whether anti-air it knows of covers a spot. */
+  private flak(at: Point): boolean {
+    return (
+      [...this.bases.values()].some((b) => b.kind === 'turret' && dist(b.at, at) < FLAK) ||
+      [...this.squads.values()].some((s) => s.type === 'missile_team' && dist(s.at, at) < FLAK)
+    );
+  }
+
+  /** Drones look around; gunships hunt trucks and whatever else is out of anti-air's reach. */
+  private fly(): void {
+    const { world } = this;
+    const theirs = world.economy.hq(this.foe);
+    if (!theirs) return;
+    const home = centreOf(world.economy.hq(this.team)!);
+    const places = [...(world.map.deposits ?? []).map((d) => ({ x: d.x + 1.5, y: d.y + 1.5 })), centreOf(theirs)]
+      .filter((p) => dist(p, centreOf(theirs)) < dist(p, home))
+      .sort((a, b) => dist(a, home) - dist(b, home));
+    for (const s of this.mine()) {
+      if (s.def.kind !== 'air') continue;
+      const u = world.squadUnits(s.id)[0];
+      // On its way to fill up: leave it to it.
+      if (u.refit) continue;
+      if (this.flak(u)) {
+        world.orderMove([s.id], this.rally(5));
+        continue;
+      }
+      if (!s.def.weapon) {
+        const goal = places[this.droneLeg % places.length];
+        if (dist(u, goal) < 12 || this.flak(goal)) this.droneLeg++;
+        else if (!u.goal) world.orderMove([s.id], goal);
+        continue;
+      }
+      const prey = [...this.squads]
+        .filter(([, t]) => world.unitDef(t.type).kind !== 'air' && t.type !== 'missile_team' && !this.flak(t.at))
+        .sort(([, a], [, b]) => dist(u, a.at) - (a.type === 'truck' ? 30 : 0) - (dist(u, b.at) - (b.type === 'truck' ? 30 : 0)));
+      if (prey.length) {
+        if (s.attack !== prey[0][0]) world.orderAttack([s.id], prey[0][0]);
+        continue;
+      }
+      if (s.attack !== null || u.goal) continue;
+      // Nothing in sight: go where their trucks have to come.
+      const site = [...this.bases.values()].find((b) => (b.kind === 'mine' || b.kind === 'pump') && !this.flak(b.at) && dist(u, b.at) > 4);
+      world.orderMove([s.id], site?.at ?? this.rally(5));
+    }
   }
 
   /** Puts back a lost mine or pump, or takes a spare deposit near home when rich. */
@@ -412,7 +537,7 @@ export class Commander {
     const { world } = this;
     const here = world.squadCentre(s.id);
     const reach = world.weaponOf(world.squadUnits(s.id)[0]).range + 2;
-    const foes = [...this.squads].filter(([, t]) => t.tick === world.tick && dist(here, t.at) < reach);
+    const foes = [...this.squads].filter(([, t]) => t.tick === world.tick && dist(here, t.at) < reach && this.hurts(s, t.type));
     if (foes.length) {
       if (s.attack === null || !foes.some(([id]) => id === s.attack)) {
         const [id] = foes.reduce((a, b) => (dist(here, b[1].at) < dist(here, a[1].at) ? b : a));

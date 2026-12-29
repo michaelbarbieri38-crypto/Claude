@@ -31,7 +31,7 @@ export class StatusOverlay {
     const p = new THREE.Vector3();
     for (const u of this.world.units.values()) {
       if (!this.world.vision.sees(0, u)) continue;
-      const vehicle = u.def.kind === 'vehicle';
+      const vehicle = u.def.kind !== 'infantry';
       this.units.position(u, alpha, p);
       p.y += u.down ? 0.3 : vehicle ? 1.5 : 1;
       p.project(this.rig.camera);
@@ -52,7 +52,7 @@ export class StatusOverlay {
       }
       // Out of ammo or fuel, spelled out so it cannot be missed.
       const broken = this.world.squads.get(u.squadId)!.broken;
-      const dry = broken ? 'BROKEN' : u.def.weapon && u.ammo < 1 ? 'NO AMMO' : u.fuel <= 0 ? 'NO FUEL' : '';
+      const dry = broken ? 'BROKEN' : u.refit ? 'REARMING' : u.def.weapon && u.ammo < 1 ? 'NO AMMO' : u.fuel <= 0 ? 'NO FUEL' : '';
       if (dry) {
         ctx.fillStyle = '#ff9a3c';
         ctx.font = '700 9px system-ui, sans-serif';

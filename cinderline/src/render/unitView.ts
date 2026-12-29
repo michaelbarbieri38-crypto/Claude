@@ -8,6 +8,9 @@ import { groundY } from './terrainView';
 export const TEAM_COLORS = ['#ffb45c', '#b36ae2'];
 const DARK = '#2b3038';
 const ROOF = 2.15;
+/** How high aircraft fly above the ground, and how low one sits when waiting to fill up. */
+const ALTITUDE = 3.2;
+const LANDED = 0.25;
 
 function box(w: number, h: number, d: number, x: number, y: number, z: number, color: string): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -48,6 +51,27 @@ function model(type: string, kind: string, team: number): THREE.BufferGeometry {
         box(0.38, 0.38, 0.2, x, 0.21, z, DARK),
       ),
     ];
+  } else if (type === 'drone') {
+    // Four rotors on a cross, with a lens underneath.
+    parts = [
+      box(0.7, 0.07, 0.09, 0, 0.1, 0, DARK),
+      box(0.09, 0.07, 0.7, 0, 0.1, 0, DARK),
+      box(0.3, 0.16, 0.3, 0, 0.1, 0, main),
+      box(0.12, 0.1, 0.12, 0.08, -0.02, 0, lens),
+      ...[[-0.35, 0], [0.35, 0], [0, -0.35], [0, 0.35]].map(([x, z]) => box(0.28, 0.02, 0.28, x, 0.17, z, shade)),
+    ];
+  } else if (type === 'gunship') {
+    parts = [
+      box(1.3, 0.34, 0.44, 0.1, 0.2, 0, main),
+      box(0.3, 0.2, 0.36, 0.72, 0.18, 0, lens),
+      box(0.95, 0.12, 0.12, -0.95, 0.26, 0, shade),
+      box(0.14, 0.4, 0.06, -1.38, 0.4, 0, main),
+      box(0.34, 0.07, 1.3, 0, 0.16, 0, shade),
+      box(0.5, 0.13, 0.13, 0.1, 0.06, -0.55, DARK),
+      box(0.5, 0.13, 0.13, 0.1, 0.06, 0.55, DARK),
+      box(2.1, 0.03, 0.14, 0, 0.5, 0, DARK),
+      box(0.14, 0.03, 2.1, 0, 0.5, 0, DARK),
+    ];
   } else if (type === 'truck') {
     // Cab up front, covered load behind.
     parts = [
@@ -79,6 +103,8 @@ export class UnitView {
   private rings: THREE.InstancedMesh;
   private markers: THREE.InstancedMesh;
   private targets: THREE.InstancedMesh;
+  /** A dark spot under each aircraft, so its place on the ground is never in doubt. */
+  private shades: THREE.InstancedMesh;
   private heights = new Map<number, number>();
   private dummy = new THREE.Object3D();
 
@@ -91,7 +117,11 @@ export class UnitView {
     this.markers = new THREE.InstancedMesh(ringGeo, flat('#ffffff', 0.45), 1024);
     this.targets = new THREE.InstancedMesh(ringGeo, flat('#ff5a3c', 0.95), 256);
     this.targets.frustumCulled = false;
-    this.group.add(this.targets);
+    const disc = new THREE.CircleGeometry(1, 16);
+    disc.rotateX(-Math.PI / 2);
+    this.shades = new THREE.InstancedMesh(disc, flat('#000000', 0.35), 64);
+    this.shades.frustumCulled = false;
+    this.group.add(this.targets, this.shades);
     this.rings.frustumCulled = false;
     this.markers.frustumCulled = false;
     this.group.add(this.rings, this.markers);
@@ -102,7 +132,7 @@ export class UnitView {
     if (!mesh) {
       mesh = new THREE.InstancedMesh(
         model(type, kind, team),
-        pbr(kind === 'vehicle' ? 'armour' : 'fabric', '#ffffff', { vertexColors: true }),
+        pbr(kind === 'infantry' ? 'fabric' : 'armour', '#ffffff', { vertexColors: true }),
         512,
       );
       mesh.castShadow = true;
@@ -118,7 +148,8 @@ export class UnitView {
     const x = u.px + (u.x - u.px) * alpha;
     const y = u.py + (u.y - u.py) * alpha;
     // Squads holding a building are drawn on its roof, where they can be seen and picked.
-    return out.set(x, (this.heights.get(u.id) ?? groundY(this.world.grid, x, y)) + (u.inside === null ? 0 : ROOF), y);
+    const lift = u.def.kind === 'air' ? (u.refit && !u.path.length ? LANDED : ALTITUDE) : u.inside === null ? 0 : ROOF;
+    return out.set(x, (this.heights.get(u.id) ?? groundY(this.world.grid, x, y)) + lift, y);
   }
 
   reset(): void {
@@ -131,6 +162,7 @@ export class UnitView {
     let markers = 0;
     const aimed = new Set<string>();
     let targets = 0;
+    let shades = 0;
     const o = this.dummy;
     const p = new THREE.Vector3();
     for (const u of this.world.units.values()) {
@@ -159,11 +191,18 @@ export class UnitView {
       }
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
+      if (u.def.kind === 'air' && shades < 64) {
+        o.position.set(p.x, groundY(this.world.grid, p.x, p.z) + 0.03, p.z);
+        o.rotation.set(0, 0, 0);
+        o.scale.setScalar(u.def.radius * 0.8);
+        o.updateMatrix();
+        this.shades.setMatrixAt(shades++, o.matrix);
+      }
 
       if (!selected.has(u.squadId)) continue;
       o.position.copy(p).y += 0.04;
       o.rotation.set(0, 0, 0);
-      o.scale.setScalar(u.def.kind === 'vehicle' ? u.def.radius * 1.35 : 0.36);
+      o.scale.setScalar(u.def.kind === 'infantry' ? 0.36 : u.def.radius * 1.35);
       o.updateMatrix();
       this.rings.setMatrixAt(rings++, o.matrix);
       // Where this unit has been told to shell, drawn once however many guns share it.
@@ -192,6 +231,8 @@ export class UnitView {
     this.rings.count = rings;
     this.markers.count = markers;
     this.targets.count = targets;
+    this.shades.count = shades;
+    this.shades.instanceMatrix.needsUpdate = true;
     this.targets.instanceMatrix.needsUpdate = true;
     this.rings.instanceMatrix.needsUpdate = true;
     this.markers.instanceMatrix.needsUpdate = true;

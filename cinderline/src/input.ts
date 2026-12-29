@@ -319,7 +319,7 @@ export class Input {
   private unitScreen(id: number) {
     const u = this.world.units.get(id)!;
     const p = this.units.position(u, 1, new THREE.Vector3());
-    p.y += u.def.kind === 'vehicle' ? 0.6 : 0.4;
+    p.y += u.def.kind === 'vehicle' ? 0.6 : u.def.kind === 'air' ? 0.2 : 0.4;
     return { u, ...this.toScreen(p) };
   }
 
@@ -330,8 +330,9 @@ export class Input {
     for (const [id, unit] of this.world.units) {
       if (unit.team !== team || unit.down || !this.world.vision.sees(0, unit)) continue;
       const s = this.unitScreen(id);
-      const reach = Math.max(minReach, pxPerTile * (s.u.def.kind === 'vehicle' ? s.u.def.radius : 0.45));
-      const score = Math.hypot(s.x - x, s.y - y) / reach;
+      const reach = Math.max(minReach, pxPerTile * (s.u.def.kind === 'infantry' ? 0.45 : s.u.def.radius));
+      // Aircraft are drawn over everything else, so they are picked first.
+      const score = (Math.hypot(s.x - x, s.y - y) / reach) * (s.u.def.kind === 'air' ? 0.6 : 1);
       if (score < bestScore) {
         bestScore = score;
         best = s.u.squadId;

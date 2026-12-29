@@ -174,3 +174,54 @@ describe('computer opponent', () => {
     }, 120000);
   }
 });
+
+describe('computer opponent in the air', () => {
+  const rich = (w: World) => Object.assign(w.economy.teams[1], { alloy: 3000, fuel: 1500, ammo: 600 });
+  const has = (w: World, type: string) => [...w.squads.values()].some((s) => s.team === 1 && s.type === type);
+  const built = (w: World, kind: string) => [...w.economy.bases.values()].some((b) => b.team === 1 && b.kind === kind);
+  /** A game past its first wave, with money to spare and army enough to guard it. */
+  const late = (level: Level) => {
+    const w = make(level);
+    w.commanders[0].wavesSent = 1;
+    for (let i = 0; i < 5; i++) w.spawn('rifle_squad', { x: 30 + i * 3, y: 14 }, 1);
+    return w;
+  };
+
+  it('builds a pad and flies a drone and a gunship on normal', () => {
+    const w = late('normal');
+    for (let i = 0; i < 12; i++) {
+      rich(w);
+      run(w, 10);
+    }
+    expect(built(w, 'pad')).toBe(true);
+    expect(has(w, 'drone')).toBe(true);
+    expect(has(w, 'gunship')).toBe(true);
+  });
+
+  it('does not fly on easy', () => {
+    const w = late('easy');
+    for (let i = 0; i < 8; i++) {
+      rich(w);
+      run(w, 10);
+    }
+    expect(built(w, 'pad')).toBe(false);
+    expect(has(w, 'gunship')).toBe(false);
+  });
+
+  it('buys anti-air only once it has seen an aircraft', () => {
+    const w = late('easy');
+    rich(w);
+    run(w, 30);
+    expect(has(w, 'missile_team')).toBe(false);
+    // A drone over its own HQ is hard to miss.
+    const hq = w.economy.hq(1)!;
+    w.spawn('drone', { x: hq.x + 2, y: hq.y + 8 }, 0);
+    for (let i = 0; i < 6; i++) {
+      rich(w);
+      run(w, 10);
+    }
+    expect(w.commanders[0].seenAir).toBe(true);
+    expect(has(w, 'missile_team')).toBe(true);
+    expect(built(w, 'turret')).toBe(true);
+  });
+});

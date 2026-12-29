@@ -74,3 +74,10 @@ Bombers, transports, factions, engineers for the enemy.
 
 ## Assumptions
 Not confirmed by you: every number; what happens with no pad or no fuel (E1, E2); Easy does not fly; "Too many at once" is met by smaller armies and waves, with attack timing otherwise as it was.
+
+## As built
+- The turret needs no supply and has no ammo limit.
+- The enemy buys a pad and aircraft only from a surplus of 500 alloy, with ammo to spare, after its first wave. Buying sooner cost Hard its matches against Easy.
+- Gunship rounds cost 1 depot ammo, not 2.
+- Gunship cannons cannot damage buildings.
+

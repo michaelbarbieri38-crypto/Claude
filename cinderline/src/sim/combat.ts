@@ -260,7 +260,10 @@ function reload(world: World, u: Unit, w: WeaponDef): number {
 
 /** What every shot does where it lands, whatever it was aimed at. */
 function impact(world: World, u: Unit, w: WeaponDef, at: Point, target: Unit | null, calm: number): void {
-  world.emit({ type: 'shot', from: { x: u.x, y: u.y }, to: at, splash: w.splash, heavy: w.damage > 40 });
+  world.emit({
+    type: 'shot', from: { x: u.x, y: u.y }, to: at, splash: w.splash, heavy: w.damage > 40,
+    skyFrom: u.def.kind === 'air', skyTo: target?.def.kind === 'air',
+  });
   for (const n of world.units.values()) {
     if (n !== target && n.team !== u.team && Math.hypot(n.x - at.x, n.y - at.y) < 1.8) {
       suppress(n, w.suppression * 0.4 * calm, u);

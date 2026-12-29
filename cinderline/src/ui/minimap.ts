@@ -95,8 +95,16 @@ export class Minimap {
     for (const u of world.units.values()) {
       if (!world.vision.sees(0, u)) continue;
       ctx.fillStyle = u.down ? '#ff4d4d' : u.team === 1 ? '#c04dff' : selected.has(u.squadId) ? '#7dffb0' : '#ffb45c';
-      const s = u.def.kind === 'vehicle' ? 5 : 3;
-      ctx.fillRect(u.x * sx - s / 2, u.y * sy - s / 2, s, s);
+      const s = u.def.kind === 'vehicle' ? 5 : u.def.kind === 'air' ? 6 : 3;
+      // Aircraft show as diamonds.
+      if (u.def.kind === 'air') {
+        ctx.beginPath();
+        ctx.moveTo(u.x * sx, u.y * sy - s / 2 - 1);
+        ctx.lineTo(u.x * sx + s / 2, u.y * sy);
+        ctx.lineTo(u.x * sx, u.y * sy + s / 2 + 1);
+        ctx.lineTo(u.x * sx - s / 2, u.y * sy);
+        ctx.fill();
+      } else ctx.fillRect(u.x * sx - s / 2, u.y * sy - s / 2, s, s);
     }
     // Outline of the ground area currently on screen.
     const ray = new THREE.Raycaster();

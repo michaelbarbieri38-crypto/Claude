@@ -76,7 +76,7 @@ export interface Unit {
 }
 
 export type GameEvent =
-  | { type: 'shot'; from: Point; to: Point; splash: number; heavy: boolean }
+  | { type: 'shot'; from: Point; to: Point; splash: number; heavy: boolean; skyFrom?: boolean; skyTo?: boolean }
   | { type: 'burst'; at: Point; radius: number }
   | { type: 'death'; at: Point; vehicle: boolean }
   | { type: 'collapse'; kind: StructureKind; tiles: Point[] };

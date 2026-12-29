@@ -84,13 +84,13 @@ export class Effects {
   update(events: GameEvent[], dt: number): void {
     for (const e of events) {
       if (e.type === 'shot') {
-        const a = new THREE.Vector3(e.from.x, groundY(this.grid, e.from.x, e.from.y) + (e.heavy ? 0.9 : 0.45), e.from.y);
-        const b = new THREE.Vector3(e.to.x, groundY(this.grid, e.to.x, e.to.y) + 0.35, e.to.y);
+        const a = new THREE.Vector3(e.from.x, groundY(this.grid, e.from.x, e.from.y) + (e.skyFrom ? 3.3 : e.heavy ? 0.9 : 0.45), e.from.y);
+        const b = new THREE.Vector3(e.to.x, groundY(this.grid, e.to.x, e.to.y) + (e.skyTo ? 3.3 : 0.35), e.to.y);
         if (this.tracers.length < MAX_TRACERS) this.tracers.push({ a, b, age: 0 });
         this.burst(a.x, a.y, a.z, e.heavy ? 0.35 : 0.09, 0.08, '#ffe27a');
         if (e.heavy) {
           this.burst(b.x, b.y, b.z, Math.max(0.8, e.splash), 0.35, '#ff8a2a');
-          this.scorch(e.to.x, e.to.y, 0.6);
+          if (!e.skyTo) this.scorch(e.to.x, e.to.y, 0.6);
         }
       } else if (e.type === 'burst') {
         const y = groundY(this.grid, e.at.x, e.at.y);

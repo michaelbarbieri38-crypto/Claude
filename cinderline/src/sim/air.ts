@@ -106,7 +106,7 @@ export class Air {
       if (!target) continue;
       this.ready.set(b.id, world.tick + Math.round(gun.cooldown * TICK_RATE));
       const hit = world.rng() < gun.accuracy;
-      world.emit({ type: 'shot', from: at, to: { x: target.x, y: target.y }, splash: 0, heavy: true });
+      world.emit({ type: 'shot', from: at, to: { x: target.x, y: target.y }, splash: 0, heavy: true, skyTo: true });
       if (hit) damage(world, target, gun.damage * gun.vsAir);
     }
   }
