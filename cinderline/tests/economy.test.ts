@@ -109,8 +109,9 @@ describe('hauling', () => {
 
   it('fills a cache only up to what it holds and what there is', () => {
     const w = field([truck], [], [{ team: 0, kind: 'cache', x: 24, y: 40 }]);
-    run(w, 90);
     const cache = site(w, 'cache');
+    cache.ammo = cache.fuel = 0;
+    run(w, 90);
     expect(cache.ammo).toBeGreaterThan(0);
     expect(cache.ammo).toBeLessThanOrEqual(200);
     expect(cache.fuel).toBeLessThanOrEqual(100);

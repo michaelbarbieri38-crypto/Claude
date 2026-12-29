@@ -1,5 +1,9 @@
 import * as THREE from 'three';
+import { DEPOSIT_COLORS } from '../render/baseView';
 import type { CameraRig } from '../render/cameraRig';
+import { TEAM_COLORS } from '../render/unitView';
+import { DEPOSIT_SIZE, type MapDef } from '../sim/data';
+import type { Point } from '../sim/pathfinding';
 import type { World } from '../sim/world';
 
 export class Minimap {
@@ -12,6 +16,7 @@ export class Minimap {
     private world: World,
     private rig: CameraRig,
     onOrder: (x: number, y: number) => void,
+    private map: MapDef,
   ) {
     this.ctx = canvas.getContext('2d')!;
     const toMap = (e: PointerEvent) => {
@@ -49,13 +54,27 @@ export class Minimap {
     this.baseVersion = g.version;
   }
 
-  draw(selected: Set<number>): void {
+  draw(selected: Set<number>, route: Point[]): void {
     const { ctx, canvas, world } = this;
     if (this.baseVersion !== world.grid.version) this.paintTerrain();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.base, 0, 0, canvas.width, canvas.height);
     const sx = canvas.width / world.grid.width;
     const sy = canvas.height / world.grid.height;
+    for (const d of this.map.deposits ?? []) {
+      ctx.strokeStyle = DEPOSIT_COLORS[d.kind];
+      ctx.strokeRect(d.x * sx, d.y * sy, DEPOSIT_SIZE * sx, DEPOSIT_SIZE * sy);
+    }
+    for (const b of world.economy.bases.values()) {
+      ctx.fillStyle = TEAM_COLORS[b.team];
+      ctx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
+    }
+    if (route.length > 1) {
+      ctx.strokeStyle = '#7dffb0';
+      ctx.beginPath();
+      route.forEach((p, i) => (i ? ctx.lineTo(p.x * sx, p.y * sy) : ctx.moveTo(p.x * sx, p.y * sy)));
+      ctx.stroke();
+    }
     for (const u of world.units.values()) {
       ctx.fillStyle = u.down ? '#ff4d4d' : u.team === 1 ? '#c04dff' : selected.has(u.squadId) ? '#7dffb0' : '#ffb45c';
       const s = u.def.kind === 'vehicle' ? 5 : 3;

@@ -61,7 +61,12 @@ export class Economy {
     this.bases.clear();
     this.headquartered = [false, false];
     for (const b of this.map.bases ?? []) {
-      this.register(b.team, b.kind, b.x, b.y);
+      const base = this.register(b.team, b.kind, b.x, b.y);
+      // The caches a battle starts with are already stocked.
+      if (b.kind === 'cache') {
+        base.ammo = this.def.truck.cacheAmmo;
+        base.fuel = this.def.truck.cacheFuel;
+      }
       if (b.kind === 'hq') this.headquartered[b.team] = true;
     }
   }

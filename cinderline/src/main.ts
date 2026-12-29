@@ -4,6 +4,7 @@ import terrainJson from '../data/terrain.json';
 import unitsJson from '../data/units.json';
 import weaponsJson from '../data/weapons.json';
 import { Input } from './input';
+import { BaseView } from './render/baseView';
 import { CameraRig } from './render/cameraRig';
 import { Effects } from './render/effects';
 import { FireView } from './render/fire';
@@ -15,6 +16,7 @@ import { PINNED, SUPPRESSED } from './sim/combat';
 import { parseMap, parseTerrain, parseUnits, parseWeapons } from './sim/data';
 import { musterStress } from './sim/stress';
 import { DT, World } from './sim/world';
+import { BasePanel } from './ui/basePanel';
 import { Minimap } from './ui/minimap';
 import { StatusOverlay } from './ui/status';
 import './ui/style.css';
@@ -49,7 +51,8 @@ const terrain = buildTerrain(world.grid);
 const unitView = new UnitView(world);
 const effects = new Effects(world.grid);
 const fire = new FireView(world);
-scene.add(terrain.group, unitView.group, effects.group, fire.group);
+const baseView = new BaseView(world, map);
+scene.add(terrain.group, unitView.group, effects.group, fire.group, baseView.group);
 
 const rig = new CameraRig(map.width, map.height);
 rig.moveTo(24, 80);
@@ -69,17 +72,26 @@ if (window.matchMedia('(pointer: coarse)').matches) {
 window.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') document.body.classList.add('touch');
 }, true);
-const toggleHelp = () => (help.hidden = !help.hidden);
+const toggleHelp = () => {
+  help.hidden = !help.hidden;
+  // The two share the same corner.
+  if (!help.hidden) panel.close();
+};
 $('help-toggle').addEventListener('click', toggleHelp);
-$('mapname').textContent = `${map.name} · milestone 3: destruction`;
+$('mapname').textContent = `${map.name} · milestone 4a: economy and supply`;
 
 const input = new Input(canvas, $('box'), world, rig, unitView, terrain.ground, {
   togglePause: () => (paused = !paused),
   changeSpeed: (step) => (speedIndex = Math.max(0, Math.min(SPEEDS.length - 1, speedIndex + step))),
   toggleHelp,
+  openShop: () => panel.openShop(),
+  toggleShop: () => panel.toggle(),
+  openSite: (id) => panel.openSite(id),
+  closePanels: () => panel.close(),
 });
+const panel = new BasePanel(world, input);
 const minimap = new Minimap($<HTMLCanvasElement>('minimap'), world, rig, (x, y) =>
-  world.orderMove([...input.selected], { x, y }),
+  world.orderMove([...input.selected], { x, y }), map,
 );
 
 const press = (id: string, fn: () => void) => $(id).addEventListener('click', fn);
@@ -100,6 +112,8 @@ function restart(): void {
   effects.clear();
   unitView.reset();
   input.selected.clear();
+  input.cancelModes();
+  panel.close();
   rig.moveTo(24, stress ? 66 : 80);
   paused = false;
   result.hidden = true;
@@ -145,6 +159,7 @@ function measure(ms: number, now: number): void {
   sampled = now;
 }
 
+const economyOn = () => world.economy.supplied(0);
 const squadsEl = $('squads');
 const clock = $('clock');
 let hudKey = '';
@@ -163,13 +178,20 @@ function updateHud(): void {
     const wounded = units.length - able.length;
     const state = !able.length ? 'bleeding out'
       : able.some((u) => u.suppression >= PINNED) ? 'pinned'
+      : able.every((u) => u.ammo < 1) ? 'no ammo'
+      : able.some((u) => u.fuel <= 0) ? 'no fuel'
       : able.some((u) => u.rescue) ? 'rescuing'
       : able.some((u) => u.suppression >= SUPPRESSED) ? 'under fire'
       : able.some((u) => u.fireAt) ? 'shelling'
       : able.some((u) => u.targetId !== null) ? 'firing'
       : able.some((u) => u.goal) ? 'moving' : 'holding';
     const strength = s.def.squadSize > 1 ? `${able.length}/${s.def.squadSize}` : `${Math.ceil((100 * units[0].hp) / s.def.health)}%`;
-    return { id, name: s.def.name, detail: `${strength}${wounded ? ` · ${wounded} wounded` : ''} · ${state}` };
+    const share = (have: (u: (typeof able)[number]) => number, full: number) =>
+      Math.round((100 * able.reduce((sum, u) => sum + have(u), 0)) / (full * Math.max(1, able.length)));
+    const supply = economyOn() && able.length
+      ? ` · ammo ${share((u) => u.ammo, s.def.ammo!)}%${s.def.tank ? ` · fuel ${share((u) => u.fuel, s.def.tank)}%` : ''}`
+      : '';
+    return { id, name: s.def.name, detail: `${strength}${wounded ? ` · ${wounded} wounded` : ''} · ${state}${supply}` };
   });
   const key = JSON.stringify(rows);
   if (key === hudKey) return;
@@ -213,6 +235,10 @@ renderer.setAnimationLoop((now: number) => {
   terrain.update(dt);
   effects.update(world.events, paused ? 0 : dt * SPEEDS[speedIndex]);
   fire.update(paused ? 0 : dt);
+  const shown = panel.shownSite === null ? undefined : world.economy.bases.get(panel.shownSite);
+  // While a route is being marked, it previews the points chosen so far.
+  const route = shown ? world.logistics.routeLine(shown, input.routing?.points) : [];
+  baseView.update(input.placement, route);
   renderer.render(scene, rig.camera);
   status.draw(pending / DT, input.selected);
   const outcome = world.outcome();
@@ -220,14 +246,15 @@ renderer.setAnimationLoop((now: number) => {
     $('result-title').textContent = outcome === 'won' ? 'VICTORY' : outcome === 'lost' ? 'DEFEAT' : 'DRAW';
     result.hidden = false;
   }
-  minimap.draw(input.selected);
+  minimap.draw(input.selected, route);
+  panel.update();
   updateHud();
 });
 
 // Handle for the browser smoke test and for poking around in the console.
 declare global {
   interface Window {
-    game: { world: World; rig: CameraRig; input: Input; renderer: THREE.WebGLRenderer };
+    game: { world: World; rig: CameraRig; input: Input; panel: BasePanel; renderer: THREE.WebGLRenderer };
   }
 }
-window.game = { world, rig, input, renderer };
+window.game = { world, rig, input, panel, renderer };

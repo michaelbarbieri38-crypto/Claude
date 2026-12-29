@@ -36,7 +36,20 @@ heavy fire, blue dot = in cover.
 - **Controls** has a frame-rate readout and a stress test with 100 soldiers and
   20 vehicles a side. Slow devices get a lower picture quality automatically.
 
-Next: 4 economy and supply, 5 air units, 6 factions and AI
+**Milestone 4a, economy and supply: done.** Destroy the enemy headquarters; lose
+yours and the battle is lost.
+
+- Mines and pumps on marked deposits feed your HQ by truck. The HQ also turns
+  alloy into ammo.
+- The HQ sells squads, vehicles and trucks. You place mines, pumps and supply
+  caches.
+- Soldiers and vehicles run out of ammo, vehicles out of fuel. They refill within
+  8 tiles of the HQ or a cache.
+- Trucks drive themselves, along your waypoints if you set them. Rifles can kill
+  them, so raid the enemy's and guard your own.
+- The enemy hauls and resupplies but does not buy or build yet.
+
+Next: 4b the new ideas, 4c fog of war, 5 air units, 6 factions and AI
 opponent, 7 balance and polish.
 
 Ideas for later milestones are listed in
@@ -50,6 +63,8 @@ Build only what is under "Agreed", and re-read it when starting a milestone.
 | Select | Click or drag a box; Shift adds; double-click selects all of a type |
 | Move | Right-click the ground or minimap |
 | Attack | Right-click an enemy (tap it on a touch screen) |
+| Buy and place | B, or click your HQ |
+| Set a truck route | Click a mine, pump or cache, then **Set route** |
 | Fire at a spot | G then click (**Fire** then tap); right-click or Esc cancels |
 | Frame rate | P |
 | Stop | X |
@@ -66,6 +81,8 @@ On phones and tablets:
 | Select | Tap a squad; double-tap for all of a type; **Box** then drag for several |
 | Move | Tap the ground with squads selected |
 | Pan / zoom | Drag / pinch |
+| Buy and place | **Base** button, or tap your HQ |
+| Truck route | Tap a mine, pump or cache |
 | Fire, rotate, stop, pause, speed | Buttons along the bottom |
 
 ## Editing the game
@@ -76,6 +93,7 @@ On phones and tablets:
 | `data/weapons.json` | Range, damage, rate of fire, accuracy, suppression |
 | `data/terrain.json` | Movement cost and colour per terrain; `null` means impassable |
 | `data/destruction.json` | Structure hit points and how fire behaves |
+| `data/economy.json` | Stocks, truck loads, resupply, building costs and caps |
 | `data/maps/crossing.json` | Map layout, both armies, when enemies attack |
 
 Surface textures (colour, normal, roughness, metalness) are painted by code in

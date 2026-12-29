@@ -49,6 +49,14 @@ export class StatusOverlay {
         ctx.stroke();
         continue;
       }
+      // Out of ammo or fuel, spelled out so it cannot be missed.
+      const dry = u.def.weapon && u.ammo < 1 ? 'NO AMMO' : u.fuel <= 0 ? 'NO FUEL' : '';
+      if (dry) {
+        ctx.fillStyle = '#ff9a3c';
+        ctx.font = '700 9px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(dry, x, y - 10);
+      }
       const hurt = u.hp < u.def.health;
       if (hurt || selected.has(u.squadId)) {
         const bw = vehicle ? 30 : 12;

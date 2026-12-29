@@ -19,9 +19,12 @@ function enemyOnScreen(page) {
 
 /** Attack by right-click, watch a firefight, then finish the battle and start again. */
 async function combat(page) {
+  const mustered = await page.evaluate(() => {
+    window.game.world.reset();
+    return window.game.world.units.size;
+  });
   await page.evaluate(() => {
     const { world, input } = window.game;
-    world.reset();
     input.selectAll();
     world.orderMove([...input.selected], { x: 27, y: 58 });
     for (let i = 0; i < 400; i++) world.step();
@@ -41,20 +44,79 @@ async function combat(page) {
     if (down) rig.moveTo(down.x, down.y);
     return world.units.size;
   });
-  assert.ok(wounded < 49, 'there were casualties');
+  assert.ok(wounded < mustered, 'there were casualties');
   await page.evaluate(() => window.game.rig.zoomBy(0.7));
   await page.waitForTimeout(250);
   await page.screenshot({ path: 'e2e/fight.png' });
 
   await page.evaluate(() => {
     const { world } = window.game;
-    for (const u of [...world.units.values()]) if (u.team === 1) world.remove(u);
+    const hq = world.economy.hq(1);
+    for (let i = 0; i < 20; i++) world.destruction.hit({ x: hq.x + 0.5, y: hq.y + 0.5 }, { structure: 100, ignite: 0, splash: 1.4 });
   });
   await page.locator('#result').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#result-title').textContent(), 'VICTORY');
   await page.locator('#again').click();
   await page.locator('#result').waitFor({ state: 'hidden' });
-  assert.equal(await page.evaluate(() => window.game.world.units.size), 49, 'restart restores everyone');
+  assert.equal(await page.evaluate(() => window.game.world.units.size), mustered, 'restart restores everyone');
+}
+
+/** Where a spot on flat ground is drawn, after centring the camera on it. */
+async function onScreen(page, x, y, height = 0) {
+  await page.evaluate(([x, y]) => window.game.rig.moveTo(x, y), [x, y]);
+  await page.waitForTimeout(500);
+  return page.evaluate(([x, y, h]) => {
+    const { rig, input } = window.game;
+    return input.toScreen(rig.target.clone().set(x, h, y));
+  }, [x, y, height]);
+}
+
+/** Buy, place and route with the mouse. */
+async function economy(page) {
+  await page.evaluate(() => {
+    window.game.world.reset();
+    window.game.input.selected.clear();
+  });
+  const hq = await onScreen(page, 37.5, 88, 2.1);
+  await page.mouse.click(hq.x, hq.y);
+  await page.locator('#base').waitFor({ state: 'visible' });
+  const squads = await page.evaluate(() => window.game.world.squads.size);
+  await page.locator('#buy button', { hasText: 'Rifles' }).click();
+  await page.screenshot({ path: 'e2e/shop.png' });
+  await page.evaluate(() => { for (let i = 0; i < 220; i++) window.game.world.step(); });
+  assert.equal(await page.evaluate(() => window.game.world.squads.size), squads + 1, 'bought squad arrives');
+
+  await page.locator('#place button', { hasText: 'Cache' }).click();
+  await page.locator('#mode').waitFor({ state: 'visible' });
+  const spot = await onScreen(page, 30, 68);
+  await page.evaluate(() => window.game.world.spawn('recon_team', { x: 30, y: 71 }));
+  await page.mouse.click(spot.x, spot.y);
+  const caches = () => page.evaluate(() => [...window.game.world.economy.bases.values()].filter((b) => b.kind === 'cache' && b.team === 0).length);
+  assert.equal(await caches(), 2, 'cache placed');
+  await page.locator('#mode').waitFor({ state: 'hidden' });
+
+  const site = await onScreen(page, 30, 68, 2.1);
+  await page.mouse.click(site.x, site.y);
+  await page.locator('#site').waitFor({ state: 'visible' });
+  await page.locator('#route-edit').click();
+  const via = await onScreen(page, 26, 68);
+  await page.mouse.click(via.x, via.y);
+  await page.locator('#mode-done').click();
+  assert.equal(await page.evaluate(() => window.game.world.logistics.routes.size), 1, 'route set');
+  await page.screenshot({ path: 'e2e/route.png' });
+  await page.locator('#route-auto').click();
+  assert.equal(await page.evaluate(() => window.game.world.logistics.routes.size), 0, 'route cleared');
+
+  // One mode at a time, and Esc backs out.
+  await page.keyboard.press('KeyB');
+  await page.locator('#place button', { hasText: 'Mine' }).click();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => window.game.input.placing), null, 'Esc cancels placing');
+
+  // Enemy base and supply, for the eye.
+  await page.evaluate(() => window.game.rig.moveTo(58, 10));
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'e2e/enemy-base.png' });
 }
 
 /** Selects the player's tank and returns where the face of the lone building is drawn. */
@@ -134,6 +196,24 @@ async function stress(page, name) {
   await page.screenshot({ path: `e2e/${name}-stress.png` });
 }
 
+/** The shop fits the screen, and a cache goes down by finger. */
+async function shop(page, name, viewport) {
+  await page.evaluate(() => { window.game.world.reset(); window.game.input.selected.clear(); window.game.input.cancelModes(); });
+  await page.locator('#base-toggle').tap();
+  await page.locator('#base').waitFor({ state: 'visible' });
+  for (const el of await page.locator('#base button').all()) {
+    const b = await el.boundingBox();
+    assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= viewport.width && b.y + b.height <= viewport.height, `${name}: shop button on screen`);
+    assert.ok(b.height >= 40 && b.width >= 40, `${name}: shop button size`);
+  }
+  await page.screenshot({ path: `e2e/${name}-shop.png` });
+  await page.locator('#place button', { hasText: 'Cache' }).tap();
+  await page.evaluate(() => window.game.world.spawn('recon_team', { x: 30, y: 71 }));
+  const spot = await onScreen(page, 30, 68);
+  await page.touchscreen.tap(spot.x, spot.y);
+  assert.equal(await page.evaluate(() => window.game.world.economy.sites(0).filter((b) => b.kind === 'cache').length), 2, `${name}: cache placed by tap`);
+}
+
 /** The same game driven only by fingers on an emulated phone. */
 async function phone(url, viewport, name) {
   const context = await browser.newContext({ ...devices['iPhone 13'], viewport });
@@ -159,7 +239,7 @@ async function phone(url, viewport, name) {
   await page.screenshot({ path: `e2e/${name}.png` });
 
   // Every control sits fully on screen, and the buttons are finger sized.
-  for (const sel of ['#toolbar button', '#minimap', '#help-toggle', '#clock']) {
+  for (const sel of ['#toolbar button', '#minimap', '#help-toggle', '#base-toggle', '#clock', '#stocks']) {
     for (const el of await page.locator(sel).all()) {
       const b = await el.boundingBox();
       assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= w && b.y + b.height <= h, `${name}: ${sel} on screen`);
@@ -180,16 +260,16 @@ async function phone(url, viewport, name) {
   await page.touchscreen.tap(at.x, at.y);
   assert.equal(await selected(), 1, `${name}: tap selects`);
   await page.touchscreen.tap(w * 0.7, h * 0.4);
-  assert.ok(await read(() => [...window.game.world.units.values()].some((u) => u.goal)), `${name}: tap orders a move`);
+  assert.ok(await read(() => [...window.game.world.units.values()].some((u) => u.def.weapon && u.goal)), `${name}: tap orders a move`);
   await page.locator('#t-stop').tap();
-  assert.ok(await read(() => [...window.game.world.units.values()].every((u) => !u.goal)), `${name}: stop`);
+  assert.ok(await read(() => [...window.game.world.units.values()].every((u) => !u.def.weapon || !u.goal)), `${name}: stop`);
 
   // One finger pans without ordering anyone.
   let before = await camera();
   await swipe([[w * 0.5, h * 0.5]], [[w * 0.3, h * 0.4]]);
   let after = await camera();
   assert.ok(Math.hypot(after.x - before.x, after.z - before.z) > 2, `${name}: drag pans`);
-  assert.ok(await read(() => [...window.game.world.units.values()].every((u) => !u.goal)), `${name}: drag is not a tap`);
+  assert.ok(await read(() => [...window.game.world.units.values()].every((u) => !u.def.weapon || !u.goal)), `${name}: drag is not a tap`);
 
   // Pinching in zooms out.
   before = await camera();
@@ -223,6 +303,7 @@ async function phone(url, viewport, name) {
   await page.locator('#t-fire').tap();
   await page.touchscreen.tap(face.x, face.y);
   assert.ok((await read(tankAim))?.structure >= 0, `${name}: fire button`);
+  await shop(page, name, viewport);
   await stress(page, name);
   assert.deepEqual(errors, []);
   await context.close();
@@ -289,6 +370,7 @@ try {
 
   await combat(page);
   await destruction(page);
+  await economy(page);
   assert.deepEqual(errors, []);
   await phone(server.resolvedUrls.local[0], { width: 390, height: 664 }, 'portrait');
   await phone(server.resolvedUrls.local[0], { width: 750, height: 342 }, 'landscape');

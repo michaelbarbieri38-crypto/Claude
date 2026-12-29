@@ -46,6 +46,18 @@ function model(type: string, kind: string, team: number): THREE.BufferGeometry {
         box(0.38, 0.38, 0.2, x, 0.21, z, DARK),
       ),
     ];
+  } else if (type === 'truck') {
+    // Cab up front, covered load behind.
+    parts = [
+      box(1.6, 0.16, 0.62, 0, 0.34, 0, DARK),
+      box(0.42, 0.5, 0.7, 0.58, 0.66, 0, main),
+      box(0.06, 0.18, 0.56, 0.8, 0.76, 0, lens),
+      box(1.02, 0.52, 0.74, -0.24, 0.68, 0, '#8a8166'),
+      box(1.04, 0.08, 0.76, -0.24, 0.96, 0, shade),
+      ...[[-0.55, -0.42], [-0.55, 0.42], [-0.12, -0.42], [-0.12, 0.42], [0.56, -0.42], [0.56, 0.42]].map(([x, z]) =>
+        box(0.32, 0.32, 0.16, x, 0.18, z, DARK),
+      ),
+    ];
   } else {
     parts = [
       box(1.9, 0.4, 0.36, 0, 0.24, -0.52, DARK),

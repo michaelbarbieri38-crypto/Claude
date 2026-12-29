@@ -1,7 +1,7 @@
 /** Supply trucks: each serves one site, shuttling between it and the HQ. */
 import { centreOf, type Base } from './economy';
 import { nearestInRegion, openNear } from './formation';
-import type { Point } from './pathfinding';
+import { findPath, type Point } from './pathfinding';
 import { DT, type Unit, type World } from './world';
 
 export const MAX_WAYPOINTS = 4;
@@ -28,11 +28,15 @@ export class Logistics {
   /** Player-chosen points each site's trucks pass through, ordered from the HQ. */
   readonly routes = new Map<number, Point[]>();
 
+  /** The drawn line of one site's route, worked out again only when something changes. */
+  private drawn: { key: string; line: Point[] } | null = null;
+
   constructor(private world: World) {}
 
   reset(): void {
     this.trucks.clear();
     this.routes.clear();
+    this.drawn = null;
   }
 
   /** Sets the way to a site. Points are moved onto ground a truck can use; none means automatic. */
@@ -56,11 +60,30 @@ export class Logistics {
     else this.routes.delete(siteId);
   }
 
-  /** The line a site's trucks follow, from the HQ out. */
-  routeLine(site: Base): Point[] {
-    const hq = this.world.economy.hq(site.team);
+  /**
+   * The way a site's trucks drive, from the HQ out. `marking` previews waypoints
+   * that are still being chosen.
+   */
+  routeLine(site: Base, marking?: Point[]): Point[] {
+    const { grid, economy } = this.world;
+    const hq = economy.hq(site.team);
     if (!hq) return [];
-    return [centreOf(hq), ...(this.routes.get(site.id) ?? []), centreOf(site)];
+    const via = marking?.length ? marking : this.routes.get(site.id) ?? [];
+    const key = `${site.id}:${grid.navVersion}:${via.map((p) => `${p.x},${p.y}`).join(' ')}`;
+    if (this.drawn?.key !== key) {
+      let from = economy.dock(hq);
+      const line = [from];
+      for (const stop of [...via, economy.dock(site)]) {
+        const leg = findPath(grid, from, stop, 'vehicle');
+        // A stop that cannot be reached is skipped, as the trucks will.
+        if (!leg?.length) continue;
+        line.push(...leg);
+        from = leg[leg.length - 1];
+      }
+      line.push(centreOf(site));
+      this.drawn = { key, line };
+    }
+    return this.drawn.line;
   }
 
   /** The site with the fewest trucks, the oldest on a tie. */

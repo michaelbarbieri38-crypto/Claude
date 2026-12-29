@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Cinderline</title>
-    <meta name="claude:search" content="Cinderline is an early build of an original isometric real-time strategy game in the browser. Command squads and vehicles by mouse or touch across a river map that falls apart as you fight: buildings collapse into rubble, bridges drop and forests burn." />
+    <meta name="claude:search" content="Cinderline is an early build of an original isometric real-time strategy game in the browser. Command squads and vehicles by mouse or touch across a river map that falls apart as you fight. Mine alloy, pump fuel, keep your army supplied by truck and destroy the enemy headquarters." />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -14,8 +14,33 @@
       <strong>CINDERLINE</strong>
       <span id="mapname"></span>
       <span id="clock"></span>
+      <button id="base-toggle" type="button" aria-pressed="false">Base</button>
       <button id="help-toggle" type="button">Controls</button>
     </header>
+    <div id="stocks">
+      <span class="alloy">Alloy <b id="alloy">0</b></span>
+      <span class="fuel">Fuel <b id="fuel">0</b></span>
+      <span class="ammo">Ammo <b id="ammo">0</b></span>
+    </div>
+    <section id="base" class="panel" aria-label="Headquarters" hidden>
+      <header><strong>Headquarters</strong><button type="button" id="base-close" aria-label="Close">✕</button></header>
+      <div id="buy" class="grid"></div>
+      <p id="queue"></p>
+      <div id="place" class="grid"></div>
+    </section>
+    <section id="site" class="panel" aria-label="Site" hidden>
+      <header><strong id="site-title"></strong><button type="button" id="site-close" aria-label="Close">✕</button></header>
+      <p id="site-detail"></p>
+      <div class="grid">
+        <button type="button" id="route-edit">Set route</button>
+        <button type="button" id="route-auto">Auto route</button>
+      </div>
+    </section>
+    <div id="mode" hidden>
+      <span id="mode-text"></span>
+      <button type="button" id="mode-done">Done</button>
+      <button type="button" id="mode-cancel">Cancel</button>
+    </div>
     <aside id="help">
       <dl class="mouse-only">
         <dt>Select</dt><dd>Click or drag a box. Shift adds. Double-click: all of that type.</dd>
@@ -23,6 +48,8 @@
         <dt>Attack</dt><dd>Right-click an enemy. Soldiers also fire on their own when standing still.</dd>
         <dt>Fire at</dt><dd>G, then click a spot: tanks and rocket teams shell it. A building, wall or bridge is shelled until it falls. Right-click or Esc cancels.</dd>
         <dt>Stop</dt><dd>X</dd>
+        <dt>Base</dt><dd>B, or click your HQ: buy units and place mines, pumps and supply caches. Click a mine, pump or cache to set its truck route.</dd>
+        <dt>Supply</dt><dd>Units refill ammo and fuel within 8 tiles of your HQ or a cache. Destroy the enemy HQ to win.</dd>
         <dt>Camera</dt><dd>WASD / arrows / screen edge / middle-drag to pan, wheel to zoom, Q and E to rotate, F to find selection.</dd>
         <dt>Groups</dt><dd>Ctrl or Alt + 1–9 to set, 1–9 to recall.</dd>
         <dt>Time</dt><dd>Space pauses (orders still work), − and = change speed.</dd>
@@ -33,6 +60,8 @@
         <dt>Move</dt><dd>With squads selected, tap the ground.</dd>
         <dt>Attack</dt><dd>Tap an enemy. Soldiers also fire on their own when standing still.</dd>
         <dt>Fire at</dt><dd>With a tank or rocket team selected, tap Fire, then a spot. A building, wall or bridge is shelled until it falls.</dd>
+        <dt>Base</dt><dd>Tap Base, or your HQ, to buy units and place mines, pumps and supply caches. Tap a mine, pump or cache to set its truck route.</dd>
+        <dt>Supply</dt><dd>Units refill within 8 tiles of your HQ or a cache. Destroy the enemy HQ to win.</dd>
         <dt>Camera</dt><dd>Drag to pan, pinch to zoom, ⟳ to rotate, tap the minimap to jump.</dd>
         <dt>Time</dt><dd>⏸ pauses (orders still work).</dd>
       </dl>

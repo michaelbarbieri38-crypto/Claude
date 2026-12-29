@@ -90,6 +90,7 @@ describe('ammo', () => {
     const [tank] = w.units.values();
     const [near, far] = [...w.economy.bases.values()].filter((b) => b.kind === 'cache');
     tank.ammo = 0;
+    near.ammo = 0;
     far.ammo = 80;
     run(w, 2);
     expect(tank.ammo).toBeGreaterThan(0);
@@ -157,6 +158,20 @@ describe('the enemy', () => {
       for (const u of w.units.values()) if (u.def.weapon) u.ammo = u.def.ammo!;
     }
     expect(w.outcome()).toBe('lost');
+  });
+});
+
+describe('the player', () => {
+  it('can win on the shipped map with one tank load on the enemy HQ', () => {
+    const map = parseMap(mapJson);
+    const spawns = [{ unit: 'battle_tank', x: 44, y: 16 }];
+    const w = new World({ ...map, spawns }, terrain, units, weapons);
+    const [t] = w.units.values();
+    const hq = w.economy.hq(1)!;
+    w.orderFireAt([t.squadId], { x: hq.x + hq.w / 2, y: hq.y + hq.h / 2 });
+    for (let i = 0; i < 120 * TICK_RATE && w.outcome() === null; i++) w.step();
+    expect(w.outcome()).toBe('won');
+    expect(t.ammo).toBeGreaterThanOrEqual(0);
   });
 });
 

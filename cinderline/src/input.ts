@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import type { CameraRig } from './render/cameraRig';
 import { groundY } from './render/terrainView';
+import type { BaseKind } from './sim/data';
+import type { Placement } from './sim/economy';
+import { MAX_WAYPOINTS } from './sim/logistics';
+import type { Point } from './sim/pathfinding';
 import type { UnitView } from './render/unitView';
 import type { World } from './sim/world';
 
@@ -8,6 +12,10 @@ export interface GameControls {
   togglePause(): void;
   changeSpeed(step: number): void;
   toggleHelp(): void;
+  openShop(): void;
+  toggleShop(): void;
+  openSite(id: number): void;
+  closePanels(): void;
 }
 
 const EDGE = 6;
@@ -31,6 +39,12 @@ export class Input {
   boxMode = false;
   /** The next click or tap chooses a spot to shell. */
   aiming = false;
+  /** The next click or tap puts this building down. */
+  placing: Exclude<BaseKind, 'hq'> | null = null;
+  /** Clicks and taps are marking a site's truck route. */
+  routing: { site: number; points: Point[] } | null = null;
+  /** Where the pointer last was, for the placing outline. */
+  private hover: Point | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -39,7 +53,7 @@ export class Input {
     private rig: CameraRig,
     private units: UnitView,
     private ground: THREE.Object3D,
-    controls: GameControls,
+    private controls: GameControls,
   ) {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => this.down(e));
@@ -95,6 +109,7 @@ export class Input {
       e.preventDefault();
       if (!e.repeat) controls.togglePause();
     } else if (e.code === 'KeyG') this.toggleAim();
+    else if (e.code === 'KeyB') controls.toggleShop();
     else if (e.code === 'KeyX') this.world.orderStop([...this.selected]);
     else if (e.code === 'KeyQ') this.rig.rotate(-1);
     else if (e.code === 'KeyE') this.rig.rotate(1);
@@ -103,15 +118,22 @@ export class Input {
     else if (e.code === 'Minus') controls.changeSpeed(-1);
     else if (e.code === 'Equal') controls.changeSpeed(1);
     else if (e.code === 'Escape') {
-      if (this.aiming) this.setAim(false);
-      else this.selected.clear();
+      if (this.aiming || this.placing || this.routing) this.cancelModes();
+      else {
+        controls.closePanels();
+        this.selected.clear();
+      }
     }
     else this.keys.add(e.code);
   }
 
   select(ids: number[], add = false): void {
     if (!add) this.selected.clear();
-    for (const id of ids) if (this.world.squads.get(id)?.team === 0) this.selected.add(id);
+    // Trucks run themselves and are never selected.
+    for (const id of ids) {
+      const squad = this.world.squads.get(id);
+      if (squad?.team === 0 && squad.def.weapon) this.selected.add(id);
+    }
   }
 
   selectAll(): void {
@@ -128,8 +150,86 @@ export class Input {
   }
 
   private setAim(on: boolean): void {
+    if (on) {
+      this.cancelModes();
+      this.controls.closePanels();
+    }
     this.aiming = on;
     this.canvas.style.cursor = on ? 'crosshair' : '';
+  }
+
+  setPlacing(kind: Exclude<BaseKind, 'hq'>): void {
+    this.cancelModes();
+    this.placing = kind;
+    this.hover = null;
+    this.canvas.style.cursor = 'crosshair';
+  }
+
+  setRouting(site: number): void {
+    this.cancelModes();
+    this.routing = { site, points: [] };
+    this.canvas.style.cursor = 'crosshair';
+  }
+
+  cancelModes(): void {
+    this.aiming = false;
+    this.placing = null;
+    this.routing = null;
+    this.canvas.style.cursor = '';
+  }
+
+  /** Keeps the route marked so far. */
+  finishMode(): void {
+    if (this.routing?.points.length) this.world.logistics.setRoute(this.routing.site, this.routing.points);
+    this.cancelModes();
+  }
+
+  /** The outline to draw for the building about to be placed. */
+  get placement(): Placement | null {
+    return this.placing && this.hover ? this.world.economy.canPlace(0, this.placing, this.hover) : null;
+  }
+
+  get placeReason(): string | null {
+    return this.placement?.reason ?? null;
+  }
+
+  private groundAt(clientX: number, clientY: number): Point | null {
+    this.cast(clientX, clientY);
+    const hit = this.ray.intersectObject(this.ground, true)[0];
+    return hit ? { x: hit.point.x, y: hit.point.z } : null;
+  }
+
+  /** A click or tap while placing or routing. */
+  private mark(clientX: number, clientY: number): void {
+    const at = this.groundAt(clientX, clientY);
+    if (!at) return;
+    if (this.placing) {
+      this.hover = at;
+      // A refused spot keeps the mode, with the reason showing.
+      if (!this.world.economy.place(0, this.placing, at)) this.cancelModes();
+    } else if (this.routing && this.routing.points.length < MAX_WAYPOINTS) {
+      this.routing.points.push(at);
+    }
+  }
+
+  /** Opens the panel for your own building or truck under the pointer. */
+  private inspect(clientX: number, clientY: number, truck: number | null): boolean {
+    if (truck !== null) {
+      const unit = this.world.squadUnits(truck)[0];
+      const site = this.world.logistics.trucks.get(unit.id)?.site;
+      if (site !== null && site !== undefined) this.controls.openSite(site);
+      return true;
+    }
+    const spot = this.pick(clientX, clientY);
+    const base = spot && this.world.economy.baseAt(spot.x, spot.y);
+    if (!base || base.team !== 0) return false;
+    if (base.kind === 'hq') this.controls.openShop();
+    else this.controls.openSite(base.id);
+    return true;
+  }
+
+  private isTruck(squad: number | null): boolean {
+    return squad !== null && !this.world.squads.get(squad)!.def.weapon;
   }
 
   /** The tile under the pointer, counting the height of whatever stands on it. */
@@ -212,9 +312,8 @@ export class Input {
   private orderTo(clientX: number, clientY: number, reach = 10): void {
     const enemy = this.squadAt(clientX, clientY, 1, reach);
     if (enemy !== null) return this.world.orderAttack([...this.selected], enemy);
-    this.cast(clientX, clientY);
-    const hit = this.ray.intersectObject(this.ground, true)[0];
-    if (hit) this.world.orderMove([...this.selected], { x: hit.point.x, y: hit.point.z });
+    const at = this.groundAt(clientX, clientY);
+    if (at) this.world.orderMove([...this.selected], at);
   }
 
   private down(e: PointerEvent): void {
@@ -222,6 +321,9 @@ export class Input {
     if (e.button === 1) {
       e.preventDefault();
       this.middle = true;
+    } else if ((this.placing || this.routing) && (e.button === 0 || e.button === 2)) {
+      if (e.button === 0) this.mark(e.clientX, e.clientY);
+      else this.cancelModes();
     } else if (this.aiming && (e.button === 0 || e.button === 2)) {
       if (e.button === 0) this.fireAt(e.clientX, e.clientY);
       else this.setAim(false);
@@ -241,6 +343,7 @@ export class Input {
     }
     // Edge scrolling only applies while the pointer is over the battlefield.
     this.mouse = e.target === this.canvas ? { x: e.clientX, y: e.clientY } : null;
+    if (this.placing && this.mouse) this.hover = this.groundAt(e.clientX, e.clientY);
     if (this.dragStart) this.drawBox(this.dragStart, e);
   }
 
@@ -253,8 +356,9 @@ export class Input {
     this.box.hidden = true;
     if (Math.abs(e.clientX - a.x) + Math.abs(e.clientY - a.y) < 6) {
       const id = this.squadAt(e.clientX, e.clientY, 0);
-      if (id === null) {
+      if (id === null || this.isTruck(id)) {
         if (!e.shiftKey) this.selected.clear();
+        if (!this.inspect(e.clientX, e.clientY, id)) this.controls.closePanels();
       } else if (e.shiftKey && this.selected.has(id)) this.selected.delete(id);
       else this.select([id], e.shiftKey);
       return;
@@ -321,8 +425,13 @@ export class Input {
     }
     if (!tap) return;
     if (this.aiming) return this.fireAt(tap.x, tap.y);
+    if (this.placing || this.routing) return this.mark(tap.x, tap.y);
     const id = this.squadAt(tap.x, tap.y, 0, 26);
-    if (id === null) {
+    if (id === null || this.isTruck(id)) {
+      // An enemy under the finger is an order; your own building opens its panel.
+      const enemy = this.squadAt(tap.x, tap.y, 1, 24) !== null;
+      if (!(enemy && this.selected.size) && this.inspect(tap.x, tap.y, id)) return;
+      this.controls.closePanels();
       if (this.selected.size) this.orderTo(tap.x, tap.y, 24);
     } else if (id === this.lastTap.squad && e.timeStamp - this.lastTap.time < DOUBLE_TAP_MS) {
       this.selectType(tap.x, tap.y, false);

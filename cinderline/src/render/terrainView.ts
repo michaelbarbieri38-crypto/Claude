@@ -178,9 +178,11 @@ function placeProps(grid: Grid): Record<PropName, Placement[]> {
 /** One instanced mesh per prop, sized for the most the map can ever show. */
 function buildProps(grid: Grid): { meshes: Record<PropName, THREE.InstancedMesh>; refresh(): void } {
   const start = placeProps(grid);
-  const fallen = start.blocks.length + start.walls.length;
+  // Room for buildings put up during the battle.
+  const spare = 160;
+  const fallen = start.blocks.length + start.walls.length + spare;
   const room: Record<PropName, number> = {
-    trunks: start.trunks.length, crowns: start.crowns.length, blocks: start.blocks.length, roofs: start.roofs.length,
+    trunks: start.trunks.length, crowns: start.crowns.length, blocks: start.blocks.length + spare, roofs: start.roofs.length + spare,
     walls: start.walls.length, rocks: start.rocks.length, rails: start.rails.length,
     rubble: fallen * 3, beams: fallen, rims: 1500, stumps: start.trunks.length,
   };
