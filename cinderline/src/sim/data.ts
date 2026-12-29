@@ -6,7 +6,7 @@ const share = z.number().min(0).max(1);
 
 const unitSchema = z.strictObject({
   name: z.string(),
-  kind: z.enum(['infantry', 'vehicle']),
+  kind: z.enum(['infantry', 'vehicle', 'air']),
   squadSize: z.number().int().min(1).max(12),
   speed: z.number().positive(),
   turnRate: z.number().positive().optional(),
@@ -25,7 +25,8 @@ const unitSchema = z.strictObject({
   soft: z.boolean().optional(),
   cost: z.strictObject({ alloy: z.number().min(0), fuel: z.number().min(0).optional() }),
   buildSeconds: z.number().positive(),
-}).refine((u) => (u.weapon === undefined) === (u.ammo === undefined), { message: 'an armed unit needs ammo' });
+}).refine((u) => (u.weapon === undefined) === (u.ammo === undefined), { message: 'an armed unit needs ammo' })
+  .refine((u) => u.kind !== 'air' || u.tank !== undefined, { message: 'an aircraft needs a tank' });
 
 const weaponSchema = z.strictObject({
   range: z.number().positive(),
@@ -35,6 +36,8 @@ const weaponSchema = z.strictObject({
   suppression: z.number().min(0),
   vsInfantry: z.number().min(0),
   vsVehicle: z.number().min(0),
+  /** Damage share against aircraft; most weapons cannot touch them. */
+  vsAir: z.number().min(0).default(0),
   splash: z.number().min(0),
   /** Damage each hit does to buildings, walls and bridges; above 0 it also scars the ground. */
   structure: z.number().min(0),
@@ -71,9 +74,11 @@ const economySchema = z.strictObject({
     mine: z.strictObject({ ...baseSize, cost: amount }),
     pump: z.strictObject({ ...baseSize, cost: amount }),
     cache: z.strictObject({ ...baseSize, cost: amount }),
+    pad: z.strictObject({ ...baseSize, cost: amount }),
+    turret: z.strictObject({ ...baseSize, cost: amount }),
   }),
   queueLength: z.number().int().positive(),
-  caps: z.strictObject({ soldiers: amount, vehicles: amount, trucks: amount, caches: amount }),
+  caps: z.strictObject({ soldiers: amount, vehicles: amount, trucks: amount, caches: amount, pads: amount, turrets: amount, aircraft: amount }),
   placeSight: positive,
   assaultRange: positive,
 });

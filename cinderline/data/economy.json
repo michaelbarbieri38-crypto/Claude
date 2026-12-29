@@ -8,10 +8,12 @@
     "hq":    { "hp": 1500, "w": 5, "h": 4 },
     "mine":  { "hp": 400,  "w": 3, "h": 3, "cost": 150 },
     "pump":  { "hp": 300,  "w": 3, "h": 3, "cost": 150 },
-    "cache": { "hp": 300,  "w": 2, "h": 2, "cost": 120 }
+    "cache": { "hp": 300,  "w": 2, "h": 2, "cost": 120 },
+    "pad":   { "hp": 300,  "w": 3, "h": 3, "cost": 150 },
+    "turret": { "hp": 400, "w": 2, "h": 2, "cost": 180 }
   },
   "queueLength": 5,
-  "caps": { "soldiers": 100, "vehicles": 20, "trucks": 6, "caches": 6 },
+  "caps": { "soldiers": 100, "vehicles": 20, "trucks": 6, "caches": 6, "pads": 3, "turrets": 4, "aircraft": 8 },
   "placeSight": 10,
   "assaultRange": 20
 }

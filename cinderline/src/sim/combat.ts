@@ -113,8 +113,22 @@ function watch(world: World): void {
 /** The garrison a point is a unit holding, if it is one. */
 const held = (p: Point): number | null => (p as Partial<Unit>).inside ?? null;
 
+const flies = (p: Point): boolean => (p as Partial<Unit>).def?.kind === 'air';
+
+function smokeBetween(grid: Grid, a: Point, b: Point): boolean {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 2);
+  for (let i = 1; i < n; i++) {
+    const x = Math.floor(a.x + ((b.x - a.x) * i) / n);
+    const y = Math.floor(a.y + ((b.y - a.y) * i) / n);
+    if (grid.inBounds(x, y) && grid.smoky(x, y)) return true;
+  }
+  return false;
+}
+
 /** Sight between two units or spots, seeing out of and into garrisons. */
 export function sight(world: World, a: Point, b: Point, also?: ReadonlySet<number>): boolean {
+  // Nothing on the ground gets between an aircraft and what it looks at, except smoke.
+  if (flies(a) || flies(b)) return !smokeBetween(world.grid, a, b);
   const from = held(a);
   const to = held(b);
   if (from === null && to === null) return lineOfSight(world.grid, a, b, also);
@@ -125,7 +139,7 @@ export function sight(world: World, a: Point, b: Point, also?: ReadonlySet<numbe
 
 /** How much of the fire from `from` is stopped for this unit: walls all round beat any cover. */
 export function protection(world: World, u: Unit, from: Point): number {
-  if (u.def.kind === 'vehicle') return 0;
+  if (u.def.kind !== 'infantry') return 0;
   return u.inside !== null ? world.tactics.engineering.garrison.cover : coverAt(world.grid, u, from);
 }
 
@@ -136,6 +150,7 @@ export function blast(
   def: { damage: number; splash: number; vsVehicle: number; suppression: number; structure: number; ignite: number },
 ): void {
   for (const u of [...world.units.values()]) {
+    if (u.def.kind === 'air') continue;
     const d = Math.hypot(u.x - at.x, u.y - at.y);
     if (d < def.splash + 1.5) {
       suppress(u, def.suppression, at);
@@ -166,7 +181,8 @@ export function canShoot(world: World, u: Unit, target: Unit): boolean {
 }
 
 /** How well a weapon does against this kind of target; trucks are as soft as infantry. */
-function against(w: WeaponDef, target: Unit): number {
+export function against(w: WeaponDef, target: Unit): number {
+  if (target.def.kind === 'air') return w.vsAir;
   return target.def.kind === 'vehicle' && !target.def.soft ? w.vsVehicle : w.vsInfantry;
 }
 
@@ -219,7 +235,7 @@ function pickTarget(world: World, u: Unit): Unit | null {
 }
 
 export function suppress(u: Unit, amount: number, from: Point): void {
-  if (u.def.kind === 'vehicle' || u.down) return;
+  if (u.def.kind !== 'infantry' || u.down) return;
   u.suppression = Math.min(1, u.suppression + amount);
   if (u.suppression >= PINNED) u.pinned = true;
   u.threat = { x: from.x, y: from.y };
@@ -231,7 +247,7 @@ export function damage(world: World, u: Unit, amount: number): void {
   u.hp -= amount;
   if (u.hp > 0) return;
   // A very heavy hit kills outright; otherwise infantry go down wounded.
-  if (u.def.kind === 'vehicle' || amount > u.def.health * 0.8 || world.rng() < 0.3) {
+  if (u.def.kind !== 'infantry' || amount > u.def.health * 0.8 || world.rng() < 0.3) {
     world.remove(u);
   } else {
     world.knockDown(u);
@@ -252,7 +268,7 @@ function impact(world: World, u: Unit, w: WeaponDef, at: Point, target: Unit | n
   }
   if (w.splash > 0) {
     for (const n of [...world.units.values()]) {
-      if (n.team === u.team || n === target || n.def.kind === 'vehicle') continue;
+      if (n.team === u.team || n === target || n.def.kind !== 'infantry') continue;
       const d = Math.hypot(n.x - at.x, n.y - at.y);
       if (d >= w.splash) continue;
       spring(world, n.squadId);
@@ -329,7 +345,7 @@ export function updateCombat(world: World): void {
     else if (u.suppression < world.tactics.suppression.pinnedRelease) u.pinned = false;
     u.threatAge += DT;
     u.cooldown = Math.max(0, u.cooldown - DT);
-    if (!u.def.weapon || u.ammo < 1 || world.squads.get(u.squadId)!.broken) {
+    if (!u.def.weapon || u.ammo < 1 || (u.def.kind === 'air' && (u.fuel <= 0 || u.refit)) || world.squads.get(u.squadId)!.broken) {
       u.targetId = null;
       continue;
     }

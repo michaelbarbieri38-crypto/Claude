@@ -145,7 +145,7 @@ export class Input {
     // Trucks run themselves and are never selected.
     for (const id of ids) {
       const squad = this.world.squads.get(id);
-      if (squad?.team === 0 && squad.def.weapon) this.selected.add(id);
+      if (squad?.team === 0 && (squad.def.weapon || squad.def.kind === 'air')) this.selected.add(id);
     }
   }
 
@@ -258,7 +258,9 @@ export class Input {
   }
 
   private isTruck(squad: number | null): boolean {
-    return squad !== null && !this.world.squads.get(squad)!.def.weapon;
+    if (squad === null) return false;
+    const { def } = this.world.squads.get(squad)!;
+    return !def.weapon && def.kind !== 'air';
   }
 
   /** The tile under the pointer, counting the height of whatever stands on it. */

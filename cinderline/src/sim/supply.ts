@@ -10,7 +10,8 @@ export function updateSupply(world: World): void {
   const { radius, refillPerSecond, fuelPerTank } = economy.def.supply;
   const share = refillPerSecond * DT * EVERY;
   for (const u of world.units.values()) {
-    if (u.down || !economy.supplied(u.team)) continue;
+    // Aircraft only fill up on a pad.
+    if (u.down || u.def.kind === 'air' || !economy.supplied(u.team)) continue;
     const { ammo: rounds, tank } = u.def;
     const wantsAmmo = rounds !== undefined && u.ammo < rounds;
     const wantsFuel = tank !== undefined && u.fuel < tank;

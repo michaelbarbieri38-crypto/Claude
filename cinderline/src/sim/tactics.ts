@@ -1,4 +1,5 @@
 /** What soldiers decide for themselves: taking cover, rescuing friends, pressing attacks. */
+import type { MoveClass } from './grid';
 import { canShell, canShoot, coverAt, rangeSlack, reachOf, sight } from './combat';
 import { centreOf } from './economy';
 import { findSlots } from './formation';
@@ -14,8 +15,9 @@ const AID_SECONDS = 4;
 /** The nearest tile out of the flames. */
 function safeGround(world: World, u: Unit): Point | null {
   const { grid } = world;
-  const region = grid.regionAt(u.x, u.y, u.def.kind);
-  const labels = grid.regions(u.def.kind);
+  // Only soldiers flee flames.
+  const region = grid.regionAt(u.x, u.y, u.def.kind as MoveClass);
+  const labels = grid.regions(u.def.kind as MoveClass);
   const ux = Math.floor(u.x);
   const uy = Math.floor(u.y);
   for (let r = 1; r <= 12; r++) {
@@ -52,8 +54,8 @@ function firingSpot(world: World, u: Unit): Point | null {
   const { grid } = world;
   const aim = u.fireAt!;
   const range = world.weaponOf(u).range + rangeSlack(world);
-  const region = grid.regionAt(u.x, u.y, u.def.kind);
-  const labels = grid.regions(u.def.kind);
+  const region = grid.regionAt(u.x, u.y, u.def.kind as MoveClass);
+  const labels = grid.regions(u.def.kind as MoveClass);
   const spots: (Point & { d: number })[] = [];
   for (let y = Math.floor(aim.y - range); y <= Math.floor(aim.y + range); y++) {
     for (let x = Math.floor(aim.x - range); x <= Math.floor(aim.x + range); x++) {
@@ -217,7 +219,7 @@ function rescue(world: World, u: Unit): void {
 
 /** Whether a soldier standing here would be on top of a friend who has already stopped. */
 function crowded(world: World, u: Unit): boolean {
-  if (u.def.kind === 'vehicle') return false;
+  if (u.def.kind !== 'infantry') return false;
   for (const o of world.units.values()) {
     if (o === u || o.team !== u.team || o.down || o.moving || o.goal) continue;
     if (Math.hypot(o.x - u.x, o.y - u.y) < (o.def.kind === 'vehicle' ? o.def.radius + 0.4 : 0.8)) return true;
@@ -229,6 +231,15 @@ function crowded(world: World, u: Unit): boolean {
 function advanceOn(world: World, units: Unit[], target: Point): void {
   const { grid } = world;
   const cls = units[0].def.kind;
+  if (cls === 'air') {
+    // Aircraft need no ground of their own: they hang a little short of the target.
+    units.forEach((u, i) => {
+      const d = Math.hypot(u.x - target.x, u.y - target.y) || 1;
+      const short = Math.min(d, world.weaponOf(u).range * 0.7) / d;
+      world.approach(u, { x: target.x + (u.x - target.x) * short + (i % 3) - 1, y: target.y + (u.y - target.y) * short });
+    });
+    return;
+  }
   const region = grid.regions(cls)[grid.index(Math.floor(units[0].x), Math.floor(units[0].y))];
   const taken = [...world.units.values()]
     .filter((o) => o.team === units[0].team && !units.includes(o))
@@ -317,7 +328,8 @@ function pressAttacks(world: World): void {
       }
     }
     for (const u of world.squadUnits(squad.id)) {
-      if (u.down || u.rescue || u.inside !== null) continue;
+      // One heading home to fill up keeps going.
+      if (u.down || u.rescue || u.inside !== null || u.refit) continue;
       // A dry unit does not drive or walk into a fight it cannot take part in.
       if (u.ammo < 1) {
         if (u.ordered) world.halt(u);

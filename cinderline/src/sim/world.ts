@@ -1,11 +1,13 @@
 import destructionJson from '../../data/destruction.json';
 import economyJson from '../../data/economy.json';
 import tacticsJson from '../../data/tactics.json';
-import { BLEED_SECONDS, coverAt, damage, lineOfSight, rangeSlack, reachOf, SUPPRESSED, updateCombat } from './combat';
+import { BLEED_SECONDS, coverAt, damage, lineOfSight, rangeSlack, reachOf, SUPPRESSED, updateCombat, against } from './combat';
 import { parseDestruction, parseEconomy, parseTactics, type DestructionDef, type EconomyDef, type MapDef, type TacticsDef, type TerrainTable, type UnitDef, type WeaponDef, parseAi, type Level } from './data';
 import { Destruction, type StructureKind } from './destruction';
 import { Economy } from './economy';
 import { Engineering } from './engineering';
+import type { MoveClass } from './grid';
+import { Air, GLIDE } from './air';
 import { findSlots, nearestInRegion } from './formation';
 import { Logistics } from './logistics';
 import { casualty, retreatSpot, threatTo, updateMorale } from './morale';
@@ -67,6 +69,8 @@ export interface Unit {
   fireAt: (Point & { structure: number }) | null;
   down: boolean;
   bleed: number;
+  /** An aircraft on its way to fill up, and where it goes back to. */
+  refit: { back: Point } | null;
   carriedBy: number | null;
   rescue: { patient: number; phase: 'reach' | 'drag' | 'aid'; progress: number } | null;
 }
@@ -120,6 +124,7 @@ export class World {
   readonly support = new Support(this);
   readonly engineering = new Engineering(this);
   readonly vision: Vision;
+  readonly air: Air;
   /** Computer players. Empty when the map's scripted attack is in charge. */
   commanders: Commander[] = [];
   /** How hard team 1 plays from the next restart, or null for the scripted attack. */
@@ -135,7 +140,7 @@ export class World {
     readonly map: MapDef,
     terrain: TerrainTable,
     private unitDefs: Record<string, UnitDef>,
-    private weapons: Record<string, WeaponDef>,
+    readonly weapons: Record<string, WeaponDef>,
     destruction: DestructionDef = parseDestruction(destructionJson),
     economy: EconomyDef = parseEconomy(economyJson),
     readonly tactics: TacticsDef = parseTactics(tacticsJson),
@@ -151,6 +156,7 @@ export class World {
     this.economy = new Economy(this, map, economy);
     this.rng = makeRng(map.seed);
     this.vision = new Vision(this);
+    this.air = new Air(this);
     this.spawnAll();
     this.vision.reset();
   }
@@ -181,6 +187,7 @@ export class World {
     this.commanders = [];
     if (muster) muster();
     else this.spawnAll();
+    this.air.reset();
     this.vision.reset();
     // A set-up of one's own, like the stress test, is left to its script.
     if (this.difficulty && !muster) this.command(1, this.difficulty);
@@ -244,6 +251,15 @@ export class World {
     const cls = def.kind;
     const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, lastSeen: null, morale: 1, broken: false, overwatch: false, ambushUntil: 0, jobs: [], entering: null, fallBackAt: 0 };
 
+    if (cls !== 'air') this.spawnOnGround(squad, def, cls, at, team, supplied);
+    else {
+      for (let i = 0; i < def.squadSize; i++) this.addUnit(squad, def, { x: at.x + i * def.radius * 2, y: at.y }, team, supplied);
+    }
+    this.squads.set(squad.id, squad);
+    return squad;
+  }
+
+  private spawnOnGround(squad: Squad, def: UnitDef, cls: MoveClass, at: Point, team: number, supplied: boolean): void {
     const labels = this.grid.regions(cls);
     // Largest connected area, so a squad never spawns sealed inside a pocket.
     const sizes = new Map<number, number>();
@@ -253,47 +269,48 @@ export class World {
 
     const taken = [...this.units.values()].map((u) => ({ x: u.x, y: u.y, spacing: u.def.radius * 2 }));
     const slots = findSlots(this.grid, at, def.squadSize, def.radius * 2, main, cls, taken);
-    for (const p of slots) {
-      const unit: Unit = {
-        id: this.nextId++,
-        squadId: squad.id,
-        def,
-        x: p.x,
-        y: p.y,
-        px: p.x,
-        py: p.y,
-        heading: -Math.PI / 2,
-        goal: null,
-        path: [],
-        needsPath: false,
-        team,
-        hp: def.health,
-        suppression: 0,
-        pinned: false,
-        inside: null,
-        revealedUntil: 0,
-        threat: null,
-        threatAge: 0,
-        cooldown: 0,
-        ammo: !def.weapon ? 0 : supplied ? def.ammo! : Infinity,
-        fuel: supplied && def.tank ? def.tank : Infinity,
-        targetId: null,
-        moving: false,
-        ordered: false,
-        home: { x: p.x, y: p.y },
-        fireAt: null,
-        down: false,
-        bleed: 0,
-        carriedBy: null,
-        rescue: null,
-      };
-      // The enemy starts facing south, toward the player.
-      if (team === 1) unit.heading = Math.PI / 2;
-      this.units.set(unit.id, unit);
-      squad.unitIds.push(unit.id);
-    }
-    this.squads.set(squad.id, squad);
-    return squad;
+    for (const p of slots) this.addUnit(squad, def, p, team, supplied);
+  }
+
+  private addUnit(squad: Squad, def: UnitDef, p: Point, team: number, supplied: boolean): void {
+    const unit: Unit = {
+      id: this.nextId++,
+      squadId: squad.id,
+      def,
+      x: p.x,
+      y: p.y,
+      px: p.x,
+      py: p.y,
+      heading: -Math.PI / 2,
+      goal: null,
+      path: [],
+      needsPath: false,
+      team,
+      hp: def.health,
+      suppression: 0,
+      pinned: false,
+      inside: null,
+      revealedUntil: 0,
+      threat: null,
+      threatAge: 0,
+      cooldown: 0,
+      ammo: !def.weapon ? 0 : supplied ? def.ammo! : Infinity,
+      fuel: supplied && def.tank ? def.tank : Infinity,
+      targetId: null,
+      moving: false,
+      ordered: false,
+      home: { x: p.x, y: p.y },
+      fireAt: null,
+      down: false,
+      refit: null,
+      bleed: 0,
+      carriedBy: null,
+      rescue: null,
+    };
+    // The enemy starts facing south, toward the player.
+    if (team === 1) unit.heading = Math.PI / 2;
+    this.units.set(unit.id, unit);
+    squad.unitIds.push(unit.id);
   }
 
   squadUnits(squadId: number): Unit[] {
@@ -316,6 +333,8 @@ export class World {
     for (const id of squadIds) {
       const squad = this.squads.get(id);
       if (!squad || squad.broken || squad.team === enemy.team) continue;
+      // Nobody chases an aircraft they cannot hurt.
+      if (enemy.def.kind === 'air' && !(squad.def.weapon && this.weapons[squad.def.weapon].vsAir >= 0.1)) continue;
       squad.attack = enemySquad;
       squad.lastSeen = this.squadCentre(enemySquad);
       squad.overwatch = false;
@@ -325,6 +344,7 @@ export class World {
         this.dropRescue(u);
         this.halt(u);
         u.fireAt = null;
+        if (u.refit) u.refit.back = { x: u.x, y: u.y };
       }
     }
   }
@@ -339,7 +359,7 @@ export class World {
       x: Math.max(0.5, Math.min(this.grid.width - 0.5, target.x)),
       y: Math.max(0.5, Math.min(this.grid.height - 0.5, target.y)),
     };
-    const ids = squadIds.filter((id) => this.squadUnits(id).some((u) => !u.down));
+    let ids = squadIds.filter((id) => this.squadUnits(id).some((u) => !u.down));
     for (const id of ids) {
       const squad = this.squads.get(id)!;
       if (!working) squad.jobs = [];
@@ -349,6 +369,7 @@ export class World {
       const c = this.squadCentre(id);
       return Math.hypot(c.x - t.x, c.y - t.y);
     };
+    ids = this.flyTo(ids, t);
     // Vehicles claim room first, then the closest squads.
     ids.sort(
       (a, b) =>
@@ -362,7 +383,7 @@ export class World {
       this.squads.get(id)!.overwatch = false;
       const units = this.squadUnits(id).filter((u) => !u.down);
       const def = this.squads.get(id)!.def;
-      const cls = def.kind;
+      const cls = def.kind as MoveClass;
       const spacing = cls === 'vehicle' ? def.radius * 2.4 : 1;
       // A unit shoved onto a blocked tile takes the area of the nearest open one.
       const region = this.grid.regionAt(units[0].x, units[0].y, cls);
@@ -391,6 +412,34 @@ export class World {
         if (!this.pathQueue.includes(u.id)) this.pathQueue.push(u.id);
       }
     }
+  }
+
+  /** Sends the aircraft among these squads straight there, and hands back the rest. */
+  private flyTo(ids: number[], t: Point): number[] {
+    let n = 0;
+    return ids.filter((id) => {
+      const squad = this.squads.get(id)!;
+      if (squad.def.kind !== 'air') return true;
+      squad.attack = null;
+      for (const u of this.squadUnits(id)) {
+        // Aircraft spread out in a ring round the spot.
+        const a = n * 2.4;
+        const r = n ? 1.2 * Math.sqrt(n) : 0;
+        n++;
+        const to = {
+          x: Math.max(0.5, Math.min(this.grid.width - 0.5, t.x + Math.cos(a) * r)),
+          y: Math.max(0.5, Math.min(this.grid.height - 0.5, t.y + Math.sin(a) * r)),
+        };
+        u.home = to;
+        // One on its way to a pad goes there first and flies here afterwards.
+        if (u.refit) u.refit.back = to;
+        else {
+          this.walkTo(u, to);
+          u.ordered = true;
+        }
+      }
+      return false;
+    });
   }
 
   orderStop(squadIds: number[]): void {
@@ -501,7 +550,7 @@ export class World {
 
   /** A short move a soldier decides on alone; leaves the player's order untouched. */
   walkTo(u: Unit, to: Point): void {
-    const path = findPath(this.grid, u, to, u.def.kind);
+    const path = u.def.kind === 'air' ? [{ x: to.x, y: to.y }] : findPath(this.grid, u, to, u.def.kind);
     if (!path) return;
     u.goal = { x: to.x, y: to.y };
     u.path = path;
@@ -513,6 +562,7 @@ export class World {
     u.goal = goal;
     u.home = goal;
     u.ordered = true;
+    if (u.def.kind === 'air') return this.walkTo(u, goal);
     u.path = [];
     u.needsPath = true;
     if (!this.pathQueue.includes(u.id)) this.pathQueue.push(u.id);
@@ -559,6 +609,7 @@ export class World {
     u.needsPath = false;
     if (!u.goal) return;
     const cls = u.def.kind;
+    if (cls === 'air') return this.walkTo(u, u.goal);
     let path = findPath(this.grid, u, u.goal, cls);
     if (!path) {
       // The goal was cut off: head for the closest ground that can still be reached.
@@ -578,7 +629,7 @@ export class World {
     this.engineering.collapsed(id);
     const fallen = new Set(tiles);
     for (const u of [...this.units.values()]) {
-      if (kind === 'bridge' && fallen.has(this.grid.index(Math.floor(u.x), Math.floor(u.y)))) this.remove(u);
+      if (kind === 'bridge' && u.def.kind !== 'air' && fallen.has(this.grid.index(Math.floor(u.x), Math.floor(u.y)))) this.remove(u);
       else if (u.fireAt?.structure === id) this.endShelling(u);
     }
   }
@@ -608,7 +659,7 @@ export class World {
     const { tiles, flipped } = this.grid.takeNavChanges();
     if (!tiles.size) return;
     for (const u of this.units.values()) {
-      if (u.goal && !u.needsPath && (flipped || this.crosses(u, tiles))) this.queuePath(u);
+      if (u.def.kind !== 'air' && u.goal && !u.needsPath && (flipped || this.crosses(u, tiles))) this.queuePath(u);
     }
   }
 
@@ -616,7 +667,9 @@ export class World {
   private canEverShoot(u: Unit, e: Unit): boolean {
     if (!u.def.weapon) return false;
     const w = this.weaponOf(u);
-    if ((e.def.kind === 'vehicle' && !e.def.soft ? w.vsVehicle : w.vsInfantry) < 0.1) return false;
+    if (against(w, e) < 0.1) return false;
+    // Anything that flies can get there, and a dry one can be refilled.
+    if (u.def.kind === 'air') return true;
     const region = this.grid.regionAt(u.x, u.y, u.def.kind);
     const labels = this.grid.regions(u.def.kind);
     const far = w.range + rangeSlack(this);
@@ -638,7 +691,7 @@ export class World {
     if (!mine.length || !theirs.length) return false;
     // Units of one kind in one area with one weapon share an answer.
     const distinct = (units: Unit[]) => [
-      ...new Map(units.map((u) => [`${u.def.weapon}:${u.def.kind}:${this.grid.regionAt(u.x, u.y, u.def.kind)}`, u])).values(),
+      ...new Map(units.map((u) => [`${u.def.weapon}:${u.def.kind}:${this.grid.regionAt(u.x, u.y, u.def.kind as MoveClass)}`, u])).values(),
     ];
     // Only squads that will come looking count as a threat on the move.
     const hunters = theirs.filter((u) => this.squads.get(u.squadId)!.attackAfter !== null);
@@ -672,6 +725,7 @@ export class World {
     this.engineering.step();
     this.vision.step();
     for (const c of this.commanders) c.step();
+    this.air.step();
     updateCombat(this);
     updateMorale(this);
     updateTactics(this);
@@ -702,6 +756,7 @@ export class World {
 
   private advance(u: Unit): void {
     u.moving = false;
+    if (u.def.kind === 'air') return this.fly(u);
     // A dry vehicle keeps its order and can still turn and shoot.
     if (u.down || u.inside !== null || !u.path.length || u.fuel <= 0) return;
     // Flattened soldiers stay put until the fire eases, unless the ground is burning.
@@ -752,9 +807,32 @@ export class World {
     }
   }
 
+  /** Aircraft go straight over everything, burning fuel for as long as they are up. */
+  private fly(u: Unit): void {
+    // Down on a pad or waiting at home, the engine is off.
+    if (u.refit && !u.path.length) return;
+    let budget = u.def.speed * DT * (u.fuel > 0 ? 1 : GLIDE);
+    u.fuel = Math.max(0, u.fuel - u.def.speed * DT);
+    const p = u.path[0];
+    if (!p) return;
+    u.moving = true;
+    const want = Math.atan2(p.y - u.y, p.x - u.x);
+    u.heading = want;
+    const d = Math.hypot(p.x - u.x, p.y - u.y);
+    budget = Math.min(budget, d);
+    if (d > 0) {
+      u.x += ((p.x - u.x) / d) * budget;
+      u.y += ((p.y - u.y) / d) * budget;
+    }
+    if (budget < d) return;
+    u.path = [];
+    u.goal = null;
+    u.ordered = false;
+  }
+
   /** Nudges overlapping units apart without pushing anyone into a wall. */
   private separate(): void {
-    const all = [...this.units.values()].filter((u) => !u.down && u.inside === null);
+    const all = [...this.units.values()].filter((u) => !u.down && u.inside === null && u.def.kind !== 'air');
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const a = all[i];
@@ -783,7 +861,7 @@ export class World {
     const to = { x: Math.floor(x), y: Math.floor(y) };
     if (
       (from.x !== to.x || from.y !== to.y) &&
-      !this.grid.canStep(from.x, from.y, to.x, to.y, u.def.kind)
+      !this.grid.canStep(from.x, from.y, to.x, to.y, u.def.kind as MoveClass)
     ) return;
     u.x = x;
     u.y = y;

@@ -9,9 +9,9 @@ const UNITS: [string, string][] = [
   ['rifle_squad', 'Rifles'], ['recon_team', 'Recon'], ['rocket_team', 'Rockets'],
   ['scout_car', 'Scout car'], ['battle_tank', 'Tank'], ['engineer_squad', 'Engineers'], ['truck', 'Truck'],
 ];
-const PLACED: [Exclude<BaseKind, 'hq'>, string][] = [['mine', 'Mine'], ['pump', 'Pump'], ['cache', 'Cache']];
+const PLACED: [Exclude<BaseKind, 'hq'>, string][] = [['mine', 'Mine'], ['pump', 'Pump'], ['cache', 'Cache'], ['pad', 'Pad'], ['turret', 'AA turret']];
 const STRIKES: [StrikeKind, string, string][] = [['mortar', 'Mortar', 'KeyM'], ['artillery', 'Artillery', 'KeyN']];
-const NAMES: Record<BaseKind, string> = { hq: 'Headquarters', mine: 'Alloy mine', pump: 'Fuel pump', cache: 'Supply cache' };
+const NAMES: Record<BaseKind, string> = { hq: 'Headquarters', mine: 'Alloy mine', pump: 'Fuel pump', cache: 'Supply cache', pad: 'Landing pad', turret: 'AA turret' };
 const SHORT: Record<string, string> = { 'not enough alloy': 'need alloy', 'not enough fuel': 'need fuel', 'limit reached': 'at limit' };
 
 function button(parent: HTMLElement, label: string, fn: () => void): { el: HTMLButtonElement; small: HTMLElement } {
@@ -142,7 +142,7 @@ export class BasePanel {
       }
       for (const p of this.places) {
         const { cost } = economy.def.bases[p.kind];
-        const full = p.kind === 'cache' && economy.sites(0).filter((b) => b.kind === 'cache').length >= economy.def.caps.caches;
+        const full = economy.full(0, p.kind);
         p.el.disabled = full || stock.alloy < cost;
         write(p.small, full ? 'at limit' : p.el.disabled ? 'need alloy' : `${cost} alloy`);
       }
@@ -161,7 +161,7 @@ export class BasePanel {
     if (this.site !== null) {
       const site = economy.bases.get(this.site)!;
       const trucks = [...world.logistics.trucks.values()].filter((t) => t.site === site.id).length;
-      const held = site.kind === 'cache' ? ` · ${Math.floor(site.ammo)} ammo, ${Math.floor(site.fuel)} fuel` : '';
+      const held = site.kind === 'cache' || site.kind === 'pad' ? ` · ${Math.floor(site.ammo)} ammo, ${Math.floor(site.fuel)} fuel` : '';
       const route = world.logistics.routes.has(site.id) ? 'your route' : 'automatic route';
       write($('site-title'), NAMES[site.kind]);
       write($('site-detail'), `${trucks} truck${trucks === 1 ? '' : 's'} · ${route}${held}`);
@@ -171,7 +171,7 @@ export class BasePanel {
     const text = input.picking
       ? `${input.picking.hint}${input.placeReason ? ` · ${input.placeReason}` : ''}`
       : input.placing
-      ? `${input.placing === 'cache' ? 'Choose open ground for the cache' : `Choose a ${input.placing === 'mine' ? 'white alloy' : 'orange fuel'} patch`}${input.placeReason ? ` · ${input.placeReason}` : ''}`
+      ? `${input.placing !== 'mine' && input.placing !== 'pump' ? `Choose open ground for the ${NAMES[input.placing].toLowerCase()}` : `Choose a ${input.placing === 'mine' ? 'white alloy' : 'orange fuel'} patch`}${input.placeReason ? ` · ${input.placeReason}` : ''}`
       : input.routing ? `Mark up to ${MAX_WAYPOINTS} points for the trucks (${input.routing.points.length})` : '';
     hint.hidden = !text;
     write($('mode-text'), text);

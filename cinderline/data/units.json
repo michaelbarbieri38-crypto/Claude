@@ -80,5 +80,38 @@
     "soft": true,
     "cost": { "alloy": 80 },
     "buildSeconds": 10
+  },
+  "missile_team": {
+    "name": "Missile Team",
+    "kind": "infantry",
+    "squadSize": 2,
+    "speed": 2.8,
+    "sight": 16,
+    "radius": 0.28,
+    "health": 55,
+    "weapon": "sam",
+    "ammo": 8, "cost": { "alloy": 140 }, "buildSeconds": 12
+  },
+  "drone": {
+    "name": "Drone",
+    "kind": "air",
+    "squadSize": 1,
+    "speed": 7.0,
+    "sight": 24,
+    "radius": 0.5,
+    "health": 60,
+    "tank": 1200, "cost": { "alloy": 90 }, "buildSeconds": 8
+  },
+  "gunship": {
+    "name": "Gunship",
+    "kind": "air",
+    "squadSize": 1,
+    "speed": 4.5,
+    "turnRate": 3,
+    "sight": 16,
+    "radius": 0.9,
+    "health": 260,
+    "weapon": "gunpods",
+    "ammo": 80, "tank": 800, "cost": { "alloy": 350, "fuel": 120 }, "buildSeconds": 25
   }
 }

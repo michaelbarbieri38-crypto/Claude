@@ -19,6 +19,9 @@ function emblem(kind: BaseKind): THREE.BufferGeometry {
   const shape = kind === 'hq' ? new THREE.OctahedronGeometry(0.45).translate(0, 1.85, 0)
     : kind === 'mine' ? new THREE.ConeGeometry(0.55, 0.9, 6).translate(-0.7, 0.45, 0)
     : kind === 'pump' ? new THREE.CylinderGeometry(0.45, 0.45, 0.8, 10).translate(-0.7, 0.4, 0)
+    // A flat slab to land on, and a barrel pointed at the sky.
+    : kind === 'pad' ? new THREE.CylinderGeometry(0.8, 0.8, 0.12, 4).translate(-0.9, 0.06, 0)
+    : kind === 'turret' ? new THREE.CylinderGeometry(0.12, 0.2, 1.3, 8).rotateZ(Math.PI / 5).translate(-0.6, 0.6, 0)
     : new THREE.BoxGeometry(0.6, 0.5, 0.6).translate(-0.6, 0.25, 0);
   return mergeGeometries([pole, banner, shape].map((g) => g.index ? g.toNonIndexed() : g))!;
 }
@@ -35,7 +38,7 @@ export class BaseView {
     private world: World,
     private map: MapDef,
   ) {
-    for (const kind of ['hq', 'mine', 'pump', 'cache'] as BaseKind[]) {
+    for (const kind of ['hq', 'mine', 'pump', 'cache', 'pad', 'turret'] as BaseKind[]) {
       const shape = emblem(kind);
       for (const team of [0, 1]) {
         const mesh = new THREE.InstancedMesh(shape, new THREE.MeshLambertMaterial({ color: TEAM_COLORS[team] }), 64);

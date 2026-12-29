@@ -149,7 +149,7 @@ export class Logistics {
       t.site = site?.id ?? null;
       t.phase = 'idle';
     }
-    const supplier = site?.kind === 'cache';
+    const supplier = site?.kind === 'cache' || site?.kind === 'pad';
 
     switch (t.phase) {
       case 'idle':
@@ -165,7 +165,7 @@ export class Logistics {
         break;
       case 'loading':
         if (!site || (t.timer += DT) < def.loadSeconds) break;
-        if (site.kind === 'cache') {
+        if (supplier) {
           t.ammo = Math.max(0, Math.min(def.cacheAmmo - site.ammo, stock.ammo));
           t.fuel = Math.max(0, Math.min(def.cacheFuel - site.fuel, stock.fuel));
           // Nothing to take: wait at the HQ.
@@ -205,7 +205,7 @@ export class Logistics {
   step(): void {
     for (const id of this.trucks.keys()) if (!this.world.units.has(id)) this.trucks.delete(id);
     for (const u of this.world.units.values()) {
-      if (u.def.weapon || !this.world.economy.supplied(u.team)) continue;
+      if (u.def.weapon || u.def.kind === 'air' || !this.world.economy.supplied(u.team)) continue;
       let t = this.trucks.get(u.id);
       if (!t) {
         t = { site: null, phase: 'idle', timer: 0, stops: [], sent: false, retryAt: 0, alloy: 0, fuel: 0, ammo: 0 };

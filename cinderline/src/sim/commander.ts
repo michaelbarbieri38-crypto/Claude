@@ -45,7 +45,7 @@ const ARMY = [
   { type: 'scout_car', share: 0.15, vsArmour: 0 },
   { type: 'recon_team', share: 0.1, vsArmour: 0 },
 ];
-const VALUE: Record<string, number> = { truck: 30, pump: 22, mine: 22, cache: 16 };
+const VALUE: Record<string, number> = { truck: 30, pump: 22, mine: 22, cache: 16, pad: 24, turret: 6 };
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 

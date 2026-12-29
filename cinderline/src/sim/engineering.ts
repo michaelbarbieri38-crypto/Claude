@@ -1,4 +1,5 @@
 /** What engineers build, mines going off, and squads holding the buildings they raise. */
+import type { MoveClass } from './grid';
 import { blast } from './combat';
 import { DEPOSIT_SIZE } from './data';
 import type { Placement } from './economy';
@@ -238,7 +239,8 @@ export class Engineering {
   /** Moves a unit to open ground beside an area, before or after it was on it. */
   private putOutside(u: Unit, area: Rect): void {
     const { grid } = this.world;
-    const cls = u.def.kind;
+    // Only soldiers and builders end up here.
+    const cls = u.def.kind as MoveClass;
     let best: Point | null = null;
     for (let r = 1; r <= 4 && !best; r++) {
       for (let y = area.y - r; y < area.y + area.h + r && !best; y++) {
@@ -353,7 +355,7 @@ export class Engineering {
     this.mines = this.mines.filter((m) => {
       const at = { x: m.x + 0.5, y: m.y + 0.5 };
       for (const u of this.world.units.values()) {
-        if (u.team === m.team || u.down || u.inside !== null) continue;
+        if (u.team === m.team || u.down || u.inside !== null || u.def.kind === 'air') continue;
         if (Math.hypot(u.x - at.x, u.y - at.y) > Math.max(0.6, u.def.radius)) continue;
         this.world.emit({ type: 'burst', at, radius: def.splash });
         blast(this.world, at, def);

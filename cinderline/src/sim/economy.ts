@@ -96,9 +96,9 @@ export class Economy {
     return undefined;
   }
 
-  /** A team's mines, pumps and caches, oldest first. */
+  /** A team's mines, pumps, caches and pads, the places trucks serve, oldest first. */
   sites(team: number): Base[] {
-    return [...this.bases.values()].filter((b) => b.team === team && b.kind !== 'hq');
+    return [...this.bases.values()].filter((b) => b.team === team && b.kind !== 'hq' && b.kind !== 'turret');
   }
 
   /** Where a truck pulls up: the open ground closest to the building. */
@@ -119,11 +119,12 @@ export class Economy {
   }
 
   /** Living units of a team, plus those still being built. */
-  count(team: number): { soldiers: number; vehicles: number; trucks: number } {
-    const out = { soldiers: 0, vehicles: 0, trucks: 0 };
+  count(team: number): { soldiers: number; vehicles: number; trucks: number; aircraft: number } {
+    const out = { soldiers: 0, vehicles: 0, trucks: 0, aircraft: 0 };
     const add = (type: string, n: number) => {
       const def = this.world.unitDef(type);
-      if (!def.weapon) out.trucks += n;
+      if (def.kind === 'air') out.aircraft += n;
+      else if (!def.weapon) out.trucks += n;
       else if (def.kind === 'vehicle') out.vehicles += n;
       else out.soldiers += n;
     };
@@ -140,7 +141,8 @@ export class Economy {
     if (stock.queue.length >= this.def.queueLength) return 'queue full';
     const { caps } = this.def;
     const have = this.count(team);
-    if (!def.weapon ? have.trucks >= caps.trucks
+    if (def.kind === 'air' ? have.aircraft >= caps.aircraft
+      : !def.weapon ? have.trucks >= caps.trucks
       : def.kind === 'vehicle' ? have.vehicles >= caps.vehicles
       : have.soldiers + def.squadSize > caps.soldiers) return 'limit reached';
     if (stock.alloy < def.cost.alloy) return 'not enough alloy';
@@ -159,6 +161,13 @@ export class Economy {
     return null;
   }
 
+  /** Whether a team already has as many of these as it may. */
+  full(team: number, kind: BaseKind): boolean {
+    const { caps } = this.def;
+    const cap = kind === 'cache' ? caps.caches : kind === 'pad' ? caps.pads : kind === 'turret' ? caps.turrets : Infinity;
+    return [...this.bases.values()].filter((b) => b.team === team && b.kind === kind).length >= cap;
+  }
+
   /** The footprint a building would take with the pointer at `at`, and what is wrong with it. */
   canPlace(team: number, kind: Exclude<BaseKind, 'hq'>, at: Point): Placement {
     const { grid } = this.world;
@@ -167,7 +176,9 @@ export class Economy {
     let x = Math.round(at.x - w / 2);
     let y = Math.round(at.y - h / 2);
     const no = (reason: string) => ({ x, y, w, h, reason });
-    if (kind !== 'cache') {
+    // Caches, pads and turrets go on any open ground; mines and pumps need their deposit.
+    const open = kind === 'cache' || kind === 'pad' || kind === 'turret';
+    if (!open) {
       const wanted = kind === 'mine' ? 'alloy' : 'fuel';
       const deposit = (this.map.deposits ?? []).find(
         (d) => d.kind === wanted && at.x >= d.x && at.y >= d.y && at.x < d.x + DEPOSIT_SIZE && at.y < d.y + DEPOSIT_SIZE,
@@ -177,10 +188,10 @@ export class Economy {
     }
     if (!this.hq(team)) return no('no HQ');
     if (this.teams[team].alloy < spec.cost) return no('not enough alloy');
-    if (kind === 'cache' && this.sites(team).filter((b) => b.kind === 'cache').length >= this.def.caps.caches) return no('limit reached');
+    if (this.full(team, kind)) return no('limit reached');
 
-    // A cache keeps a clear ring round it, so it never pinches a road shut.
-    const margin = kind === 'cache' ? 1 : 0;
+    // These keep a clear ring round them, so it never pinches a road shut.
+    const margin = open ? 1 : 0;
     for (let ty = y - margin; ty < y + h + margin; ty++) {
       for (let tx = x - margin; tx < x + w + margin; tx++) {
         if (!grid.inBounds(tx, ty)) return no('off the map');
@@ -195,7 +206,7 @@ export class Economy {
         if (grid.level(tx, ty) !== grid.level(x, y)) return no('ground is not flat');
       }
     }
-    if (kind === 'cache' && (this.map.deposits ?? []).some(
+    if (open && (this.map.deposits ?? []).some(
       (d) => x < d.x + DEPOSIT_SIZE && x + w > d.x && y < d.y + DEPOSIT_SIZE && y + h > d.y,
     )) return no('on a deposit');
 

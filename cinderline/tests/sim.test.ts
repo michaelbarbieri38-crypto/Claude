@@ -1,3 +1,4 @@
+import type { MoveClass } from '../src/sim/grid';
 import { describe, expect, it } from 'vitest';
 import mapJson from '../data/maps/crossing.json';
 import terrainJson from '../data/terrain.json';
@@ -27,7 +28,7 @@ function run(w: World, seconds: number, each?: () => void) {
 
 function expectAllOnOpenGround(w: World) {
   for (const u of w.units.values()) {
-    expect(w.grid.passable(Math.floor(u.x), Math.floor(u.y), u.def.kind)).toBe(true);
+    expect(w.grid.passable(Math.floor(u.x), Math.floor(u.y), u.def.kind as MoveClass)).toBe(true);
   }
 }
 

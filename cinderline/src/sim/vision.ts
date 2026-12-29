@@ -12,6 +12,8 @@ export class Vision {
   /** Off shows everything, for tests and poking around. */
   enabled = true;
   private seen: Uint8Array[];
+  /** Enemy aircraft each side has someone close enough to make out. */
+  private spotted: Set<number>[] = [new Set(), new Set()];
   /** 1 stops sight dead, 2 is woods that thicken. Rebuilt before each look. */
   private cover: Uint8Array;
   /** Enemy bases the player has laid eyes on. */
@@ -45,7 +47,10 @@ export class Vision {
 
   /** Whether a team knows where this unit is. */
   sees(team: number, u: Unit): boolean {
-    return u.team === team || u.revealedUntil > this.world.tick || this.tile(team, u);
+    if (u.team === team || u.revealedUntil > this.world.tick) return true;
+    // Up in the sky there is nothing to hide behind: being in range is enough.
+    if (u.def.kind === 'air') return !this.enabled || this.spotted[team].has(u.id);
+    return this.tile(team, u);
   }
 
   reveal(u: Unit): void {
@@ -66,6 +71,10 @@ export class Vision {
     const done = new Set<string>();
     for (const u of units.values()) {
       if (u.team !== team || u.down) continue;
+      if (u.def.kind === 'air') {
+        this.overhead(seen, u, u.def.sight);
+        continue;
+      }
       const lift = u.inside === null ? 0 : tactics.engineering.garrison.lift;
       const key = `${Math.floor(u.x / 2)},${Math.floor(u.y / 2)},${u.def.sight},${lift}`;
       if (done.has(key)) continue;
@@ -78,6 +87,16 @@ export class Vision {
         if (b.team === team) this.cast(seen, { x: b.x + b.w / 2, y: b.y + b.h / 2 }, tactics.vision.baseSight, 0, b);
       }
     }
+    const spotted = this.spotted[team];
+    spotted.clear();
+    for (const e of units.values()) {
+      if (e.team === team || e.def.kind !== 'air') continue;
+      const near = (at: Point, far: number) => Math.hypot(e.x - at.x, e.y - at.y) <= far;
+      if (
+        [...units.values()].some((u) => u.team === team && !u.down && near(u, u.def.sight)) ||
+        [...economy.bases.values()].some((b) => b.team === team && near({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, tactics.vision.baseSight))
+      ) spotted.add(e.id);
+    }
     if (team === 0) {
       for (const b of economy.bases.values()) {
         if (b.team === 0 || this.discovered.has(b.id)) continue;
@@ -87,6 +106,18 @@ export class Vision {
       }
     }
     this.version++;
+  }
+
+  /** Looking down from the air: everything in range that is not under smoke. */
+  private overhead(seen: Uint8Array, at: Point, radius: number): void {
+    const { width, height } = this.world.grid;
+    const { smokes } = this.world.grid.layers;
+    for (let y = Math.max(0, Math.floor(at.y - radius)); y <= Math.min(height - 1, at.y + radius); y++) {
+      for (let x = Math.max(0, Math.floor(at.x - radius)); x <= Math.min(width - 1, at.x + radius); x++) {
+        const i = y * width + x;
+        if (!smokes[i] && Math.hypot(x + 0.5 - at.x, y + 0.5 - at.y) <= radius) seen[i] = 1;
+      }
+    }
   }
 
   /** Looks out from `at` along rays to every point of the circle, stopping at what blocks sight. */
