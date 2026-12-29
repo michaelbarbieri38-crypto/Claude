@@ -13,7 +13,7 @@ npm run single  # builds dist/cinderline.html, the one file that gets published
 ## Status
 
 **Milestone 2, combat and cover: done.** Take out the enemy squads across the
-river; their attack force leaves base after 90 seconds. No fog of war yet.
+river; their attack force leaves base after 90 seconds.
 
 - Soldiers fire on their own when standing still. A move order comes first.
 - Under fire they look for cover nearby. Walls, rocks and buildings stop 60% of
@@ -65,7 +65,12 @@ raises **garrison** buildings. Soldiers inside are hard to hit, see over low
 ground and shoot farther, and their wounded are tended, until the building is
 brought down on them.
 
-Next: 4c fog of war, 4c fog of war, 5 air units, 6 factions and AI
+**Milestone 4c, fog of war: done.** You see only what your soldiers, vehicles
+and buildings see. Buildings, hills, smoke and deep forest block the view; unseen
+ground is darkened and enemies there are hidden. Anyone who fires gives
+themselves away for a moment, so scouts are worth having.
+
+Next: 5 air units, 6 factions and AI
 opponent, 7 balance and polish.
 
 Ideas for later milestones are listed in

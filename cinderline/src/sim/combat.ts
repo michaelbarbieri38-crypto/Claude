@@ -100,7 +100,7 @@ function watch(world: World): void {
       const seen = units.some((u) => {
         const d = Math.hypot(e.x - u.x, e.y - u.y);
         const reach = reachOf(world, u, e);
-        return d <= (e.moving ? reach : reach / 2) && sight(world, u, e);
+        return d <= (e.moving ? reach : reach / 2) && world.vision.sees(squad.team, e) && sight(world, u, e);
       });
       if (seen) {
         spring(world, squad.id);
@@ -160,6 +160,7 @@ export function canShoot(world: World, u: Unit, target: Unit): boolean {
   return (
     !!u.def.weapon &&
     Math.hypot(target.x - u.x, target.y - u.y) <= reachOf(world, u, target) &&
+    world.vision.sees(u.team, target) &&
     sight(world, u, target)
   );
 }
@@ -178,7 +179,7 @@ function pickTarget(world: World, u: Unit): Unit | null {
   for (const e of world.units.values()) {
     if (e.team === u.team || e.down) continue;
     const d = Math.hypot(e.x - u.x, e.y - u.y);
-    if (d > reachOf(world, u, e)) continue;
+    if (d > reachOf(world, u, e) || !world.vision.sees(u.team, e)) continue;
     // Rockets and cannon save themselves for armour; rifles leave it alone.
     const bonus = against(weapon, e);
     if (bonus < 0.1) continue;
@@ -238,6 +239,7 @@ function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
   const w = world.weaponOf(u);
   u.cooldown = reload(world, u, w);
   u.ammo--;
+  world.vision.reveal(u);
   const dist = Math.hypot(target.x - u.x, target.y - u.y);
   const cover = protection(world, target, u);
   const squad = world.squads.get(u.squadId)!;
@@ -273,6 +275,7 @@ function shell(world: World, u: Unit): void {
   const aim = u.fireAt!;
   u.cooldown = reload(world, u, w);
   u.ammo--;
+  world.vision.reveal(u);
   const at = { x: aim.x, y: aim.y };
   // A shot at open ground is spent; a structure is shelled until it falls.
   if (aim.structure < 0) u.fireAt = null;

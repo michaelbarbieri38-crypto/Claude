@@ -8,6 +8,7 @@ import { BaseView } from './render/baseView';
 import { CameraRig } from './render/cameraRig';
 import { Effects } from './render/effects';
 import { FireView } from './render/fire';
+import { FogView } from './render/fogView';
 import { TacticsView } from './render/tacticsView';
 import { skyEnvironment } from './render/materials';
 import { QUALITY_LEVELS, QualityGovernor } from './render/quality';
@@ -18,7 +19,7 @@ import type { WorkKind } from './sim/engineering';
 import { shaken } from './sim/morale';
 import { parseMap, parseTerrain, parseUnits, parseWeapons } from './sim/data';
 import { musterStress } from './sim/stress';
-import { DT, World } from './sim/world';
+import { DT, World, type GameEvent } from './sim/world';
 import { ActionBar } from './ui/actions';
 import { BasePanel } from './ui/basePanel';
 import { Minimap } from './ui/minimap';
@@ -57,6 +58,10 @@ const effects = new Effects(world.grid);
 const fire = new FireView(world);
 const baseView = new BaseView(world, map);
 const tacticsView = new TacticsView(world);
+const fogView = new FogView(world);
+/** Deaths and shots that happen wholly out of sight make no show. */
+const witnessed = (e: GameEvent) =>
+  e.type === 'shot' ? world.vision.tile(0, e.from) || world.vision.tile(0, e.to) : e.type === 'death' ? world.vision.tile(0, e.at) : true;
 scene.add(terrain.group, unitView.group, effects.group, fire.group, baseView.group, tacticsView.group);
 
 const rig = new CameraRig(map.width, map.height);
@@ -83,7 +88,7 @@ const toggleHelp = () => {
   if (!help.hidden) panel.close();
 };
 $('help-toggle').addEventListener('click', toggleHelp);
-$('mapname').textContent = `${map.name} · milestone 4b: under fire and engineers`;
+$('mapname').textContent = `${map.name} · milestone 4c: fog of war`;
 
 const input = new Input(canvas, $('box'), world, rig, unitView, terrain.ground, {
   togglePause: () => (paused = !paused),
@@ -309,13 +314,15 @@ renderer.setAnimationLoop((now: number) => {
   input.prune();
   unitView.update(pending / DT, dt, input.selected);
   terrain.update(dt);
-  effects.update(world.events, paused ? 0 : dt * SPEEDS[speedIndex]);
+  effects.update(world.events.filter(witnessed), paused ? 0 : dt * SPEEDS[speedIndex]);
+  world.events.length = 0;
   fire.update(paused ? 0 : dt);
   tacticsView.update(paused ? 0 : dt);
   const shown = panel.shownSite === null ? undefined : world.economy.bases.get(panel.shownSite);
   // While a route is being marked, it previews the points chosen so far.
   const route = shown ? world.logistics.routeLine(shown, input.routing?.points) : [];
   baseView.update(input.placement, route);
+  fogView.update([terrain.group, baseView.group, fire.group]);
   renderer.render(scene, rig.camera);
   status.draw(pending / DT, input.selected);
   const outcome = world.outcome();

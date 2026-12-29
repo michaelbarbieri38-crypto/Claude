@@ -12,9 +12,34 @@ function enemyOnScreen(page) {
     const { world, rig, input } = window.game;
     const u = [...world.units.values()].find((x) => x.team === 1 && !x.down && x.def.kind === 'infantry');
     rig.moveTo(u.x, u.y);
+    // As if a scout had eyes on them; fog of war has its own checks.
+    u.revealedUntil = Number.MAX_SAFE_INTEGER;
     const p = rig.target.clone().set(u.x, world.grid.level(Math.floor(u.x), Math.floor(u.y)) * 0.55 + 0.4, u.y);
     return input.toScreen(p);
   });
+}
+
+/** The enemy starts hidden; a scout finds their base. */
+async function fog(page, name) {
+  const start = await page.evaluate(() => {
+    const { world, rig } = window.game;
+    world.reset();
+    rig.moveTo(24, 74);
+    const enemies = [...world.units.values()].filter((u) => u.team === 1);
+    return { shown: enemies.filter((u) => world.vision.sees(0, u)).length, bases: world.vision.discovered.size };
+  });
+  assert.deepEqual(start, { shown: 0, bases: 0 }, `${name}: the enemy starts hidden`);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `e2e/${name}-fog.png` });
+  await page.evaluate(() => {
+    const { world, rig } = window.game;
+    world.spawn('recon_team', { x: 58, y: 16 });
+    rig.moveTo(58, 14);
+  });
+  await page.waitForFunction(() => window.game.world.vision.discovered.size > 0);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `e2e/${name}-scouting.png` });
+  await page.evaluate(() => window.game.world.reset());
 }
 
 /** Attack by right-click, watch a firefight, then finish the battle and start again. */
@@ -401,6 +426,7 @@ async function phone(url, viewport, name) {
   await page.touchscreen.tap(face.x, face.y);
   assert.ok((await read(tankAim))?.structure >= 0, `${name}: fire button`);
   await shop(page, name, viewport);
+  await fog(page, name);
   await underFire(page);
   const fallBack = await page.locator('#a-fallback').boundingBox();
   assert.ok(fallBack && fallBack.y >= 0 && fallBack.y + fallBack.height <= h && fallBack.height >= 44, `${name}: fall back button`);
@@ -489,6 +515,7 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'e2e/overview.png' });
 
+  await fog(page, 'desktop');
   await combat(page);
   await destruction(page);
   await economy(page);

@@ -80,6 +80,11 @@ export class Grid {
     if (this.inBounds(x, y)) this.smokes[this.index(x, y)] = Math.max(0, this.smokes[this.index(x, y)] + by);
   }
 
+  /** The raw layers, for code that walks a great many tiles. Read only. */
+  get layers(): { levels: Uint8Array; obstacles: Uint8Array; terrain: Uint8Array; smokes: Uint8Array } {
+    return { levels: this.levels, obstacles: this.obstacles, terrain: this.terrainIds, smokes: this.smokes };
+  }
+
   setTerrain(x: number, y: number, id: TerrainId): void {
     this.set(this.terrainIds, x, y, TERRAIN_IDS.indexOf(id));
   }

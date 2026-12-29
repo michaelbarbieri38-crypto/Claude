@@ -326,7 +326,7 @@ export class Input {
     let best: number | null = null;
     let bestScore = 1;
     for (const [id, unit] of this.world.units) {
-      if (unit.team !== team || unit.down) continue;
+      if (unit.team !== team || unit.down || !this.world.vision.sees(0, unit)) continue;
       const s = this.unitScreen(id);
       const reach = Math.max(minReach, pxPerTile * (s.u.def.kind === 'vehicle' ? s.u.def.radius : 0.45));
       const score = Math.hypot(s.x - x, s.y - y) / reach;

@@ -139,6 +139,7 @@ describe('orders and the enemy', () => {
   it('closes to firing range on an attack order', () => {
     const w = arena([{ unit: 'battle_tank', x: 20, y: 36 }, { unit: 'rifle_squad', x: 20, y: 4, team: 1 }]);
     const [enemy] = squadsOf(w, 1);
+    w.vision.enabled = false; // This is about range; fog has its own tests.
     w.orderAttack(squadsOf(w, 0), enemy);
     run(w, 40);
     expect(w.outcome()).toBe('won');

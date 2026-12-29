@@ -134,6 +134,8 @@ export class UnitView {
     const o = this.dummy;
     const p = new THREE.Vector3();
     for (const u of this.world.units.values()) {
+      // Nothing is drawn of an enemy nobody can see.
+      if (!this.world.vision.sees(0, u)) continue;
       const squad = this.world.squads.get(u.squadId)!;
       const key = `${squad.type}:${u.team}`;
       const mesh = this.meshFor(key, squad.type, u.def.kind, u.team);

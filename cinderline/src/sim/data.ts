@@ -86,6 +86,7 @@ const strike = z.strictObject({
 const job = { alloy: amount, seconds: positive };
 
 const tacticsSchema = z.strictObject({
+  vision: z.strictObject({ baseSight: positive, revealSeconds: amount }),
   engineering: z.strictObject({
     reach: positive,
     sandbags: z.strictObject(job),

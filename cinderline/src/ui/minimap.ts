@@ -10,6 +10,8 @@ export class Minimap {
   private ctx: CanvasRenderingContext2D;
   private base = document.createElement('canvas');
   private baseVersion = -1;
+  private fog = document.createElement('canvas');
+  private fogVersion = -1;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -54,6 +56,18 @@ export class Minimap {
     this.baseVersion = g.version;
   }
 
+  private paintFog(): void {
+    const { grid, vision } = this.world;
+    this.fog.width = grid.width;
+    this.fog.height = grid.height;
+    const ctx = this.fog.getContext('2d')!;
+    ctx.fillStyle = 'rgb(0 0 0 / 0.5)';
+    for (let y = 0; y < grid.height; y++) {
+      for (let x = 0; x < grid.width; x++) if (!vision.tile(0, { x, y })) ctx.fillRect(x, y, 1, 1);
+    }
+    this.fogVersion = vision.version;
+  }
+
   draw(selected: Set<number>, route: Point[]): void {
     const { ctx, canvas, world } = this;
     if (this.baseVersion !== world.grid.version) this.paintTerrain();
@@ -61,11 +75,14 @@ export class Minimap {
     ctx.drawImage(this.base, 0, 0, canvas.width, canvas.height);
     const sx = canvas.width / world.grid.width;
     const sy = canvas.height / world.grid.height;
+    if (this.fogVersion !== world.vision.version) this.paintFog();
+    if (world.vision.enabled) ctx.drawImage(this.fog, 0, 0, canvas.width, canvas.height);
     for (const d of this.map.deposits ?? []) {
       ctx.strokeStyle = DEPOSIT_COLORS[d.kind];
       ctx.strokeRect(d.x * sx, d.y * sy, DEPOSIT_SIZE * sx, DEPOSIT_SIZE * sy);
     }
     for (const b of world.economy.bases.values()) {
+      if (b.team !== 0 && world.vision.enabled && !world.vision.discovered.has(b.id)) continue;
       ctx.fillStyle = TEAM_COLORS[b.team];
       ctx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
     }
@@ -76,6 +93,7 @@ export class Minimap {
       ctx.stroke();
     }
     for (const u of world.units.values()) {
+      if (!world.vision.sees(0, u)) continue;
       ctx.fillStyle = u.down ? '#ff4d4d' : u.team === 1 ? '#c04dff' : selected.has(u.squadId) ? '#7dffb0' : '#ffb45c';
       const s = u.def.kind === 'vehicle' ? 5 : 3;
       ctx.fillRect(u.x * sx - s / 2, u.y * sy - s / 2, s, s);

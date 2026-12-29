@@ -17,6 +17,7 @@ import { Smoke } from './smoke';
 import { Support } from './support';
 import { updateSupply } from './supply';
 import { updateTactics } from './tactics';
+import { Vision } from './vision';
 
 export const TICK_RATE = 20;
 export const DT = 1 / TICK_RATE;
@@ -41,6 +42,8 @@ export interface Unit {
   hp: number;
   /** 0 calm to 1 flattened by incoming fire. */
   suppression: number;
+  /** Tick until which having fired gives this unit away. */
+  revealedUntil: number;
   /** The garrison this soldier is in. */
   inside: number | null;
   /** Flat on the ground until the fire properly lets up. */
@@ -81,6 +84,8 @@ export interface Squad {
   /** Enemy squad this one has been told to destroy. */
   attack: number | null;
   attackAfter: number | null;
+  /** Where the squad under attack was last seen. */
+  lastSeen: Point | null;
   /** Nerve, from 1 down to 0. A broken squad runs and takes no orders until it rallies. */
   morale: number;
   broken: boolean;
@@ -112,6 +117,7 @@ export class World {
   readonly smoke: Smoke;
   readonly support = new Support(this);
   readonly engineering = new Engineering(this);
+  readonly vision: Vision;
   /** Off for battles that should never run short, like the stress test. */
   supplied = true;
   /** The map as it started, to restore on a restart. */
@@ -137,7 +143,9 @@ export class World {
     this.destruction = new Destruction(this.grid, map, destruction, (id, kind, tiles) => this.collapsed(id, kind, tiles));
     this.economy = new Economy(this, map, economy);
     this.rng = makeRng(map.seed);
+    this.vision = new Vision(this);
     this.spawnAll();
+    this.vision.reset();
   }
 
   private spawnAll(): void {
@@ -162,7 +170,9 @@ export class World {
     this.support.reset();
     this.engineering.reset();
     this.rng = makeRng(this.map.seed);
+    this.vision.enabled = true;
     muster();
+    this.vision.reset();
   }
 
   /**
@@ -209,7 +219,7 @@ export class World {
     const def = this.unitDef(type);
     const supplied = this.economy.supplied(team);
     const cls = def.kind;
-    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, morale: 1, broken: false, overwatch: false, ambushUntil: 0, jobs: [], entering: null, fallBackAt: 0 };
+    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, lastSeen: null, morale: 1, broken: false, overwatch: false, ambushUntil: 0, jobs: [], entering: null, fallBackAt: 0 };
 
     const labels = this.grid.regions(cls);
     // Largest connected area, so a squad never spawns sealed inside a pocket.
@@ -238,6 +248,7 @@ export class World {
         suppression: 0,
         pinned: false,
         inside: null,
+        revealedUntil: 0,
         threat: null,
         threatAge: 0,
         cooldown: 0,
@@ -283,6 +294,7 @@ export class World {
       const squad = this.squads.get(id);
       if (!squad || squad.broken || squad.team === enemy.team) continue;
       squad.attack = enemySquad;
+      squad.lastSeen = this.squadCentre(enemySquad);
       squad.overwatch = false;
       squad.jobs = [];
       for (const u of this.squadUnits(id)) {
@@ -635,6 +647,7 @@ export class World {
     this.smoke.step(DT);
     this.support.step();
     this.engineering.step();
+    this.vision.step();
     updateCombat(this);
     updateMorale(this);
     updateTactics(this);

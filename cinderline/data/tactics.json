@@ -6,6 +6,7 @@
     "shaken": 0.5, "shakenAccuracy": 0.75, "breaks": 0.25, "rallies": 0.6
   },
   "fallBack": { "cooldown": 30, "near": 6, "far": 12 },
+  "vision": { "baseSight": 8, "revealSeconds": 2 },
   "smoke": { "seconds": 12, "radius": 3 },
   "engineering": {
     "reach": 1.6,

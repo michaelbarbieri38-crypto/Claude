@@ -4,6 +4,8 @@ import type { World } from './world';
 export function fillStress(w: World): void {
   // It measures a full fight, so nobody runs out.
   w.supplied = false;
+  // And everyone is on show, which is the heaviest thing to draw.
+  w.vision.enabled = false;
   for (const team of [0, 1]) {
     let soldiers = 0;
     for (let i = 0; soldiers < 100; i++) {

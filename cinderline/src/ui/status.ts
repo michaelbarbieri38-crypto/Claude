@@ -30,6 +30,7 @@ export class StatusOverlay {
     ctx.clearRect(0, 0, w, h);
     const p = new THREE.Vector3();
     for (const u of this.world.units.values()) {
+      if (!this.world.vision.sees(0, u)) continue;
       const vehicle = u.def.kind === 'vehicle';
       this.units.position(u, alpha, p);
       p.y += u.down ? 0.3 : vehicle ? 1.5 : 1;

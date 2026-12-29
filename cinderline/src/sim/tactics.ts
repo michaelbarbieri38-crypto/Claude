@@ -301,7 +301,21 @@ function pressAttacks(world: World): void {
       continue;
     }
     const late: Unit[] = [];
-    const c = world.squadCentre(squad.attack);
+    let c = world.squadCentre(squad.attack);
+    // The player's squads only know what they can see; the scripted wave is told where to march.
+    if (squad.team === 0 && world.vision.enabled) {
+      if (enemies.some((e) => world.vision.sees(0, e))) squad.lastSeen = c;
+      else {
+        const here = world.squadCentre(squad.id);
+        const last = squad.lastSeen ?? c;
+        if (Math.hypot(here.x - last.x, here.y - last.y) < 4) {
+          squad.attack = null;
+          for (const u of world.squadUnits(squad.id)) u.ordered = false;
+          continue;
+        }
+        c = last;
+      }
+    }
     for (const u of world.squadUnits(squad.id)) {
       if (u.down || u.rescue || u.inside !== null) continue;
       // A dry unit does not drive or walk into a fight it cannot take part in.

@@ -60,6 +60,8 @@ export class BaseView {
     const o = this.dummy;
     const counts = new Map<string, number>();
     for (const b of economy.bases.values()) {
+      // An enemy building gets its banner once somebody has seen it.
+      if (b.team !== 0 && this.world.vision.enabled && !this.world.vision.discovered.has(b.id)) continue;
       const key = `${b.kind}:${b.team}`;
       const mesh = this.emblems.get(key)!;
       const i = counts.get(key) ?? 0;
