@@ -229,7 +229,8 @@ async function economy(page) {
   await page.locator('#route-auto').click();
   assert.equal(await page.evaluate(() => window.game.world.logistics.routes.size), 0, 'route cleared');
 
-  // One mode at a time, and Esc backs out.
+  // One mode at a time, and Esc backs out. Alloy arrives in real time, so don't count on it.
+  await page.evaluate(() => (window.game.world.economy.teams[0].alloy = 500));
   await page.keyboard.press('KeyB');
   await page.locator('#place button', { hasText: 'Mine' }).click();
   await page.keyboard.press('Escape');

@@ -14,7 +14,7 @@ import { skyEnvironment } from './render/materials';
 import { QUALITY_LEVELS, QualityGovernor } from './render/quality';
 import { buildTerrain } from './render/terrainView';
 import { UnitView } from './render/unitView';
-import { SUPPRESSED } from './sim/combat';
+import { holdReason, SUPPRESSED } from './sim/combat';
 import type { WorkKind } from './sim/engineering';
 import { shaken } from './sim/morale';
 import { parseMap, parseTerrain, parseUnits, parseWeapons } from './sim/data';
@@ -245,6 +245,8 @@ function updateHud(): void {
   $('t-box').setAttribute('aria-pressed', String(input.boxMode));
   $('t-fire').setAttribute('aria-pressed', String(input.aiming));
   $<HTMLButtonElement>('t-fire').disabled = !input.canFire();
+  // Gone when nothing selected can use it, keeping its place so its neighbours do not jump.
+  $('t-fire').style.visibility = input.canFire() ? '' : 'hidden';
   $('t-pause').setAttribute('aria-pressed', String(paused));
   $('t-speed').textContent = `${SPEEDS[speedIndex]}×`;
   const rows = [...input.selected].map((id) => {
@@ -259,9 +261,10 @@ function updateHud(): void {
       : able.some((u) => u.fuel <= 0) ? 'no fuel'
       : able.some((u) => u.rescue) ? 'rescuing'
       : s.overwatch ? 'overwatch'
-      : able.some((u) => u.suppression >= SUPPRESSED) ? 'under fire'
       : able.some((u) => u.fireAt) ? 'shelling'
-      : able.some((u) => u.targetId !== null) ? 'firing'
+      : able.some((u) => u.targetId !== null) ? (able.some((u) => u.suppression >= SUPPRESSED) ? 'under fire' : 'firing')
+      : !able.some((u) => u.goal) && holdReason(world, id) ? holdReason(world, id)!
+      : able.some((u) => u.suppression >= SUPPRESSED) ? 'under fire'
       : s.jobs.length ? 'building'
       : able.some((u) => u.inside !== null) ? 'inside'
       : able.some((u) => u.goal) ? 'moving' : 'holding';

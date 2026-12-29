@@ -170,6 +170,32 @@ function against(w: WeaponDef, target: Unit): number {
   return target.def.kind === 'vehicle' && !target.def.soft ? w.vsVehicle : w.vsInfantry;
 }
 
+export type HoldReason = 'can\'t hurt armor' | 'out of range' | 'view blocked';
+
+/**
+ * Why a squad is not shooting at enemies it can see, for the squad card.
+ * Null when there is nobody to see, or somebody it can shoot.
+ */
+export function holdReason(world: World, squadId: number): HoldReason | null {
+  let reason: HoldReason | null = null;
+  // The most useful thing to say wins: an enemy merely out of view beats one out of reach.
+  const rank = { 'can\'t hurt armor': 1, 'out of range': 2, 'view blocked': 3 };
+  for (const u of world.squadUnits(squadId)) {
+    if (u.down || !u.def.weapon) continue;
+    for (const e of world.units.values()) {
+      if (e.team === u.team || e.down) continue;
+      const d = Math.hypot(e.x - u.x, e.y - u.y);
+      if (d > Math.max(u.def.sight, reachOf(world, u, e)) || !world.vision.sees(u.team, e)) continue;
+      const useless = against(world.weaponOf(u), e) < 0.1;
+      const far = d > reachOf(world, u, e);
+      if (!useless && !far && sight(world, u, e)) return null;
+      const why: HoldReason = useless ? 'can\'t hurt armor' : far ? 'out of range' : 'view blocked';
+      if (!reason || rank[why] > rank[reason]) reason = why;
+    }
+  }
+  return reason;
+}
+
 /** Nearest sensible enemy this unit can hit right now. */
 function pickTarget(world: World, u: Unit): Unit | null {
   const weapon = world.weaponOf(u);

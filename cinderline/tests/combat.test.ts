@@ -3,7 +3,7 @@ import mapJson from '../data/maps/crossing.json';
 import terrainJson from '../data/terrain.json';
 import unitsJson from '../data/units.json';
 import weaponsJson from '../data/weapons.json';
-import { coverAt, HEAVY_COVER, lineOfSight, PINNED, suppress } from '../src/sim/combat';
+import { coverAt, HEAVY_COVER, holdReason, lineOfSight, PINNED, suppress } from '../src/sim/combat';
 import { parseMap, parseTerrain, parseUnits, parseWeapons, type MapDef } from '../src/sim/data';
 import { TICK_RATE, World } from '../src/sim/world';
 
@@ -132,6 +132,32 @@ describe('soldier behaviour', () => {
     w.orderMove(squadsOf(w, 0), { x: 20, y: 35 });
     run(w, 1);
     expect(team(w, 0).filter((u) => u.rescue)).toHaveLength(0);
+  });
+});
+
+describe('why a squad holds fire', () => {
+  const reason = (enemy: string, y: number, features: MapDef['features'] = []) => {
+    const w = arena([{ unit: 'rifle_squad', x: 20, y: 30 }, { unit: enemy, x: 20, y, team: 1 }], features);
+    return holdReason(w, squadsOf(w, 0)[0]);
+  };
+
+  it('names range, armor and a blocked view', () => {
+    expect(reason('rifle_squad', 22)).toBeNull();
+    expect(reason('rifle_squad', 16.5)).toBe('out of range');
+    expect(reason('battle_tank', 22)).toBe('can\'t hurt armor');
+    expect(reason('rifle_squad', 2)).toBeNull();
+  });
+
+  it('says the view is blocked when only a friend can see them', () => {
+    const w = arena(
+      [{ unit: 'rifle_squad', x: 20, y: 30 }, { unit: 'recon_team', x: 33, y: 21 }, { unit: 'rifle_squad', x: 20, y: 21, team: 1 }],
+      [{ type: 'building', x: 16, y: 25, w: 9, h: 2 }],
+    );
+    expect(holdReason(w, squadsOf(w, 0)[0])).toBe('view blocked');
+  });
+
+  it('says nothing about an enemy nobody can see', () => {
+    expect(reason('rifle_squad', 20, [{ type: 'building', x: 12, y: 25, w: 17, h: 2 }])).toBeNull();
   });
 });
 
