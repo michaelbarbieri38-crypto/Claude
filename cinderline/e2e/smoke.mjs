@@ -167,7 +167,8 @@ try {
   // Right-click moves them.
   const before = await state(() => window.game.world.squadCentre([...window.game.input.selected][0]));
   await page.mouse.click(820, 300, { button: 'right' });
-  await page.waitForTimeout(2500);
+  // Game time, not wall time: a slow renderer runs the battle slower than the clock.
+  await page.waitForFunction((t) => window.game.world.tick >= t + 50, await state(() => window.game.world.tick), { timeout: 120000 });
   const after = await state(() => window.game.world.squadCentre([...window.game.input.selected][0]));
   assert.ok(Math.hypot(after.x - before.x, after.y - before.y) > 2, 'squads moved');
   await page.screenshot({ path: 'e2e/moving.png' });

@@ -51,12 +51,25 @@ const DIRS = [
   [1, 1], [1, -1], [-1, 1], [-1, -1],
 ];
 
+/** Search buffers, reused so a path does not allocate three arrays the size of the map. */
+let g = new Float64Array(0);
+let from = new Int32Array(0);
+let closed = new Uint8Array(0);
+/** Tiles searched by all paths so far; callers use it to spread work over ticks. */
+export const searchStats = { expanded: 0 };
+
 /** A* over tiles. Returns tile indices from start to goal, or null. */
 function astar(grid: Grid, start: number, goal: number, cls: MoveClass): number[] | null {
   const w = grid.width;
-  const g = new Float64Array(w * grid.height).fill(Infinity);
-  const from = new Int32Array(w * grid.height).fill(-1);
-  const closed = new Uint8Array(w * grid.height);
+  const n = w * grid.height;
+  if (g.length !== n) {
+    g = new Float64Array(n);
+    from = new Int32Array(n);
+    closed = new Uint8Array(n);
+  }
+  g.fill(Infinity);
+  from.fill(-1);
+  closed.fill(0);
   const gx = goal % w;
   const gy = Math.floor(goal / w);
   // 0.65 is the cheapest terrain cost, which keeps the estimate from overshooting.
@@ -77,19 +90,20 @@ function astar(grid: Grid, start: number, goal: number, cls: MoveClass): number[
     }
     if (closed[cur]) continue;
     closed[cur] = 1;
+    searchStats.expanded++;
     const x = cur % w;
     const y = Math.floor(cur / w);
     for (const [dx, dy] of DIRS) {
       const nx = x + dx;
       const ny = y + dy;
       if (!grid.canStep(x, y, nx, ny, cls)) continue;
-      const n = ny * w + nx;
+      const i = ny * w + nx;
       const next = g[cur] + grid.cost(nx, ny, cls) * (dx && dy ? Math.SQRT2 : 1);
-      if (next >= g[n]) continue;
-      g[n] = next;
-      from[n] = cur;
-      closed[n] = 0;
-      open.push(n, next + h(nx, ny));
+      if (next >= g[i]) continue;
+      g[i] = next;
+      from[i] = cur;
+      closed[i] = 0;
+      open.push(i, next + h(nx, ny));
     }
   }
   return null;
@@ -128,6 +142,10 @@ export function findPath(grid: Grid, from: Point, to: Point, cls: MoveClass): Po
   const tx = Math.floor(to.x);
   const ty = Math.floor(to.y);
   if (!grid.inBounds(sx, sy) || !grid.passable(tx, ty, cls)) return null;
+  // A goal in another area would cost a search of the whole map to rule out.
+  const labels = grid.regions(cls);
+  const area = labels[grid.index(sx, sy)];
+  if (area >= 0 && area !== labels[grid.index(tx, ty)]) return null;
   const tiles = astar(grid, grid.index(sx, sy), grid.index(tx, ty), cls);
   if (!tiles) return null;
 

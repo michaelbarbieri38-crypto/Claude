@@ -3,14 +3,15 @@ import type { MapDef, TerrainTable, UnitDef, WeaponDef } from './data';
 import { findSlots, nearestInRegion } from './formation';
 import type { Grid } from './grid';
 import { buildGrid } from './mapLoader';
-import { findPath, type Point } from './pathfinding';
+import { findPath, searchStats, type Point } from './pathfinding';
 import { makeRng } from './rng';
 import { updateTactics } from './tactics';
 
 export const TICK_RATE = 20;
 export const DT = 1 / TICK_RATE;
-/** Caps path searches per tick so large orders never stall a frame. */
+/** Caps path work per tick, in units and searched tiles, so large orders never stall a frame. */
 const PATHS_PER_TICK = 12;
+const TILES_PER_TICK = 6000;
 
 export interface Unit {
   id: number;
@@ -371,7 +372,8 @@ export class World {
         this.pathQueue.push(u.id);
       }
     }
-    for (let n = 0; n < PATHS_PER_TICK && this.pathQueue.length; ) {
+    const start = searchStats.expanded;
+    for (let n = 0; n < PATHS_PER_TICK && searchStats.expanded - start < TILES_PER_TICK && this.pathQueue.length; ) {
       const u = this.units.get(this.pathQueue.shift()!);
       if (!u?.needsPath) continue;
       this.plan(u);
