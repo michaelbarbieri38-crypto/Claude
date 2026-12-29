@@ -303,8 +303,8 @@ function pressAttacks(world: World): void {
     const late: Unit[] = [];
     let c = world.squadCentre(squad.attack);
     // The player's squads only know what they can see; the scripted wave is told where to march.
-    if (squad.team === 0 && world.vision.enabled) {
-      if (enemies.some((e) => world.vision.sees(0, e))) squad.lastSeen = c;
+    if ((squad.team === 0 || world.commanded(squad.team)) && world.vision.enabled) {
+      if (enemies.some((e) => world.vision.sees(squad.team, e))) squad.lastSeen = c;
       else {
         const here = world.squadCentre(squad.id);
         const last = squad.lastSeen ?? c;

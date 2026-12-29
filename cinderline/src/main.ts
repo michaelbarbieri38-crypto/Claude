@@ -17,7 +17,7 @@ import { UnitView } from './render/unitView';
 import { holdReason, SUPPRESSED } from './sim/combat';
 import type { WorkKind } from './sim/engineering';
 import { shaken } from './sim/morale';
-import { parseMap, parseTerrain, parseUnits, parseWeapons } from './sim/data';
+import { LEVELS, parseMap, parseTerrain, parseUnits, parseWeapons, type Level } from './sim/data';
 import { musterStress } from './sim/stress';
 import { DT, World, type GameEvent } from './sim/world';
 import { ActionBar } from './ui/actions';
@@ -88,7 +88,7 @@ const toggleHelp = () => {
   if (!help.hidden) panel.close();
 };
 $('help-toggle').addEventListener('click', toggleHelp);
-$('mapname').textContent = `${map.name} · milestone 4c: fog of war`;
+$('mapname').textContent = `${map.name} · enemy AI`;
 
 const input = new Input(canvas, $('box'), world, rig, unitView, terrain.ground, {
   togglePause: () => (paused = !paused),
@@ -194,6 +194,34 @@ function restart(): void {
   paused = false;
   result.hidden = true;
 }
+/** The chosen difficulty is kept on this device; storage may be off, and then it is Normal. */
+const LEVEL_KEY = 'cinderline.difficulty';
+function savedLevel(): Level {
+  try {
+    const saved = localStorage.getItem(LEVEL_KEY) as Level;
+    return LEVELS.includes(saved) ? saved : 'normal';
+  } catch {
+    return 'normal';
+  }
+}
+function setLevel(level: Level): void {
+  world.difficulty = level;
+  try {
+    localStorage.setItem(LEVEL_KEY, level);
+  } catch {
+    // Nothing to keep it in.
+  }
+  for (const b of document.querySelectorAll<HTMLElement>('#levels button')) b.setAttribute('aria-pressed', String(b.dataset.level === level));
+}
+for (const b of document.querySelectorAll<HTMLElement>('#levels button')) {
+  b.addEventListener('click', () => {
+    if (b.dataset.level === world.difficulty) return;
+    setLevel(b.dataset.level as Level);
+    restart();
+  });
+}
+setLevel(savedLevel());
+world.reset();
 press('again', restart);
 press('stress', () => {
   stress = !stress;

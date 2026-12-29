@@ -2,7 +2,7 @@ import destructionJson from '../../data/destruction.json';
 import economyJson from '../../data/economy.json';
 import tacticsJson from '../../data/tactics.json';
 import { BLEED_SECONDS, coverAt, damage, lineOfSight, rangeSlack, reachOf, SUPPRESSED, updateCombat } from './combat';
-import { parseDestruction, parseEconomy, parseTactics, type DestructionDef, type EconomyDef, type MapDef, type TacticsDef, type TerrainTable, type UnitDef, type WeaponDef } from './data';
+import { parseDestruction, parseEconomy, parseTactics, type DestructionDef, type EconomyDef, type MapDef, type TacticsDef, type TerrainTable, type UnitDef, type WeaponDef, parseAi, type Level } from './data';
 import { Destruction, type StructureKind } from './destruction';
 import { Economy } from './economy';
 import { Engineering } from './engineering';
@@ -17,6 +17,8 @@ import { Smoke } from './smoke';
 import { Support } from './support';
 import { updateSupply } from './supply';
 import { updateTactics } from './tactics';
+import aiJson from '../../data/ai.json';
+import { Commander } from './commander';
 import { Vision } from './vision';
 
 export const TICK_RATE = 20;
@@ -118,6 +120,11 @@ export class World {
   readonly support = new Support(this);
   readonly engineering = new Engineering(this);
   readonly vision: Vision;
+  /** Computer players. Empty when the map's scripted attack is in charge. */
+  commanders: Commander[] = [];
+  /** How hard team 1 plays from the next restart, or null for the scripted attack. */
+  difficulty: Level | null = null;
+  readonly ai = parseAi(aiJson);
   /** Off for battles that should never run short, like the stress test. */
   supplied = true;
   /** The map as it started, to restore on a restart. */
@@ -153,7 +160,7 @@ export class World {
   }
 
   /** Starts the battle over, with the map's own armies unless `muster` fields others. */
-  reset(muster: () => void = () => this.spawnAll()): void {
+  reset(muster?: () => void): void {
     this.units.clear();
     this.squads.clear();
     this.pathQueue = [];
@@ -171,8 +178,24 @@ export class World {
     this.engineering.reset();
     this.rng = makeRng(this.map.seed);
     this.vision.enabled = true;
-    muster();
+    this.commanders = [];
+    if (muster) muster();
+    else this.spawnAll();
     this.vision.reset();
+    // A set-up of one's own, like the stress test, is left to its script.
+    if (this.difficulty && !muster) this.command(1, this.difficulty);
+  }
+
+  /** Hands a side to the computer. Its squads forget the map's scripted orders. */
+  command(team: number, level: Level): Commander {
+    for (const s of this.squads.values()) if (s.team === team) s.attackAfter = null;
+    const commander = new Commander(this, team, this.ai[level]);
+    this.commanders.push(commander);
+    return commander;
+  }
+
+  commanded(team: number): boolean {
+    return this.commanders.some((c) => c.team === team);
   }
 
   /**
@@ -648,6 +671,7 @@ export class World {
     this.support.step();
     this.engineering.step();
     this.vision.step();
+    for (const c of this.commanders) c.step();
     updateCombat(this);
     updateMorale(this);
     updateTactics(this);

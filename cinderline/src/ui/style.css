@@ -68,6 +68,8 @@ body.touch #toolbar { display: flex !important; }
 #toolbar button:disabled { opacity: 0.4; cursor: default; }
 #help .tools { display: flex; gap: 6px; margin-top: 10px; }
 #help .tools button { min-height: 40px; }
+#levels { align-items: center; }
+#levels button[aria-pressed='true'] { background: #1f5c41; }
 #perf { position: fixed; top: calc(70px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 1;
   padding: 3px 8px; white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums;
   background: rgb(14 18 24 / 0.85); border-radius: 4px; pointer-events: none; }

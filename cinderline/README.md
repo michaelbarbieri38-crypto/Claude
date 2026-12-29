@@ -13,7 +13,7 @@ npm run single  # builds dist/cinderline.html, the one file that gets published
 ## Status
 
 **Milestone 2, combat and cover: done.** Take out the enemy squads across the
-river; their attack force leaves base after 90 seconds.
+river.
 
 - Soldiers fire on their own when standing still. A move order comes first.
 - Under fire they look for cover nearby. Walls, rocks and buildings stop 60% of
@@ -70,8 +70,13 @@ and buildings see. Buildings, hills, smoke and deep forest block the view; unsee
 ground is darkened and enemies there are hidden. Anyone who fires gives
 themselves away for a moment, so scouts are worth having.
 
-Next: 5 air units, 6 factions and AI
-opponent, 7 balance and polish.
+**Enemy AI: done.** The enemy now buys an army, scouts, guards its supply,
+raids yours, calls mortar and artillery strikes and attacks in growing waves.
+It plays by your rules and sees only what its own units see. Pick **Easy**,
+**Normal** or **Hard** under Controls; changing it restarts the battle.
+Numbers are in `data/ai.json`.
+
+Next: 5 air units, 6 factions, 7 balance and polish.
 
 Ideas for later milestones are listed in
 [Cinderline: ideas to add after milestone 3](https://claude.ai/artifact/UHshFkYTTCzSmbDFtfvmpN).

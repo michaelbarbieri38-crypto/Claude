@@ -19,6 +19,40 @@ function enemyOnScreen(page) {
   });
 }
 
+/** Normal is the default, the choice is kept, and the enemy acts on its own. */
+async function difficulty(page, name) {
+  const level = () => page.evaluate(() => window.game.world.difficulty);
+  assert.equal(await level(), 'normal', `${name}: normal by default`);
+  assert.equal(await page.evaluate(() => window.game.world.commanders.length), 1, `${name}: computer opponent`);
+  if (await page.locator('#help').isHidden()) await page.locator('#help-toggle').click();
+  await page.locator('#levels button[data-level="hard"]').click();
+  assert.equal(await level(), 'hard', `${name}: picks hard`);
+  const box = await page.locator('#levels button[data-level="hard"]').boundingBox();
+  const view = page.viewportSize();
+  assert.ok(box && box.x >= 0 && box.x + box.width <= view.width && box.y + box.height <= view.height, `${name}: picker on screen`);
+  await page.screenshot({ path: `e2e/${name}-levels.png` });
+  await page.reload();
+  await page.waitForFunction(() => window.game?.world.tick > 5);
+  assert.equal(await level(), 'hard', `${name}: choice is kept`);
+  await page.evaluate(() => localStorage.setItem('cinderline.difficulty', 'nonsense'));
+  await page.reload();
+  await page.waitForFunction(() => window.game?.world.tick > 5);
+  assert.equal(await level(), 'normal', `${name}: a bad saved choice means normal`);
+  const sent = await page.evaluate(() => {
+    const { world } = window.game;
+    for (let i = 0; i < 200 * 20; i++) world.step();
+    world.events.length = 0;
+    return world.commanders[0].wavesSent;
+  });
+  assert.ok(sent >= 1, `${name}: the enemy attacks`);
+  // The other checks place things by hand, so the enemy goes back to its script.
+  await page.evaluate(() => {
+    window.game.world.difficulty = null;
+    window.game.world.reset();
+    if (!document.getElementById('help').hidden) document.getElementById('help-toggle').click();
+  });
+}
+
 /** The enemy starts hidden; a scout finds their base. */
 async function fog(page, name) {
   const start = await page.evaluate(() => {
@@ -345,6 +379,7 @@ async function phone(url, viewport, name) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(url);
   await page.waitForFunction(() => window.game?.world.tick > 5);
+  await difficulty(page, name);
   const cdp = await context.newCDPSession(page);
   const touch = (type, points) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
@@ -521,6 +556,8 @@ try {
   await destruction(page);
   await economy(page);
   await tactics(page);
+  // Last, because it reloads the page and so loses the camera the steps above rely on.
+  await difficulty(page, 'desktop');
   assert.deepEqual(errors, []);
   await phone(server.resolvedUrls.local[0], { width: 390, height: 664 }, 'portrait');
   await phone(server.resolvedUrls.local[0], { width: 750, height: 342 }, 'landscape');

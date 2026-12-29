@@ -85,6 +85,26 @@ const strike = z.strictObject({
 
 const job = { alloy: amount, seconds: positive };
 
+const aiProfile = z.strictObject({
+  thinkSeconds: positive,
+  firstWaveSeconds: amount,
+  waveSeconds: positive,
+  firstWaveSquads: z.number().int().positive(),
+  waveGrowth: z.number().int().min(0),
+  guardSquads: z.number().int().min(0),
+  maxSquads: z.number().int().positive(),
+  mortar: z.boolean(),
+  artillery: z.boolean(),
+  tactics: z.boolean(),
+});
+const aiSchema = z.strictObject({ easy: aiProfile, normal: aiProfile, hard: aiProfile });
+export type AiProfile = z.infer<typeof aiProfile>;
+export type Level = keyof z.infer<typeof aiSchema>;
+export const LEVELS: Level[] = ['easy', 'normal', 'hard'];
+export function parseAi(raw: unknown): Record<Level, AiProfile> {
+  return aiSchema.parse(raw);
+}
+
 const tacticsSchema = z.strictObject({
   vision: z.strictObject({ baseSight: positive, revealSeconds: amount }),
   engineering: z.strictObject({
