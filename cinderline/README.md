@@ -108,7 +108,7 @@ On phones and tablets:
 
 | Action | Touch |
 | --- | --- |
-| Select | Tap a squad; double-tap for all of a type; **Box** then drag for several |
+| Select | Tap a squad, again to deselect; double-tap for all of a type; **Box** then drag for several |
 | Move | Tap the ground with squads selected |
 | Pan / zoom | Drag / pinch |
 | Buy and place | **Base** button, or tap your HQ |

@@ -419,6 +419,13 @@ async function phone(url, viewport, name) {
   await page.waitForTimeout(100);
   await page.touchscreen.tap(at.x, at.y);
   assert.equal(await selected(), 1, `${name}: tap selects`);
+  // A second, slower tap lets go; slow enough not to count as a double-tap.
+  await page.waitForTimeout(600);
+  await page.touchscreen.tap(at.x, at.y);
+  assert.equal(await selected(), 0, `${name}: tap deselects`);
+  await page.waitForTimeout(600);
+  await page.touchscreen.tap(at.x, at.y);
+  assert.equal(await selected(), 1, `${name}: and selects again`);
   await page.touchscreen.tap(w * 0.7, h * 0.4);
   assert.ok(await read(() => [...window.game.world.units.values()].some((u) => u.def.weapon && u.goal)), `${name}: tap orders a move`);
   await page.locator('#t-stop').tap();

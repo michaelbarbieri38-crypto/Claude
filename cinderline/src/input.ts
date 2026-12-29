@@ -468,6 +468,9 @@ export class Input {
       if (this.selected.size) this.orderTo(tap.x, tap.y, 24);
     } else if (id === this.lastTap.squad && e.timeStamp - this.lastTap.time < DOUBLE_TAP_MS) {
       this.selectType(tap.x, tap.y, false);
+    } else if (this.selected.has(id)) {
+      // A tap on a squad already selected lets it go; the rest stay.
+      this.selected.delete(id);
     } else this.select([id]);
     this.lastTap = { time: e.timeStamp, squad: id ?? -1 };
   }
