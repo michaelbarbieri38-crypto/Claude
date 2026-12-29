@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { coverAt, PINNED, SUPPRESSED } from '../sim/combat';
+import { coverAt, SUPPRESSED } from '../sim/combat';
 import type { Unit, World } from '../sim/world';
 import { pbr } from './materials';
 import { groundY } from './terrainView';
@@ -149,7 +149,7 @@ export class UnitView {
         o.rotation.z = Math.PI / 2;
         o.position.y += 0.12;
       } else if (u.def.kind === 'infantry' && !u.moving) {
-        if (u.suppression >= PINNED) o.scale.y = 0.45;
+        if (u.pinned) o.scale.y = 0.45;
         else if (u.suppression >= SUPPRESSED || (u.threat && u.threatAge < 6 && coverAt(this.world.grid, u, u.threat) > 0)) o.scale.y = 0.7;
       }
       o.updateMatrix();

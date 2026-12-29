@@ -1,15 +1,18 @@
 import destructionJson from '../../data/destruction.json';
 import economyJson from '../../data/economy.json';
-import { BLEED_SECONDS, damage, lineOfSight, PINNED, SUPPRESSED, updateCombat } from './combat';
-import { parseDestruction, parseEconomy, type DestructionDef, type EconomyDef, type MapDef, type TerrainTable, type UnitDef, type WeaponDef } from './data';
+import tacticsJson from '../../data/tactics.json';
+import { BLEED_SECONDS, coverAt, damage, lineOfSight, SUPPRESSED, updateCombat } from './combat';
+import { parseDestruction, parseEconomy, parseTactics, type DestructionDef, type EconomyDef, type MapDef, type TacticsDef, type TerrainTable, type UnitDef, type WeaponDef } from './data';
 import { Destruction, type StructureKind } from './destruction';
 import { Economy } from './economy';
 import { findSlots, nearestInRegion } from './formation';
 import { Logistics } from './logistics';
+import { casualty, retreatSpot, threatTo, updateMorale } from './morale';
 import type { Grid } from './grid';
 import { buildGrid } from './mapLoader';
 import { findPath, searchStats, type Point } from './pathfinding';
 import { makeRng } from './rng';
+import { Smoke } from './smoke';
 import { updateSupply } from './supply';
 import { updateTactics } from './tactics';
 
@@ -36,6 +39,8 @@ export interface Unit {
   hp: number;
   /** 0 calm to 1 flattened by incoming fire. */
   suppression: number;
+  /** Flat on the ground until the fire properly lets up. */
+  pinned: boolean;
   /** Where the last incoming fire came from, and how long ago. */
   threat: Point | null;
   threatAge: number;
@@ -71,6 +76,11 @@ export interface Squad {
   /** Enemy squad this one has been told to destroy. */
   attack: number | null;
   attackAfter: number | null;
+  /** Nerve, from 1 down to 0. A broken squad runs and takes no orders until it rallies. */
+  morale: number;
+  broken: boolean;
+  /** The tick from which it may fall back again. */
+  fallBackAt: number;
 }
 
 export class World {
@@ -86,6 +96,7 @@ export class World {
   readonly destruction: Destruction;
   readonly economy: Economy;
   readonly logistics = new Logistics(this);
+  readonly smoke: Smoke;
   /** Off for battles that should never run short, like the stress test. */
   supplied = true;
   /** The map as it started, to restore on a restart. */
@@ -99,6 +110,7 @@ export class World {
     private weapons: Record<string, WeaponDef>,
     destruction: DestructionDef = parseDestruction(destructionJson),
     economy: EconomyDef = parseEconomy(economyJson),
+    readonly tactics: TacticsDef = parseTactics(tacticsJson),
   ) {
     for (const [id, def] of Object.entries(unitDefs)) {
       if (def.weapon && !weapons[def.weapon]) throw new Error(`Unit "${id}" uses unknown weapon "${def.weapon}"`);
@@ -106,6 +118,7 @@ export class World {
     this.grid = buildGrid(map, terrain, economy);
     this.pristine = buildGrid(map, terrain, economy);
     this.grid.takeNavChanges();
+    this.smoke = new Smoke(this.grid);
     this.destruction = new Destruction(this.grid, map, destruction, (id, kind, tiles) => this.collapsed(id, kind, tiles));
     this.economy = new Economy(this, map, economy);
     this.rng = makeRng(map.seed);
@@ -130,6 +143,7 @@ export class World {
     this.supplied = true;
     this.economy.reset();
     this.logistics.reset();
+    this.smoke.reset();
     this.rng = makeRng(this.map.seed);
     muster();
   }
@@ -178,7 +192,7 @@ export class World {
     const def = this.unitDef(type);
     const supplied = this.economy.supplied(team);
     const cls = def.kind;
-    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter };
+    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, morale: 1, broken: false, fallBackAt: 0 };
 
     const labels = this.grid.regions(cls);
     // Largest connected area, so a squad never spawns sealed inside a pocket.
@@ -205,6 +219,7 @@ export class World {
         team,
         hp: def.health,
         suppression: 0,
+        pinned: false,
         threat: null,
         threatAge: 0,
         cooldown: 0,
@@ -248,7 +263,7 @@ export class World {
     if (!enemy) return;
     for (const id of squadIds) {
       const squad = this.squads.get(id);
-      if (!squad || squad.team === enemy.team) continue;
+      if (!squad || squad.broken || squad.team === enemy.team) continue;
       squad.attack = enemySquad;
       for (const u of this.squadUnits(id)) {
         if (u.down) continue;
@@ -260,6 +275,11 @@ export class World {
   }
 
   orderMove(squadIds: number[], target: Point): void {
+    this.march(squadIds.filter((id) => !this.squads.get(id)?.broken), target);
+  }
+
+  /** Moves squads whether or not they would listen to an order. */
+  march(squadIds: number[], target: Point): void {
     const t = {
       x: Math.max(0.5, Math.min(this.grid.width - 0.5, target.x)),
       y: Math.max(0.5, Math.min(this.grid.height - 0.5, target.y)),
@@ -315,7 +335,8 @@ export class World {
   orderStop(squadIds: number[]): void {
     for (const id of squadIds) {
       const squad = this.squads.get(id);
-      if (squad) squad.attack = null;
+      if (!squad || squad.broken) continue;
+      squad.attack = null;
       for (const u of this.squadUnits(id)) {
         if (u.down) continue;
         this.dropRescue(u);
@@ -338,7 +359,7 @@ export class World {
     const y = Math.max(0.5, Math.min(this.grid.height - 0.5, target.y));
     const structure = this.destruction.structureAt(Math.floor(x), Math.floor(y));
     for (const id of squadIds) {
-      if (!this.canShellSquad(id)) continue;
+      if (!this.canShellSquad(id) || this.squads.get(id)!.broken) continue;
       this.squads.get(id)!.attack = null;
       for (const u of this.squadUnits(id)) {
         if (u.down) continue;
@@ -346,6 +367,42 @@ export class World {
         this.halt(u);
         u.fireAt = { x, y, structure };
       }
+    }
+  }
+
+  coverAt(at: Point, from: Point): number {
+    return coverAt(this.grid, at, from);
+  }
+
+  sees(a: Point, b: Point): boolean {
+    return lineOfSight(this.grid, a, b);
+  }
+
+  /** Whether a squad is under enough fire, and rested enough, to fall back now. */
+  canFallBack(squadId: number): boolean {
+    const squad = this.squads.get(squadId);
+    if (!squad || squad.def.kind !== 'infantry' || squad.broken || this.tick < squad.fallBackAt) return false;
+    return this.squadUnits(squadId).some((u) => !u.down && u.threat && (u.pinned || u.suppression >= SUPPRESSED || u.threatAge < 3));
+  }
+
+  /** Squads under fire throw smoke and run back to cover. */
+  orderFallBack(squadIds: number[]): void {
+    for (const id of squadIds) {
+      if (!this.canFallBack(id)) continue;
+      const squad = this.squads.get(id)!;
+      const threat = threatTo(this, squad);
+      if (!threat) continue;
+      const c = this.squadCentre(id);
+      const d = Math.hypot(threat.x - c.x, threat.y - c.y) || 1;
+      const spot = retreatSpot(this, squad, threat);
+      this.smoke.add({ x: c.x + ((threat.x - c.x) / d) * 2, y: c.y + ((threat.y - c.y) / d) * 2 }, this.tactics.smoke.radius, this.tactics.smoke.seconds);
+      for (const u of this.squadUnits(id)) {
+        if (u.down) continue;
+        u.pinned = false;
+        u.suppression = Math.min(u.suppression, 0.3);
+      }
+      squad.fallBackAt = this.tick + this.tactics.fallBack.cooldown * TICK_RATE;
+      this.march([id], spot);
     }
   }
 
@@ -388,6 +445,7 @@ export class World {
   }
 
   knockDown(u: Unit): void {
+    casualty(this, u);
     this.dropRescue(u);
     this.halt(u);
     u.down = true;
@@ -395,6 +453,7 @@ export class World {
     u.moving = false;
     u.hp = 0;
     u.suppression = 0;
+    u.pinned = false;
     u.targetId = null;
     u.bleed = BLEED_SECONDS;
   }
@@ -407,6 +466,7 @@ export class World {
   }
 
   remove(u: Unit): void {
+    if (!u.down) casualty(this, u);
     this.dropRescue(u);
     this.units.delete(u.id);
     const squad = this.squads.get(u.squadId)!;
@@ -526,7 +586,9 @@ export class World {
     }
     for (const u of this.units.values()) this.advance(u);
     this.separate();
+    this.smoke.step(DT);
     updateCombat(this);
+    updateMorale(this);
     updateTactics(this);
     updateSupply(this);
     this.burn();
@@ -558,7 +620,7 @@ export class World {
     // A dry vehicle keeps its order and can still turn and shoot.
     if (u.down || !u.path.length || u.fuel <= 0) return;
     // Flattened soldiers stay put until the fire eases, unless the ground is burning.
-    if (u.suppression >= PINNED && !this.onFire(u)) return;
+    if (u.pinned && !this.onFire(u)) return;
     const cls = u.def.kind;
     const cost = this.grid.pace(Math.floor(u.x), Math.floor(u.y), cls);
     let budget = (u.def.speed * DT) / (Number.isFinite(cost) ? cost : 1);

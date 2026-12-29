@@ -23,6 +23,8 @@ export class Grid {
   private obstacles: Uint8Array;
   private levels: Uint8Array;
   private fires: Uint8Array;
+  /** How many smoke clouds cover each tile. Sight reads it; movement never does. */
+  private smokes: Uint8Array;
   private costs: Record<MoveClass, Float64Array>;
   private changed = new Set<number>();
   private flipped = false;
@@ -38,6 +40,7 @@ export class Grid {
     this.obstacles = new Uint8Array(n);
     this.levels = new Uint8Array(n);
     this.fires = new Uint8Array(n);
+    this.smokes = new Uint8Array(n);
     this.costs = { infantry: new Float64Array(n), vehicle: new Float64Array(n) };
     this.chunksX = Math.ceil(width / CHUNK);
     this.chunkStamps = new Uint32Array(this.chunksX * Math.ceil(height / CHUNK));
@@ -67,6 +70,14 @@ export class Grid {
 
   burning(x: number, y: number): boolean {
     return this.inBounds(x, y) && this.fires[this.index(x, y)] === 1;
+  }
+
+  smoky(x: number, y: number): boolean {
+    return this.smokes[this.index(x, y)] > 0;
+  }
+
+  addSmoke(x: number, y: number, by: number): void {
+    if (this.inBounds(x, y)) this.smokes[this.index(x, y)] = Math.max(0, this.smokes[this.index(x, y)] + by);
   }
 
   setTerrain(x: number, y: number, id: TerrainId): void {
@@ -173,6 +184,7 @@ export class Grid {
     this.obstacles.set(source.obstacles);
     this.levels.set(source.levels);
     this.fires.set(source.fires);
+    this.smokes.set(source.smokes);
     this.costs.infantry.set(source.costs.infantry);
     this.costs.vehicle.set(source.costs.vehicle);
     this.version++;

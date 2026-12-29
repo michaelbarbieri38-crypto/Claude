@@ -52,6 +52,11 @@ body.touch #toolbar { display: flex !important; }
 #hud { position: fixed; left: calc(12px + var(--safe-l)); right: calc(220px + var(--safe-r));
   bottom: calc(12px + var(--safe-b)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #squads { display: flex; flex-wrap: wrap; gap: 6px; }
+#actions { display: flex; flex-wrap: wrap; gap: 4px; }
+#actions button { min-height: 44px; min-width: 76px; padding: 0 10px; pointer-events: auto;
+  background: rgb(35 44 56 / 0.94); }
+#actions button[aria-pressed='true'] { background: #1f5c41; }
+#actions button:disabled { opacity: 0.4; cursor: default; }
 .card { min-width: 112px; text-align: left; padding: 6px 10px; background: rgb(14 18 24 / 0.88);
   pointer-events: auto; }
 .card small { display: block; color: #93a4b8; }

@@ -1,5 +1,5 @@
 /** What soldiers decide for themselves: taking cover, rescuing friends, pressing attacks. */
-import { canShell, canShoot, coverAt, lineOfSight, PINNED } from './combat';
+import { canShell, canShoot, coverAt, lineOfSight } from './combat';
 import { centreOf } from './economy';
 import { findSlots } from './formation';
 import type { Point } from './pathfinding';
@@ -137,7 +137,7 @@ export function findCover(world: World, u: Unit, threat: Point, leashFrom: Point
 }
 
 function seekCover(world: World, u: Unit): void {
-  if (u.def.kind !== 'infantry' || u.rescue || u.fireAt || u.goal || u.suppression >= PINNED) return;
+  if (u.def.kind !== 'infantry' || u.rescue || u.fireAt || u.goal || u.pinned || world.squads.get(u.squadId)!.broken) return;
   if ((world.tick + u.id * 3) % 24 !== 0) return;
   const threat = threatFor(world, u);
   if (!threat) return;
@@ -159,7 +159,7 @@ function assignRescuers(world: World): void {
     let bestD = RESCUE_REACH;
     for (const u of world.squadUnits(patient.squadId)) {
       // Player orders come first, and pinned soldiers stay down.
-      if (u.down || u.rescue || u.ordered || u.fireAt || u.suppression >= PINNED) continue;
+      if (u.down || u.rescue || u.ordered || u.fireAt || u.pinned || world.squads.get(u.squadId)!.broken) continue;
       const d = Math.hypot(u.x - patient.x, u.y - patient.y);
       if (d < bestD) {
         best = u;
@@ -265,6 +265,7 @@ function assault(world: World, squad: Squad): boolean {
 function pressAttacks(world: World): void {
   if (world.tick % 20 !== 0) return;
   for (const squad of world.squads.values()) {
+    if (squad.broken) continue;
     if (squad.team !== 0 && squad.attackAfter !== null && world.tick * DT >= squad.attackAfter) {
       if (assault(world, squad)) continue;
       if (squad.attack === null || !world.squads.has(squad.attack)) {
@@ -314,7 +315,7 @@ function pressAttacks(world: World): void {
           u.needsPath = false;
           u.home = { x: u.x, y: u.y };
         }
-      } else if (u.suppression < PINNED && (!u.goal || Math.hypot(u.goal.x - c.x, u.goal.y - c.y) > 6)) {
+      } else if (!u.pinned && (!u.goal || Math.hypot(u.goal.x - c.x, u.goal.y - c.y) > 6)) {
         late.push(u);
       }
     }

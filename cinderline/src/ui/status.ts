@@ -50,7 +50,8 @@ export class StatusOverlay {
         continue;
       }
       // Out of ammo or fuel, spelled out so it cannot be missed.
-      const dry = u.def.weapon && u.ammo < 1 ? 'NO AMMO' : u.fuel <= 0 ? 'NO FUEL' : '';
+      const broken = this.world.squads.get(u.squadId)!.broken;
+      const dry = broken ? 'BROKEN' : u.def.weapon && u.ammo < 1 ? 'NO AMMO' : u.fuel <= 0 ? 'NO FUEL' : '';
       if (dry) {
         ctx.fillStyle = '#ff9a3c';
         ctx.font = '700 9px system-ui, sans-serif';

@@ -61,6 +61,34 @@ async function combat(page) {
   assert.equal(await page.evaluate(() => window.game.world.units.size), mustered, 'restart restores everyone');
 }
 
+/** Puts the first rifle squad under heavy fire from the north, selected and in view. */
+function underFire(page) {
+  return page.evaluate(() => {
+    const { world, rig, input } = window.game;
+    world.reset();
+    input.cancelModes();
+    const squad = [...world.squads.values()].find((s) => s.type === 'rifle_squad' && s.team === 0);
+    input.select([squad.id]);
+    const c = world.squadCentre(squad.id);
+    for (const u of world.squadUnits(squad.id)) {
+      Object.assign(u, { suppression: 1, pinned: true, threat: { x: c.x, y: c.y - 10 }, threatAge: 0 });
+    }
+    rig.moveTo(c.x, c.y);
+    return squad.id;
+  });
+}
+
+/** The orders that come with being shot at. */
+async function tactics(page) {
+  await underFire(page);
+  await page.locator('#a-fallback').waitFor({ state: 'visible' });
+  await page.keyboard.press('KeyR');
+  assert.equal(await page.evaluate(() => window.game.world.smoke.clouds.length), 1, 'fall back throws smoke');
+  await page.evaluate(() => { for (let i = 0; i < 30; i++) window.game.world.step(); });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'e2e/smoke-cloud.png' });
+}
+
 /** Where a spot on flat ground is drawn, after centring the camera on it. */
 async function onScreen(page, x, y, height = 0) {
   await page.evaluate(([x, y]) => window.game.rig.moveTo(x, y), [x, y]);
@@ -304,6 +332,12 @@ async function phone(url, viewport, name) {
   await page.touchscreen.tap(face.x, face.y);
   assert.ok((await read(tankAim))?.structure >= 0, `${name}: fire button`);
   await shop(page, name, viewport);
+  await underFire(page);
+  const fallBack = await page.locator('#a-fallback').boundingBox();
+  assert.ok(fallBack && fallBack.y >= 0 && fallBack.y + fallBack.height <= h && fallBack.height >= 44, `${name}: fall back button`);
+  await page.screenshot({ path: `e2e/${name}-orders.png` });
+  await page.locator('#a-fallback').tap();
+  assert.equal(await read(() => window.game.world.smoke.clouds.length), 1, `${name}: fall back by tap`);
   await stress(page, name);
   assert.deepEqual(errors, []);
   await context.close();
@@ -371,6 +405,7 @@ try {
   await combat(page);
   await destruction(page);
   await economy(page);
+  await tactics(page);
   assert.deepEqual(errors, []);
   await phone(server.resolvedUrls.local[0], { width: 390, height: 664 }, 'portrait');
   await phone(server.resolvedUrls.local[0], { width: 750, height: 342 }, 'landscape');

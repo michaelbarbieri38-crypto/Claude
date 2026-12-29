@@ -74,6 +74,17 @@ const economySchema = z.strictObject({
   assaultRange: positive,
 });
 
+const share = z.number().min(0).max(1);
+const tacticsSchema = z.strictObject({
+  suppression: z.strictObject({ pinnedRelease: share, pinnedAccuracy: share, pinnedCooldown: positive }),
+  morale: z.strictObject({
+    casualty: amount, flankAngle: positive, flankDrain: amount, pinnedDrain: amount, recover: amount,
+    calmSeconds: amount, hqRadius: amount, hqBonus: positive, shaken: share, shakenAccuracy: share, breaks: share, rallies: share,
+  }),
+  fallBack: z.strictObject({ cooldown: amount, near: positive, far: positive }),
+  smoke: z.strictObject({ seconds: positive, radius: positive }),
+});
+
 const costSchema = z.number().positive().nullable();
 const terrainSchema = z.strictObject({
   infantry: costSchema,
@@ -129,6 +140,7 @@ export type UnitDef = z.infer<typeof unitSchema>;
 export type WeaponDef = z.infer<typeof weaponSchema>;
 export type DestructionDef = z.infer<typeof destructionSchema>;
 export type EconomyDef = z.infer<typeof economySchema>;
+export type TacticsDef = z.infer<typeof tacticsSchema>;
 export type BaseKind = keyof EconomyDef['bases'];
 export const DEPOSIT_SIZE = 3;
 export type TerrainDef = z.infer<typeof terrainSchema>;
@@ -149,6 +161,10 @@ export function parseDestruction(raw: unknown): DestructionDef {
 
 export function parseEconomy(raw: unknown): EconomyDef {
   return economySchema.parse(raw);
+}
+
+export function parseTactics(raw: unknown): TacticsDef {
+  return tacticsSchema.parse(raw);
 }
 
 export function parseTerrain(raw: unknown): TerrainTable {

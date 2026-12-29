@@ -8,14 +8,17 @@ import { BaseView } from './render/baseView';
 import { CameraRig } from './render/cameraRig';
 import { Effects } from './render/effects';
 import { FireView } from './render/fire';
+import { TacticsView } from './render/tacticsView';
 import { skyEnvironment } from './render/materials';
 import { QUALITY_LEVELS, QualityGovernor } from './render/quality';
 import { buildTerrain } from './render/terrainView';
 import { UnitView } from './render/unitView';
-import { PINNED, SUPPRESSED } from './sim/combat';
+import { SUPPRESSED } from './sim/combat';
+import { shaken } from './sim/morale';
 import { parseMap, parseTerrain, parseUnits, parseWeapons } from './sim/data';
 import { musterStress } from './sim/stress';
 import { DT, World } from './sim/world';
+import { ActionBar } from './ui/actions';
 import { BasePanel } from './ui/basePanel';
 import { Minimap } from './ui/minimap';
 import { StatusOverlay } from './ui/status';
@@ -52,7 +55,8 @@ const unitView = new UnitView(world);
 const effects = new Effects(world.grid);
 const fire = new FireView(world);
 const baseView = new BaseView(world, map);
-scene.add(terrain.group, unitView.group, effects.group, fire.group, baseView.group);
+const tacticsView = new TacticsView(world);
+scene.add(terrain.group, unitView.group, effects.group, fire.group, baseView.group, tacticsView.group);
 
 const rig = new CameraRig(map.width, map.height);
 rig.moveTo(24, 80);
@@ -78,7 +82,7 @@ const toggleHelp = () => {
   if (!help.hidden) panel.close();
 };
 $('help-toggle').addEventListener('click', toggleHelp);
-$('mapname').textContent = `${map.name} · milestone 4a: economy and supply`;
+$('mapname').textContent = `${map.name} · milestone 4b: under fire`;
 
 const input = new Input(canvas, $('box'), world, rig, unitView, terrain.ground, {
   togglePause: () => (paused = !paused),
@@ -92,6 +96,21 @@ const input = new Input(canvas, $('box'), world, rig, unitView, terrain.ground, 
 const panel = new BasePanel(world, input);
 const minimap = new Minimap($<HTMLCanvasElement>('minimap'), world, rig, (x, y) =>
   world.orderMove([...input.selected], { x, y }), map,
+);
+
+const actions = new ActionBar(
+  $('actions'),
+  [
+    {
+      id: 'fallback',
+      label: 'Fall back',
+      key: 'KeyR',
+      show: (ids) => ids.some((id) => world.squads.get(id)?.def.kind === 'infantry'),
+      enabled: (ids) => ids.some((id) => world.canFallBack(id)),
+      run: (ids) => world.orderFallBack(ids),
+    },
+  ],
+  () => [...input.selected],
 );
 
 const press = (id: string, fn: () => void) => $(id).addEventListener('click', fn);
@@ -177,7 +196,8 @@ function updateHud(): void {
     const able = units.filter((u) => !u.down);
     const wounded = units.length - able.length;
     const state = !able.length ? 'bleeding out'
-      : able.some((u) => u.suppression >= PINNED) ? 'pinned'
+      : s.broken ? 'broken'
+      : able.some((u) => u.pinned) ? 'pinned'
       : able.every((u) => u.ammo < 1) ? 'no ammo'
       : able.some((u) => u.fuel <= 0) ? 'no fuel'
       : able.some((u) => u.rescue) ? 'rescuing'
@@ -185,13 +205,14 @@ function updateHud(): void {
       : able.some((u) => u.fireAt) ? 'shelling'
       : able.some((u) => u.targetId !== null) ? 'firing'
       : able.some((u) => u.goal) ? 'moving' : 'holding';
+    const nerve = !s.broken && s.def.kind === 'infantry' && shaken(world, s) ? ' · shaken' : '';
     const strength = s.def.squadSize > 1 ? `${able.length}/${s.def.squadSize}` : `${Math.ceil((100 * units[0].hp) / s.def.health)}%`;
     const share = (have: (u: (typeof able)[number]) => number, full: number) =>
       Math.round((100 * able.reduce((sum, u) => sum + have(u), 0)) / (full * Math.max(1, able.length)));
     const supply = economyOn() && able.length
       ? ` · ammo ${share((u) => u.ammo, s.def.ammo!)}%${s.def.tank ? ` · fuel ${share((u) => u.fuel, s.def.tank)}%` : ''}`
       : '';
-    return { id, name: s.def.name, detail: `${strength}${wounded ? ` · ${wounded} wounded` : ''} · ${state}${supply}` };
+    return { id, name: s.def.name, detail: `${strength}${wounded ? ` · ${wounded} wounded` : ''} · ${state}${nerve}${supply}` };
   });
   const key = JSON.stringify(rows);
   if (key === hudKey) return;
@@ -235,6 +256,7 @@ renderer.setAnimationLoop((now: number) => {
   terrain.update(dt);
   effects.update(world.events, paused ? 0 : dt * SPEEDS[speedIndex]);
   fire.update(paused ? 0 : dt);
+  tacticsView.update(paused ? 0 : dt);
   const shown = panel.shownSite === null ? undefined : world.economy.bases.get(panel.shownSite);
   // While a route is being marked, it previews the points chosen so far.
   const route = shown ? world.logistics.routeLine(shown, input.routing?.points) : [];
@@ -248,6 +270,7 @@ renderer.setAnimationLoop((now: number) => {
   }
   minimap.draw(input.selected, route);
   panel.update();
+  actions.update();
   updateHud();
 });
 

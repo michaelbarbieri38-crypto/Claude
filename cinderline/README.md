@@ -49,7 +49,12 @@ yours and the battle is lost.
   them, so raid the enemy's and guard your own.
 - The enemy hauls and resupplies but does not buy or build yet.
 
-Next: 4b the new ideas, 4c fog of war, 5 air units, 6 factions and AI
+**Milestone 4b-1, under fire: done.** Pinned soldiers stay down until the fire
+properly lets up, and shoot badly. Losses and crossfire wear a squad's nerve until
+it breaks and runs. **Fall back** (R) throws smoke, which blocks fire both ways,
+and runs a squad to cover.
+
+Next: 4b-2 position and firepower, 4b-3 engineers, 4c fog of war, 5 air units, 6 factions and AI
 opponent, 7 balance and polish.
 
 Ideas for later milestones are listed in
@@ -93,6 +98,7 @@ On phones and tablets:
 | `data/weapons.json` | Range, damage, rate of fire, accuracy, suppression |
 | `data/terrain.json` | Movement cost and colour per terrain; `null` means impassable |
 | `data/destruction.json` | Structure hit points and how fire behaves |
+| `data/tactics.json` | Suppression, morale, fall back and smoke |
 | `data/economy.json` | Stocks, truck loads, resupply, building costs and caps |
 | `data/maps/crossing.json` | Map layout, both armies, when enemies attack |
 

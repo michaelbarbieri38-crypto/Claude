@@ -1,5 +1,6 @@
 import type { TerrainId, WeaponDef } from './data';
 import type { Grid } from './grid';
+import { shaken } from './morale';
 import type { Point } from './pathfinding';
 import { DT, type Unit, type World } from './world';
 
@@ -38,7 +39,7 @@ export function lineOfSight(grid: Grid, a: Point, b: Point, ignore?: ReadonlySet
     const y = Math.floor(a.y + (b.y - a.y) * t);
     if ((x === from.x && y === from.y) || (x === to.x && y === to.y)) continue;
     if (ignore?.has(grid.index(x, y))) continue;
-    if (grid.obstacle(x, y) === 'building') return false;
+    if (grid.obstacle(x, y) === 'building' || grid.smoky(x, y)) return false;
     if (grid.level(x, y) > ha + (hb - ha) * t) return false;
     if (grid.terrain(x, y) === 'forest' && (woods += step) > FOREST_SIGHT) return false;
   }
@@ -110,6 +111,7 @@ function pickTarget(world: World, u: Unit): Unit | null {
 export function suppress(u: Unit, amount: number, from: Point): void {
   if (u.def.kind === 'vehicle' || u.down) return;
   u.suppression = Math.min(1, u.suppression + amount);
+  if (u.suppression >= PINNED) u.pinned = true;
   u.threat = { x: from.x, y: from.y };
   u.threatAge = 0;
 }
@@ -124,6 +126,10 @@ export function damage(world: World, u: Unit, amount: number): void {
   } else {
     world.knockDown(u);
   }
+}
+
+function reload(world: World, u: Unit, w: WeaponDef): number {
+  return w.cooldown * (0.85 + world.rng() * 0.3) * (u.pinned ? world.tactics.suppression.pinnedCooldown : 1);
 }
 
 /** What every shot does where it lands, whatever it was aimed at. */
@@ -145,16 +151,18 @@ function impact(world: World, u: Unit, w: WeaponDef, at: Point, target: Unit | n
 
 function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
   const w = world.weaponOf(u);
-  u.cooldown = w.cooldown * (0.85 + world.rng() * 0.3);
+  u.cooldown = reload(world, u, w);
   u.ammo--;
   const dist = Math.hypot(target.x - u.x, target.y - u.y);
   const cover = target.def.kind === 'vehicle' ? 0 : coverAt(world.grid, target, u);
   let chance = w.accuracy * (1 - 0.35 * (dist / w.range)) * (1 - 0.6 * u.suppression);
   if (moving) chance *= 0.55;
+  if (u.pinned) chance *= world.tactics.suppression.pinnedAccuracy;
+  if (shaken(world, world.squads.get(u.squadId)!)) chance *= world.tactics.morale.shakenAccuracy;
   if (target.moving) chance *= 0.75;
   if (target.def.kind === 'infantry') {
     chance *= 1 - cover;
-    if (target.suppression >= PINNED) chance *= 0.6;
+    if (target.pinned) chance *= 0.6;
   }
   const hit = world.rng() < chance;
   const at = { x: target.x, y: target.y };
@@ -173,7 +181,7 @@ function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
 function shell(world: World, u: Unit): void {
   const w = world.weaponOf(u);
   const aim = u.fireAt!;
-  u.cooldown = w.cooldown * (0.85 + world.rng() * 0.3);
+  u.cooldown = reload(world, u, w);
   u.ammo--;
   const at = { x: aim.x, y: aim.y };
   // A shot at open ground is spent; a structure is shelled until it falls.
@@ -196,9 +204,12 @@ export function updateCombat(world: World): void {
   for (const u of [...world.units.values()]) {
     if (!world.units.has(u.id) || u.down) continue;
     u.suppression = Math.max(0, u.suppression - 0.16 * DT);
+    // Once flat, a soldier stays flat until the fire has properly let up.
+    if (u.suppression >= PINNED) u.pinned = true;
+    else if (u.suppression < world.tactics.suppression.pinnedRelease) u.pinned = false;
     u.threatAge += DT;
     u.cooldown = Math.max(0, u.cooldown - DT);
-    if (!u.def.weapon || u.ammo < 1) {
+    if (!u.def.weapon || u.ammo < 1 || world.squads.get(u.squadId)!.broken) {
       u.targetId = null;
       continue;
     }

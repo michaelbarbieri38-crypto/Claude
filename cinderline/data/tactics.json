@@ -1,0 +1,10 @@
+{
+  "suppression": { "pinnedRelease": 0.55, "pinnedAccuracy": 0.5, "pinnedCooldown": 1.5 },
+  "morale": {
+    "casualty": 1.2, "flankAngle": 100, "flankDrain": 0.15, "pinnedDrain": 0.03,
+    "recover": 0.05, "calmSeconds": 4, "hqRadius": 8, "hqBonus": 3,
+    "shaken": 0.5, "shakenAccuracy": 0.75, "breaks": 0.25, "rallies": 0.6
+  },
+  "fallBack": { "cooldown": 30, "near": 6, "far": 12 },
+  "smoke": { "seconds": 12, "radius": 3 }
+}
