@@ -1,0 +1,63 @@
+import { z } from 'zod';
+
+const unitSchema = z.strictObject({
+  name: z.string(),
+  kind: z.enum(['infantry', 'vehicle']),
+  squadSize: z.number().int().min(1).max(12),
+  speed: z.number().positive(),
+  turnRate: z.number().positive().optional(),
+  sight: z.number().positive(),
+  radius: z.number().positive(),
+});
+
+const costSchema = z.number().positive().nullable();
+const terrainSchema = z.strictObject({
+  infantry: costSchema,
+  vehicle: costSchema,
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+});
+
+export const TERRAIN_IDS = ['grass', 'road', 'forest', 'water', 'bridge'] as const;
+export type TerrainId = (typeof TERRAIN_IDS)[number];
+
+const num = z.number();
+const circle = { x: num, y: num, r: num.positive() };
+const rect = { x: num.int(), y: num.int(), w: num.int().positive(), h: num.int().positive() };
+const line = { width: num.positive(), points: z.array(z.tuple([num, num])).min(2) };
+
+const featureSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('hill'), ...circle, level: num.int().min(1).max(3) }),
+  z.strictObject({ type: z.literal('river'), ...line }),
+  z.strictObject({ type: z.literal('road'), ...line }),
+  z.strictObject({ type: z.literal('bridge'), ...rect }),
+  z.strictObject({ type: z.literal('forest'), ...circle, density: num.min(0).max(1) }),
+  z.strictObject({ type: z.literal('building'), ...rect }),
+  z.strictObject({ type: z.literal('wall'), ...rect }),
+  z.strictObject({ type: z.literal('rocks'), ...circle }),
+]);
+
+const mapSchema = z.strictObject({
+  name: z.string(),
+  width: z.number().int().min(8).max(256),
+  height: z.number().int().min(8).max(256),
+  seed: z.number().int(),
+  features: z.array(featureSchema),
+  spawns: z.array(z.strictObject({ unit: z.string(), x: z.number(), y: z.number() })),
+});
+
+export type UnitDef = z.infer<typeof unitSchema>;
+export type TerrainDef = z.infer<typeof terrainSchema>;
+export type TerrainTable = Record<TerrainId, TerrainDef>;
+export type MapDef = z.infer<typeof mapSchema>;
+
+export function parseUnits(raw: unknown): Record<string, UnitDef> {
+  return z.record(z.string(), unitSchema).parse(raw);
+}
+
+export function parseTerrain(raw: unknown): TerrainTable {
+  return z.record(z.enum(TERRAIN_IDS), terrainSchema).parse(raw);
+}
+
+export function parseMap(raw: unknown): MapDef {
+  return mapSchema.parse(raw);
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cinderline</title>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="box" hidden></div>
+    <header id="top">
+      <strong>CINDERLINE</strong>
+      <span id="mapname"></span>
+      <span id="clock"></span>
+      <button id="help-toggle" type="button">Controls (H)</button>
+    </header>
+    <aside id="help">
+      <dl>
+        <dt>Select</dt><dd>Click or drag a box. Shift adds. Double-click: all of that type.</dd>
+        <dt>Move</dt><dd>Right-click the ground or minimap.</dd>
+        <dt>Stop</dt><dd>X</dd>
+        <dt>Camera</dt><dd>WASD / arrows / screen edge / middle-drag to pan, wheel to zoom, Q and E to rotate, F to find selection.</dd>
+        <dt>Groups</dt><dd>Ctrl or Alt + 1–9 to set, 1–9 to recall.</dd>
+        <dt>Time</dt><dd>Space pauses (orders still work), − and = change speed.</dd>
+      </dl>
+    </aside>
+    <footer id="squads"></footer>
+    <canvas id="minimap" width="192" height="192"></canvas>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

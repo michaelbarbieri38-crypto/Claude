@@ -1,0 +1,36 @@
+{
+  "rifle_squad": {
+    "name": "Rifle Squad",
+    "kind": "infantry",
+    "squadSize": 5,
+    "speed": 3.0,
+    "sight": 14,
+    "radius": 0.28
+  },
+  "recon_team": {
+    "name": "Recon Team",
+    "kind": "infantry",
+    "squadSize": 3,
+    "speed": 3.8,
+    "sight": 20,
+    "radius": 0.28
+  },
+  "scout_car": {
+    "name": "Scout Car",
+    "kind": "vehicle",
+    "squadSize": 1,
+    "speed": 6.0,
+    "turnRate": 4.5,
+    "sight": 18,
+    "radius": 0.8
+  },
+  "battle_tank": {
+    "name": "Battle Tank",
+    "kind": "vehicle",
+    "squadSize": 1,
+    "speed": 2.6,
+    "turnRate": 1.8,
+    "sight": 12,
+    "radius": 1.0
+  }
+}

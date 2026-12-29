@@ -1,0 +1,7 @@
+{
+  "grass":  { "infantry": 1.0,  "vehicle": 1.0,  "color": "#6f8f4e" },
+  "road":   { "infantry": 0.8,  "vehicle": 0.65, "color": "#8d8578" },
+  "forest": { "infantry": 1.6,  "vehicle": null, "color": "#4f7040" },
+  "water":  { "infantry": null, "vehicle": null, "color": "#3f7fa8" },
+  "bridge": { "infantry": 0.8,  "vehicle": 0.65, "color": "#9a7b58" }
+}

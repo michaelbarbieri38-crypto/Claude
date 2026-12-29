@@ -1,0 +1,21 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #12161c; color: #e7edf3;
+  font: 13px/1.4 system-ui, sans-serif; user-select: none; }
+#view { display: block; width: 100vw; height: 100vh; }
+#box { position: fixed; border: 1px solid #7dffb0; background: rgb(125 255 176 / 0.12); pointer-events: none; }
+#top { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 16px; align-items: center;
+  padding: 6px 12px; background: rgb(14 18 24 / 0.82); }
+#top strong { letter-spacing: 3px; color: #ffb45c; }
+#clock { margin-left: auto; font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; background: #232c38; border: 1px solid #3b4a5c;
+  border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+#help { position: fixed; top: 44px; left: 12px; max-width: 340px; padding: 10px 12px;
+  background: rgb(14 18 24 / 0.82); border-radius: 6px; }
+#help dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+#help dt { color: #ffb45c; }
+#squads { position: fixed; left: 12px; bottom: 12px; right: 220px; display: flex; flex-wrap: wrap; gap: 6px; }
+.card { min-width: 112px; text-align: left; padding: 6px 10px; background: rgb(14 18 24 / 0.88); }
+.card small { display: block; color: #93a4b8; }
+#minimap { position: fixed; right: 12px; bottom: 12px; width: 192px; height: 192px;
+  border: 1px solid #3b4a5c; background: #000; cursor: crosshair; }
+[hidden] { display: none !important; }

@@ -1,0 +1,48 @@
+{
+  "name": "Cinder Crossing",
+  "width": 96,
+  "height": 96,
+  "seed": 7,
+  "features": [
+    { "type": "hill", "x": 18, "y": 24, "r": 11, "level": 2 },
+    { "type": "hill", "x": 76, "y": 68, "r": 12, "level": 2 },
+    { "type": "hill", "x": 70, "y": 18, "r": 8,  "level": 1 },
+    { "type": "hill", "x": 24, "y": 76, "r": 8,  "level": 1 },
+
+    { "type": "river", "width": 6, "points": [[-2, 52], [22, 46], [46, 50], [66, 44], [98, 46]] },
+
+    { "type": "road", "width": 3, "points": [[24, 94], [24, 62], [26, 48], [30, 32], [48, 20], [72, 2]] },
+    { "type": "road", "width": 3, "points": [[24, 62], [48, 66], [68, 58], [68, 34], [48, 20]] },
+
+    { "type": "bridge", "x": 24, "y": 40, "w": 4, "h": 15 },
+    { "type": "bridge", "x": 66, "y": 37, "w": 4, "h": 15 },
+
+    { "type": "forest", "x": 46, "y": 34, "r": 7, "density": 0.55 },
+    { "type": "forest", "x": 50, "y": 76, "r": 8, "density": 0.55 },
+    { "type": "forest", "x": 10, "y": 62, "r": 6, "density": 0.5 },
+    { "type": "forest", "x": 86, "y": 30, "r": 6, "density": 0.5 },
+
+    { "type": "building", "x": 34, "y": 60, "w": 5, "h": 4 },
+    { "type": "building", "x": 41, "y": 58, "w": 3, "h": 5 },
+    { "type": "building", "x": 35, "y": 70, "w": 4, "h": 4 },
+    { "type": "building", "x": 58, "y": 26, "w": 4, "h": 5 },
+    { "type": "building", "x": 58, "y": 16, "w": 6, "h": 4 },
+    { "type": "building", "x": 74, "y": 34, "w": 4, "h": 3 },
+
+    { "type": "wall", "x": 30, "y": 76, "w": 12, "h": 1 },
+    { "type": "wall", "x": 52, "y": 60, "w": 1,  "h": 8 },
+    { "type": "wall", "x": 54, "y": 30, "w": 9,  "h": 1 },
+
+    { "type": "rocks", "x": 14, "y": 84, "r": 3 },
+    { "type": "rocks", "x": 82, "y": 12, "r": 3 },
+    { "type": "rocks", "x": 58, "y": 72, "r": 2 }
+  ],
+  "spawns": [
+    { "unit": "rifle_squad", "x": 18, "y": 82 },
+    { "unit": "rifle_squad", "x": 24, "y": 84 },
+    { "unit": "rifle_squad", "x": 30, "y": 82 },
+    { "unit": "recon_team",  "x": 24, "y": 78 },
+    { "unit": "scout_car",   "x": 19, "y": 89 },
+    { "unit": "battle_tank", "x": 29, "y": 89 }
+  ]
+}
