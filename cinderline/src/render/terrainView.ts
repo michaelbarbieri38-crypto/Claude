@@ -32,7 +32,7 @@ function noise(x: number, y: number, salt: number): number {
 
 /** How many tiles one repeat of a ground texture covers. */
 const REPEAT = 4;
-const GROUND: Record<TerrainId, SurfaceName> = { grass: 'grass', road: 'gravel', forest: 'litter', water: 'mud', bridge: 'planks', ford: 'mud', rubble: 'gravel', crater: 'mud', burnt: 'litter' };
+const GROUND: Record<TerrainId, SurfaceName> = { grass: 'grass', road: 'gravel', forest: 'litter', water: 'mud', bridge: 'planks', ford: 'mud', rubble: 'gravel', crater: 'mud', burnt: 'litter', sandbags: 'gravel' };
 
 /** One block of ground: a top quad per tile plus cliff faces, in one mesh per texture. */
 function buildGround(grid: Grid, chunk: number, materials: Map<SurfaceName, THREE.Material>): THREE.Group {

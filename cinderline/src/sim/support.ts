@@ -1,5 +1,5 @@
 /** Mortar and artillery strikes called in from off the map. */
-import { coverAt, damage, lineOfSight, spring, suppress } from './combat';
+import { blast, sight } from './combat';
 import type { TacticsDef } from './data';
 import type { Point } from './pathfinding';
 import { TICK_RATE, type World } from './world';
@@ -46,11 +46,11 @@ export class Support {
 
   /** Whether one of the team's units can see the spot. */
   private spotted(team: number, at: Point): boolean {
-    const { grid, destruction, units } = this.world;
+    const { destruction, units } = this.world;
     const structure = destruction.structureAt(Math.floor(at.x), Math.floor(at.y));
     const own = structure < 0 ? undefined : new Set(destruction.tilesOf(structure));
     for (const u of units.values()) {
-      if (u.team === team && !u.down && Math.hypot(u.x - at.x, u.y - at.y) <= u.def.sight && lineOfSight(grid, u, at, own)) return true;
+      if (u.team === team && !u.down && Math.hypot(u.x - at.x, u.y - at.y) <= u.def.sight && sight(this.world, u, at, own)) return true;
     }
     return false;
   }
@@ -83,19 +83,7 @@ export class Support {
     const r = Math.sqrt(world.rng()) * def.spread;
     const at = { x: s.x + Math.cos(angle) * r, y: s.y + Math.sin(angle) * r };
     world.emit({ type: 'burst', at, radius: def.splash });
-    // Shells do not care whose side anyone is on.
-    for (const u of [...world.units.values()]) {
-      const d = Math.hypot(u.x - at.x, u.y - at.y);
-      if (d < def.splash + 1.5) {
-        suppress(u, def.suppression, at);
-        spring(world, u.squadId);
-      }
-      if (d >= def.splash) continue;
-      const armoured = u.def.kind === 'vehicle' && !u.def.soft;
-      const spared = u.def.kind === 'vehicle' ? 0 : coverAt(world.grid, u, at);
-      damage(world, u, def.damage * (1 - (d / def.splash) * 0.6) * (armoured ? def.vsVehicle : 1) * (1 - spared));
-    }
-    world.destruction.hit(at, def);
+    blast(world, at, def);
   }
 
   step(): void {

@@ -14,13 +14,13 @@ export const PINNED = 0.85;
 export const BLEED_SECONDS = 30;
 const EYE = 0.7;
 const FOREST_SIGHT = 3.5;
-const OWN_COVER: Partial<Record<TerrainId, number>> = { forest: LIGHT_COVER, crater: LIGHT_COVER, rubble: RUBBLE_COVER };
+const OWN_COVER: Partial<Record<TerrainId, number>> = { forest: LIGHT_COVER, crater: LIGHT_COVER, rubble: RUBBLE_COVER, sandbags: HEAVY_COVER };
 
 /**
  * Buildings, hill crests and deep forest block sight; low walls and rocks do not.
  * Tiles in `ignore` are the thing being aimed at, so they do not get in its way.
  */
-export function lineOfSight(grid: Grid, a: Point, b: Point, ignore?: ReadonlySet<number>): boolean {
+export function lineOfSight(grid: Grid, a: Point, b: Point, ignore?: ReadonlySet<number>, lift = 0): boolean {
   const dist = Math.hypot(b.x - a.x, b.y - a.y);
   if (dist < 1.5) return true;
   const tile = (p: Point) => ({
@@ -29,7 +29,7 @@ export function lineOfSight(grid: Grid, a: Point, b: Point, ignore?: ReadonlySet
   });
   const from = tile(a);
   const to = tile(b);
-  const ha = grid.level(from.x, from.y) + EYE;
+  const ha = grid.level(from.x, from.y) + EYE + lift;
   const hb = grid.level(to.x, to.y) + EYE;
   const step = 0.25;
   let woods = 0;
@@ -72,12 +72,13 @@ function above(grid: Grid, from: Point, to: Point): number {
 }
 
 /** The most that position can ever add to a weapon's range. */
-export const rangeSlack = (world: World): number => world.tactics.highGround.maxRange;
+export const rangeSlack = (world: World): number => world.tactics.highGround.maxRange + world.tactics.engineering.garrison.range;
 
 /** How far `u` can reach something at `target` when firing from `from`: high ground helps. */
 export function reachOf(world: World, u: Unit, target: Point, from: Point = u): number {
   const { range, maxRange } = world.tactics.highGround;
-  return world.weaponOf(u).range + Math.min(maxRange, above(world.grid, from, target) * range);
+  const upstairs = held(from) === null ? 0 : world.tactics.engineering.garrison.range;
+  return world.weaponOf(u).range + Math.min(maxRange, above(world.grid, from, target) * range) + upstairs;
 }
 
 /** Ends a squad's overwatch: it opens up, and for a moment does so with surprise. */
@@ -99,7 +100,7 @@ function watch(world: World): void {
       const seen = units.some((u) => {
         const d = Math.hypot(e.x - u.x, e.y - u.y);
         const reach = reachOf(world, u, e);
-        return d <= (e.moving ? reach : reach / 2) && lineOfSight(world.grid, u, e);
+        return d <= (e.moving ? reach : reach / 2) && sight(world, u, e);
       });
       if (seen) {
         spring(world, squad.id);
@@ -109,19 +110,57 @@ function watch(world: World): void {
   }
 }
 
+/** The garrison a point is a unit holding, if it is one. */
+const held = (p: Point): number | null => (p as Partial<Unit>).inside ?? null;
+
+/** Sight between two units or spots, seeing out of and into garrisons. */
+export function sight(world: World, a: Point, b: Point, also?: ReadonlySet<number>): boolean {
+  const from = held(a);
+  const to = held(b);
+  if (from === null && to === null) return lineOfSight(world.grid, a, b, also);
+  const own = new Set(also);
+  for (const id of [from, to]) if (id !== null) for (const i of world.destruction.tilesOf(id)) own.add(i);
+  return lineOfSight(world.grid, a, b, own, from === null ? 0 : world.tactics.engineering.garrison.lift);
+}
+
+/** How much of the fire from `from` is stopped for this unit: walls all round beat any cover. */
+export function protection(world: World, u: Unit, from: Point): number {
+  if (u.def.kind === 'vehicle') return 0;
+  return u.inside !== null ? world.tactics.engineering.garrison.cover : coverAt(world.grid, u, from);
+}
+
+/** An explosion that does not care whose side anyone is on: shells and mines. */
+export function blast(
+  world: World,
+  at: Point,
+  def: { damage: number; splash: number; vsVehicle: number; suppression: number; structure: number; ignite: number },
+): void {
+  for (const u of [...world.units.values()]) {
+    const d = Math.hypot(u.x - at.x, u.y - at.y);
+    if (d < def.splash + 1.5) {
+      suppress(u, def.suppression, at);
+      spring(world, u.squadId);
+    }
+    if (d >= def.splash) continue;
+    const armoured = u.def.kind === 'vehicle' && !u.def.soft;
+    damage(world, u, def.damage * (1 - (d / def.splash) * 0.6) * (armoured ? def.vsVehicle : 1) * (1 - protection(world, u, at)));
+  }
+  world.destruction.hit(at, def);
+}
+
 /** Whether a unit can put a shell on the spot it was ordered to, from where `from` is. */
 export function canShell(world: World, u: Unit, from: Point = u): boolean {
   const aim = u.fireAt;
   if (!u.def.weapon || !aim || Math.hypot(aim.x - from.x, aim.y - from.y) > reachOf(world, u, aim, from)) return false;
   const own = aim.structure < 0 ? undefined : new Set(world.destruction.tilesOf(aim.structure));
-  return lineOfSight(world.grid, from, aim, own);
+  return sight(world, from, aim, own);
 }
 
 export function canShoot(world: World, u: Unit, target: Unit): boolean {
   return (
     !!u.def.weapon &&
     Math.hypot(target.x - u.x, target.y - u.y) <= reachOf(world, u, target) &&
-    lineOfSight(world.grid, u, target)
+    sight(world, u, target)
   );
 }
 
@@ -144,7 +183,7 @@ function pickTarget(world: World, u: Unit): Unit | null {
     const bonus = against(weapon, e);
     if (bonus < 0.1) continue;
     const score = (d / Math.max(0.2, bonus)) * (e.squadId === wanted ? 0.25 : 1);
-    if (score < bestScore && lineOfSight(world.grid, u, e)) {
+    if (score < bestScore && sight(world, u, e)) {
       best = e;
       bestScore = score;
     }
@@ -190,7 +229,7 @@ function impact(world: World, u: Unit, w: WeaponDef, at: Point, target: Unit | n
       const d = Math.hypot(n.x - at.x, n.y - at.y);
       if (d >= w.splash) continue;
       spring(world, n.squadId);
-      damage(world, n, w.damage * 0.6 * (1 - d / w.splash) * (1 - coverAt(world.grid, n, at)));
+      damage(world, n, w.damage * 0.6 * (1 - d / w.splash) * (1 - protection(world, n, at)));
     }
   }
 }
@@ -200,7 +239,7 @@ function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
   u.cooldown = reload(world, u, w);
   u.ammo--;
   const dist = Math.hypot(target.x - u.x, target.y - u.y);
-  const cover = target.def.kind === 'vehicle' ? 0 : coverAt(world.grid, target, u);
+  const cover = protection(world, target, u);
   const squad = world.squads.get(u.squadId)!;
   const surprise = world.tick < squad.ambushUntil ? world.tactics.overwatch : null;
   let chance = w.accuracy * (1 - 0.35 * (dist / reachOf(world, u, target))) * (1 - 0.6 * u.suppression);

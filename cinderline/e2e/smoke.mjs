@@ -110,6 +110,52 @@ async function tactics(page) {
   await page.evaluate(() => { for (let i = 0; i < 100; i++) window.game.world.step(); });
   await page.waitForTimeout(150);
   await page.screenshot({ path: 'e2e/strike.png' });
+
+  // Engineers lay sandbags and put up a building, then soldiers move in.
+  await page.evaluate(() => {
+    const { world, input, rig } = window.game;
+    world.reset();
+    world.economy.teams[0].alloy = 900;
+    const squad = world.spawn('engineer_squad', { x: 30, y: 72 });
+    input.select([squad.id]);
+    rig.moveTo(30, 70);
+  });
+  await page.keyboard.press('KeyJ');
+  for (const x of [28.5, 29.5, 30.5]) {
+    const tile = await onScreen(page, x, 68.5);
+    await page.mouse.click(tile.x, tile.y);
+  }
+  await page.locator('#mode-done').click();
+  await page.keyboard.press('KeyK');
+  const mine = await onScreen(page, 33.5, 68.5);
+  await page.mouse.click(mine.x, mine.y);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('KeyU');
+  const plot = await onScreen(page, 29, 74);
+  await page.mouse.click(plot.x, plot.y);
+  assert.equal(await page.evaluate(() => window.game.world.engineering.works.size), 5, 'five jobs ordered');
+  await page.evaluate(() => { for (let i = 0; i < 1600; i++) window.game.world.step(); });
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const e = window.game.world.engineering;
+      return [e.works.size, e.sandbags.size, e.mines.length, e.garrisons.size];
+    }),
+    [0, 3, 1, 1],
+    'everything got built',
+  );
+  await page.evaluate(() => {
+    const { world, input } = window.game;
+    input.select([[...world.squads.values()].find((s) => s.type === 'rifle_squad' && s.team === 0).id]);
+  });
+  const door = await onScreen(page, 28.6, 73.6, 2.15);
+  await page.mouse.click(door.x, door.y, { button: 'right' });
+  await page.evaluate(() => { for (let i = 0; i < 300; i++) window.game.world.step(); });
+  assert.ok(await page.evaluate(() => window.game.world.squadUnits([...window.game.input.selected][0]).every((u) => u.inside !== null)), 'right-click moves in');
+  await page.locator('#a-leave').waitFor({ state: 'visible' });
+  await onScreen(page, 30, 71);
+  await page.screenshot({ path: 'e2e/engineers.png' });
+  await page.keyboard.press('KeyO');
+  assert.ok(await page.evaluate(() => window.game.world.squadUnits([...window.game.input.selected][0]).every((u) => u.inside === null)), 'O moves out');
 }
 
 /** Where a spot on flat ground is drawn, after centring the camera on it. */
@@ -361,6 +407,24 @@ async function phone(url, viewport, name) {
   await page.screenshot({ path: `e2e/${name}-orders.png` });
   await page.locator('#a-fallback').tap();
   assert.equal(await read(() => window.game.world.smoke.clouds.length), 1, `${name}: fall back by tap`);
+  await read(() => {
+    const { world, input, rig } = window.game;
+    world.reset();
+    const squad = world.spawn('engineer_squad', { x: 30, y: 72 });
+    input.select([squad.id]);
+    rig.moveTo(30, 70);
+  });
+  await page.locator('#a-garrison').waitFor({ state: 'visible' });
+  for (const el of await page.locator('#actions button:visible').all()) {
+    const b = await el.boundingBox();
+    assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= w && b.y + b.height <= h && b.height >= 44, `${name}: order button`);
+  }
+  await page.screenshot({ path: `e2e/${name}-engineers.png` });
+  await page.locator('#a-sandbags').tap();
+  const bag = await onScreen(page, 30.5, 68.5);
+  await page.touchscreen.tap(bag.x, bag.y);
+  assert.equal(await read(() => window.game.world.engineering.works.size), 1, `${name}: sandbags by tap`);
+  await page.locator('#mode-done').tap();
   await stress(page, name);
   assert.deepEqual(errors, []);
   await context.close();

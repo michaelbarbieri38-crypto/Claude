@@ -1,5 +1,5 @@
 /** What soldiers decide for themselves: taking cover, rescuing friends, pressing attacks. */
-import { canShell, canShoot, coverAt, lineOfSight, rangeSlack, reachOf } from './combat';
+import { canShell, canShoot, coverAt, rangeSlack, reachOf, sight } from './combat';
 import { centreOf } from './economy';
 import { findSlots } from './formation';
 import type { Point } from './pathfinding';
@@ -40,7 +40,7 @@ function safeGround(world: World, u: Unit): Point | null {
 /** Soldiers with no order to follow get out of a burning tile on their own. */
 function leaveFire(world: World, u: Unit): void {
   const { grid } = world;
-  if (u.def.kind !== 'infantry' || u.rescue || u.ordered) return;
+  if (u.def.kind !== 'infantry' || u.rescue || u.ordered || u.inside !== null) return;
   if (!grid.burning(Math.floor(u.x), Math.floor(u.y))) return;
   if (u.goal && !grid.burning(Math.floor(u.goal.x), Math.floor(u.goal.y))) return;
   const spot = safeGround(world, u);
@@ -84,6 +84,9 @@ function pressShelling(world: World): void {
       world.endShelling(u);
     } else if (canShell(world, u)) {
       if (u.goal) world.halt(u);
+    } else if (u.inside !== null) {
+      // Nobody leaves a building to find a better angle.
+      world.endShelling(u);
     } else if (!u.goal || ((world.tick + u.id) % 20 === 0 && !canShell(world, u, u.goal))) {
       const spot = firingSpot(world, u);
       // No ground gives a shot: the order is dropped.
@@ -105,7 +108,7 @@ export function findCover(world: World, u: Unit, threat: Point, leashFrom: Point
   const { grid } = world;
   const region = grid.regions('infantry')[grid.index(Math.floor(u.x), Math.floor(u.y))];
   const score = (p: Point) => {
-    const fire = Math.hypot(threat.x - p.x, threat.y - p.y) <= reachOf(world, u, threat, p) && lineOfSight(grid, p, threat);
+    const fire = Math.hypot(threat.x - p.x, threat.y - p.y) <= reachOf(world, u, threat, p) && sight(world, p, threat);
     return coverAt(grid, p, threat) * 12 + (fire ? 3 : 0) - Math.hypot(p.x - u.x, p.y - u.y) * 0.5;
   };
   let best: Point | null = null;
@@ -136,7 +139,7 @@ export function findCover(world: World, u: Unit, threat: Point, leashFrom: Point
 }
 
 function seekCover(world: World, u: Unit): void {
-  if (world.squads.get(u.squadId)!.overwatch || u.def.kind !== 'infantry' || u.rescue || u.fireAt || u.goal || u.pinned || world.squads.get(u.squadId)!.broken) return;
+  if (u.inside !== null || world.squads.get(u.squadId)!.entering !== null || world.squads.get(u.squadId)!.overwatch || u.def.kind !== 'infantry' || u.rescue || u.fireAt || u.goal || u.pinned || world.squads.get(u.squadId)!.broken) return;
   if ((world.tick + u.id * 3) % 24 !== 0) return;
   const threat = threatFor(world, u);
   if (!threat) return;
@@ -153,12 +156,13 @@ function endRescue(world: World, u: Unit): void {
 /** Sends one able squadmate to each wounded soldier. */
 function assignRescuers(world: World): void {
   for (const patient of world.units.values()) {
-    if (!patient.down || patient.carriedBy !== null) continue;
+    // The wounded in a garrison are tended where they are.
+    if (!patient.down || patient.carriedBy !== null || patient.inside !== null) continue;
     let best: Unit | null = null;
     let bestD = RESCUE_REACH;
     for (const u of world.squadUnits(patient.squadId)) {
       // Player orders come first, and pinned soldiers stay down.
-      if (u.down || u.rescue || u.ordered || u.fireAt || u.pinned || world.squads.get(u.squadId)!.broken) continue;
+      if (u.down || u.inside !== null || u.rescue || u.ordered || u.fireAt || u.pinned || world.squads.get(u.squadId)!.broken) continue;
       const d = Math.hypot(u.x - patient.x, u.y - patient.y);
       if (d < bestD) {
         best = u;
@@ -299,7 +303,7 @@ function pressAttacks(world: World): void {
     const late: Unit[] = [];
     const c = world.squadCentre(squad.attack);
     for (const u of world.squadUnits(squad.id)) {
-      if (u.down || u.rescue) continue;
+      if (u.down || u.rescue || u.inside !== null) continue;
       // A dry unit does not drive or walk into a fight it cannot take part in.
       if (u.ammo < 1) {
         if (u.ordered) world.halt(u);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CameraRig } from '../render/cameraRig';
 import type { UnitView } from '../render/unitView';
-import { BLEED_SECONDS, coverAt, SUPPRESSED } from '../sim/combat';
+import { BLEED_SECONDS, protection, SUPPRESSED } from '../sim/combat';
 import type { World } from '../sim/world';
 
 /** Health bars and soldier state, drawn flat over the 3D view. */
@@ -76,7 +76,7 @@ export class StatusOverlay {
         ctx.lineTo(x + 4, y - 7);
         ctx.stroke();
       }
-      if (u.team === 0 && !vehicle && !u.moving && u.threat && u.threatAge < 6 && coverAt(this.world.grid, u, u.threat) > 0) {
+      if (u.team === 0 && !vehicle && !u.moving && u.threat && u.threatAge < 6 && protection(this.world, u, u.threat) > 0) {
         ctx.fillStyle = '#5ac8ff';
         ctx.beginPath();
         ctx.arc(x + 9, y + 1, 2.5, 0, Math.PI * 2);

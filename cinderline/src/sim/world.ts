@@ -5,6 +5,7 @@ import { BLEED_SECONDS, coverAt, damage, lineOfSight, rangeSlack, reachOf, SUPPR
 import { parseDestruction, parseEconomy, parseTactics, type DestructionDef, type EconomyDef, type MapDef, type TacticsDef, type TerrainTable, type UnitDef, type WeaponDef } from './data';
 import { Destruction, type StructureKind } from './destruction';
 import { Economy } from './economy';
+import { Engineering } from './engineering';
 import { findSlots, nearestInRegion } from './formation';
 import { Logistics } from './logistics';
 import { casualty, retreatSpot, threatTo, updateMorale } from './morale';
@@ -40,6 +41,8 @@ export interface Unit {
   hp: number;
   /** 0 calm to 1 flattened by incoming fire. */
   suppression: number;
+  /** The garrison this soldier is in. */
+  inside: number | null;
   /** Flat on the ground until the fire properly lets up. */
   pinned: boolean;
   /** Where the last incoming fire came from, and how long ago. */
@@ -85,6 +88,10 @@ export interface Squad {
   overwatch: boolean;
   /** Tick until which its opening fire has the edge of surprise. */
   ambushUntil: number;
+  /** Jobs an engineer squad has been given, the current one first. */
+  jobs: number[];
+  /** The garrison it is on its way into. */
+  entering: number | null;
   /** The tick from which it may fall back again. */
   fallBackAt: number;
 }
@@ -104,6 +111,7 @@ export class World {
   readonly logistics = new Logistics(this);
   readonly smoke: Smoke;
   readonly support = new Support(this);
+  readonly engineering = new Engineering(this);
   /** Off for battles that should never run short, like the stress test. */
   supplied = true;
   /** The map as it started, to restore on a restart. */
@@ -111,7 +119,7 @@ export class World {
   private stalemate = false;
 
   constructor(
-    private map: MapDef,
+    readonly map: MapDef,
     terrain: TerrainTable,
     private unitDefs: Record<string, UnitDef>,
     private weapons: Record<string, WeaponDef>,
@@ -152,6 +160,7 @@ export class World {
     this.logistics.reset();
     this.smoke.reset();
     this.support.reset();
+    this.engineering.reset();
     this.rng = makeRng(this.map.seed);
     muster();
   }
@@ -200,7 +209,7 @@ export class World {
     const def = this.unitDef(type);
     const supplied = this.economy.supplied(team);
     const cls = def.kind;
-    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, morale: 1, broken: false, overwatch: false, ambushUntil: 0, fallBackAt: 0 };
+    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, morale: 1, broken: false, overwatch: false, ambushUntil: 0, jobs: [], entering: null, fallBackAt: 0 };
 
     const labels = this.grid.regions(cls);
     // Largest connected area, so a squad never spawns sealed inside a pocket.
@@ -228,6 +237,7 @@ export class World {
         hp: def.health,
         suppression: 0,
         pinned: false,
+        inside: null,
         threat: null,
         threatAge: 0,
         cooldown: 0,
@@ -274,6 +284,7 @@ export class World {
       if (!squad || squad.broken || squad.team === enemy.team) continue;
       squad.attack = enemySquad;
       squad.overwatch = false;
+      squad.jobs = [];
       for (const u of this.squadUnits(id)) {
         if (u.down) continue;
         this.dropRescue(u);
@@ -287,13 +298,18 @@ export class World {
     this.march(squadIds.filter((id) => !this.squads.get(id)?.broken), target);
   }
 
-  /** Moves squads whether or not they would listen to an order. */
-  march(squadIds: number[], target: Point): void {
+  /** Moves squads whether or not they would listen to an order. `working` keeps their job list. */
+  march(squadIds: number[], target: Point, working = false): void {
     const t = {
       x: Math.max(0.5, Math.min(this.grid.width - 0.5, target.x)),
       y: Math.max(0.5, Math.min(this.grid.height - 0.5, target.y)),
     };
     const ids = squadIds.filter((id) => this.squadUnits(id).some((u) => !u.down));
+    for (const id of ids) {
+      const squad = this.squads.get(id)!;
+      if (!working) squad.jobs = [];
+      this.engineering.leave(squad);
+    }
     const dist = (id: number) => {
       const c = this.squadCentre(id);
       return Math.hypot(c.x - t.x, c.y - t.y);
@@ -348,6 +364,8 @@ export class World {
       if (!squad || squad.broken) continue;
       squad.attack = null;
       squad.overwatch = false;
+      squad.jobs = [];
+      squad.entering = null;
       for (const u of this.squadUnits(id)) {
         if (u.down) continue;
         this.dropRescue(u);
@@ -373,6 +391,7 @@ export class World {
       if (!this.canShellSquad(id) || this.squads.get(id)!.broken) continue;
       this.squads.get(id)!.attack = null;
       this.squads.get(id)!.overwatch = false;
+      this.squads.get(id)!.jobs = [];
       for (const u of this.squadUnits(id)) {
         if (u.down) continue;
         this.dropRescue(u);
@@ -380,6 +399,10 @@ export class World {
         u.fireAt = { x, y, structure };
       }
     }
+  }
+
+  hurt(u: Unit, amount: number): void {
+    damage(this, u, amount);
   }
 
   coverAt(at: Point, from: Point): number {
@@ -517,6 +540,7 @@ export class World {
     const at = tiles.map((i) => ({ x: (i % this.grid.width) + 0.5, y: Math.floor(i / this.grid.width) + 0.5 }));
     this.emit({ type: 'collapse', kind, tiles: at });
     this.economy.collapsed(id);
+    this.engineering.collapsed(id);
     const fallen = new Set(tiles);
     for (const u of [...this.units.values()]) {
       if (kind === 'bridge' && fallen.has(this.grid.index(Math.floor(u.x), Math.floor(u.y)))) this.remove(u);
@@ -610,6 +634,7 @@ export class World {
     this.separate();
     this.smoke.step(DT);
     this.support.step();
+    this.engineering.step();
     updateCombat(this);
     updateMorale(this);
     updateTactics(this);
@@ -634,14 +659,14 @@ export class World {
     if (!this.destruction.fires.size) return;
     const hurt = this.destruction.def.fire.damagePerSecond * DT;
     for (const u of [...this.units.values()]) {
-      if (u.def.kind === 'infantry' && this.onFire(u)) damage(this, u, hurt);
+      if (u.def.kind === 'infantry' && u.inside === null && this.onFire(u)) damage(this, u, hurt);
     }
   }
 
   private advance(u: Unit): void {
     u.moving = false;
     // A dry vehicle keeps its order and can still turn and shoot.
-    if (u.down || !u.path.length || u.fuel <= 0) return;
+    if (u.down || u.inside !== null || !u.path.length || u.fuel <= 0) return;
     // Flattened soldiers stay put until the fire eases, unless the ground is burning.
     if (u.pinned && !this.onFire(u)) return;
     const cls = u.def.kind;
@@ -692,7 +717,7 @@ export class World {
 
   /** Nudges overlapping units apart without pushing anyone into a wall. */
   private separate(): void {
-    const all = [...this.units.values()].filter((u) => !u.down);
+    const all = [...this.units.values()].filter((u) => !u.down && u.inside === null);
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const a = all[i];

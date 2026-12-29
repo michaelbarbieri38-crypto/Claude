@@ -7,6 +7,7 @@ import { groundY } from './terrainView';
 
 export const TEAM_COLORS = ['#ffb45c', '#b36ae2'];
 const DARK = '#2b3038';
+const ROOF = 2.15;
 
 function box(w: number, h: number, d: number, x: number, y: number, z: number, color: string): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -31,10 +32,11 @@ function model(type: string, kind: string, team: number): THREE.BufferGeometry {
       box(0.14, 0.26, 0.1, 0, 0.13, -0.08, DARK),
       box(0.14, 0.26, 0.1, 0, 0.13, 0.08, DARK),
       box(0.22, 0.3, 0.32, 0, 0.41, 0, armour),
-      box(0.18, 0.18, 0.18, 0.01, 0.66, 0, '#d9dde2'),
+      box(0.18, 0.18, 0.18, 0.01, 0.66, 0, type === 'engineer_squad' ? '#ffe14d' : '#d9dde2'),
       box(0.05, 0.05, 0.19, 0.11, 0.66, 0, lens),
       box(0.46, 0.07, 0.07, 0.2, 0.42, 0.15, DARK),
     ];
+    if (type === 'engineer_squad') parts.push(box(0.14, 0.24, 0.26, -0.18, 0.42, 0, '#5c4a32'));
     if (type === 'rocket_team') parts.push(box(0.6, 0.14, 0.14, 0, 0.62, -0.17, '#5c6b4a'));
   } else if (type === 'scout_car') {
     parts = [
@@ -115,7 +117,8 @@ export class UnitView {
   position(u: Unit, alpha: number, out: THREE.Vector3): THREE.Vector3 {
     const x = u.px + (u.x - u.px) * alpha;
     const y = u.py + (u.y - u.py) * alpha;
-    return out.set(x, this.heights.get(u.id) ?? groundY(this.world.grid, x, y), y);
+    // Squads holding a building are drawn on its roof, where they can be seen and picked.
+    return out.set(x, (this.heights.get(u.id) ?? groundY(this.world.grid, x, y)) + (u.inside === null ? 0 : ROOF), y);
   }
 
   reset(): void {

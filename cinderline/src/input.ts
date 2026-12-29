@@ -25,6 +25,8 @@ export interface Picking {
   preview: (at: Point) => Placement;
   /** Does it, or returns why not. */
   commit: (at: Point) => string | null;
+  /** Stays on after a success, so a line of them can be laid. */
+  repeat?: boolean;
 }
 
 const EDGE = 6;
@@ -230,7 +232,10 @@ export class Input {
       if (!this.world.economy.place(0, this.placing, at)) this.cancelModes();
     } else if (this.picking) {
       this.hover = at;
-      if (!this.picking.commit(at)) this.cancelModes();
+      if (!this.picking.commit(at)) {
+        if (this.picking.repeat) this.hover = null;
+        else this.cancelModes();
+      }
     } else if (this.routing && this.routing.points.length < MAX_WAYPOINTS) {
       this.routing.points.push(at);
     }
@@ -336,6 +341,10 @@ export class Input {
   private orderTo(clientX: number, clientY: number, reach = 10): void {
     const enemy = this.squadAt(clientX, clientY, 1, reach);
     if (enemy !== null) return this.world.orderAttack([...this.selected], enemy);
+    // Clicking one of your buildings sends the soldiers inside.
+    const spot = this.pick(clientX, clientY);
+    const garrison = spot && this.world.engineering.garrisonAt(spot.x, spot.y);
+    if (garrison && !this.world.engineering.enter([...this.selected], garrison.id)) return;
     const at = this.groundAt(clientX, clientY);
     if (at) this.world.orderMove([...this.selected], at);
   }

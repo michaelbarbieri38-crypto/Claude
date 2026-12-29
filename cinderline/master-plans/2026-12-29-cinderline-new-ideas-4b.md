@@ -94,3 +94,11 @@ Fog of war (4c). The enemy using fall back, overwatch, strikes or engineers, and
 5. No engineers in the starting army; you buy them.
 6. Garrisons are only the ones engineers build, not the map's houses.
 7. Your own mines never go off under your own units.
+
+## As built
+All three phases are done. Differences from the text above:
+- A broken squad runs once, then cowers where it stops; running again each time it was shot turned the last survivor into an endless chase.
+- A squad that breaks inside a garrison stays inside.
+- Overwatch ends once it has fired; it does not re-arm on its own.
+- Engineers keep a list of jobs, so a line of sandbags can be marked in one go.
+- Heavy shells destroy sandbags.

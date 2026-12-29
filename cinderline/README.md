@@ -59,7 +59,13 @@ farther and hits more often. **Overwatch** (V) holds fire until an enemy walks i
 range. **Mortar** (M) and **artillery** (N) strikes, bought from the HQ panel, land
 on a spot your units can see and hurt everyone there.
 
-Next: 4b-3 engineers, 4c fog of war, 5 air units, 6 factions and AI
+**Milestone 4b-3, engineers: done.** An engineer squad from the HQ lays
+**sandbags** and **mines** the enemy cannot see, **repairs** fallen bridges and
+raises **garrison** buildings. Soldiers inside are hard to hit, see over low
+ground and shoot farther, and their wounded are tended, until the building is
+brought down on them.
+
+Next: 4c fog of war, 4c fog of war, 5 air units, 6 factions and AI
 opponent, 7 balance and polish.
 
 Ideas for later milestones are listed in
@@ -75,6 +81,10 @@ Build only what is under "Agreed", and re-read it when starting a milestone.
 | Attack | Right-click an enemy (tap it on a touch screen) |
 | Buy and place | B, or click your HQ |
 | Set a truck route | Click a mine, pump or cache, then **Set route** |
+| Fall back, overwatch | R, V |
+| Mortar, artillery | M, N, or the HQ panel |
+| Engineers: sandbags, mines, repair, garrison | J, K, L, U |
+| Enter or leave a garrison | Click it with soldiers selected; O |
 | Fire at a spot | G then click (**Fire** then tap); right-click or Esc cancels |
 | Frame rate | P |
 | Stop | X |
@@ -93,6 +103,9 @@ On phones and tablets:
 | Pan / zoom | Drag / pinch |
 | Buy and place | **Base** button, or tap your HQ |
 | Truck route | Tap a mine, pump or cache |
+| Fall back, overwatch, engineer jobs | Buttons that appear above the squad cards |
+| Mortar, artillery | **Base**, then the strike, then a spot |
+| Garrison | Tap your building with soldiers selected; **Leave** to get out |
 | Fire, rotate, stop, pause, speed | Buttons along the bottom |
 
 ## Editing the game
@@ -103,7 +116,7 @@ On phones and tablets:
 | `data/weapons.json` | Range, damage, rate of fire, accuracy, suppression |
 | `data/terrain.json` | Movement cost and colour per terrain; `null` means impassable |
 | `data/destruction.json` | Structure hit points and how fire behaves |
-| `data/tactics.json` | Suppression, morale, fall back, smoke, high ground, overwatch and strikes |
+| `data/tactics.json` | Suppression, morale, fall back, smoke, high ground, overwatch, strikes and engineering |
 | `data/economy.json` | Stocks, truck loads, resupply, building costs and caps |
 | `data/maps/crossing.json` | Map layout, both armies, when enemies attack |
 

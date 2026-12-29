@@ -7,7 +7,7 @@ import type { World } from '../sim/world';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const UNITS: [string, string][] = [
   ['rifle_squad', 'Rifles'], ['recon_team', 'Recon'], ['rocket_team', 'Rockets'],
-  ['scout_car', 'Scout car'], ['battle_tank', 'Tank'], ['truck', 'Truck'],
+  ['scout_car', 'Scout car'], ['battle_tank', 'Tank'], ['engineer_squad', 'Engineers'], ['truck', 'Truck'],
 ];
 const PLACED: [Exclude<BaseKind, 'hq'>, string][] = [['mine', 'Mine'], ['pump', 'Pump'], ['cache', 'Cache']];
 const STRIKES: [StrikeKind, string, string][] = [['mortar', 'Mortar', 'KeyM'], ['artillery', 'Artillery', 'KeyN']];
@@ -175,6 +175,6 @@ export class BasePanel {
       : input.routing ? `Mark up to ${MAX_WAYPOINTS} points for the trucks (${input.routing.points.length})` : '';
     hint.hidden = !text;
     write($('mode-text'), text);
-    $('mode-done').hidden = !input.routing;
+    $('mode-done').hidden = !input.routing && !input.picking?.repeat;
   }
 }

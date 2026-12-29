@@ -1,16 +1,26 @@
-/** Smoke clouds and the rings that warn where shells are about to land. */
+/** Smoke, strike warnings, and what engineers have built or are building. */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { World } from '../sim/world';
 import { groundY } from './terrainView';
+import { TEAM_COLORS } from './unitView';
 
 const PUFFS = 14;
 const MAX_CLOUDS = 30;
 const MAX_WARNINGS = 8;
+const MAX_BAGS = 400;
+const MAX_WORKS = 64;
+const MAX_MINES = 64;
+const MAX_ROOFS = 48;
 
 export class TacticsView {
   readonly group = new THREE.Group();
   private smoke: THREE.InstancedMesh;
   private warnings: THREE.InstancedMesh;
+  private bags: THREE.InstancedMesh;
+  private works: THREE.InstancedMesh;
+  private mines: THREE.InstancedMesh;
+  private roofs: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
   private time = 0;
 
@@ -33,9 +43,82 @@ export class TacticsView {
     this.warnings.frustumCulled = false;
     this.warnings.renderOrder = 3;
     this.group.add(this.warnings);
+
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, count);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      return mesh;
+    };
+    // Two rows of bags along the edges of the tile.
+    const row = new THREE.BoxGeometry(0.9, 0.22, 0.22);
+    const bags = mergeGeometries([row.clone().translate(0, 0.11, -0.34), row.clone().translate(0, 0.11, 0.34), row.clone().translate(0, 0.33, -0.34)])!;
+    this.bags = add(bags, new THREE.MeshLambertMaterial({ color: '#b3a06a' }), MAX_BAGS);
+    this.works = add(
+      new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+      new THREE.MeshBasicMaterial({ color: '#ffe14d', transparent: true, opacity: 0.35, depthWrite: false }),
+      MAX_WORKS,
+    );
+    this.mines = add(new THREE.CylinderGeometry(0.24, 0.3, 0.12, 10).translate(0, 0.06, 0), new THREE.MeshLambertMaterial({ color: '#26211c' }), MAX_MINES);
+    this.roofs = add(new THREE.BoxGeometry(1, 0.08, 1), new THREE.MeshLambertMaterial({ color: TEAM_COLORS[0] }), MAX_ROOFS);
+  }
+
+  private built(): void {
+    const { grid, engineering } = this.world;
+    const o = this.dummy;
+    const put = (mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+      o.position.set(x, y, z);
+      o.scale.set(sx, sy, sz);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+    };
+    const done = (mesh: THREE.InstancedMesh, n: number) => {
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    let n = 0;
+    for (const i of engineering.sandbags) {
+      const x = i % grid.width;
+      const y = Math.floor(i / grid.width);
+      // A shell can blow them away.
+      if (n >= MAX_BAGS || grid.terrain(x, y) !== 'sandbags') continue;
+      put(this.bags, n++, x + 0.5, groundY(grid, x + 0.5, y + 0.5), y + 0.5);
+    }
+    done(this.bags, n);
+
+    n = 0;
+    for (const w of engineering.works.values()) {
+      if (n >= MAX_WORKS || w.team !== 0) continue;
+      const x = w.x + w.w / 2;
+      const z = w.y + w.h / 2;
+      const share = w.progress / this.world.tactics.engineering[w.kind].seconds;
+      // Grows as the work goes on.
+      put(this.works, n++, x, Math.max(0, groundY(grid, x, z)) + 0.05, z, w.w * 0.95, 0.12 + share * 0.9, w.h * 0.95);
+    }
+    done(this.works, n);
+
+    n = 0;
+    for (const m of engineering.mines) {
+      // The other side's mines stay hidden.
+      if (n >= MAX_MINES || m.team !== 0) continue;
+      put(this.mines, n++, m.x + 0.5, groundY(grid, m.x + 0.5, m.y + 0.5), m.y + 0.5);
+    }
+    done(this.mines, n);
+
+    n = 0;
+    for (const g of engineering.garrisons.values()) {
+      if (n >= MAX_ROOFS) continue;
+      const x = g.x + g.w / 2;
+      const z = g.y + g.h / 2;
+      put(this.roofs, n++, x, groundY(grid, x, z) + 2.18, z, g.w * 0.8, 1, g.h * 0.8);
+    }
+    done(this.roofs, n);
+    o.scale.set(1, 1, 1);
   }
 
   update(dt: number): void {
+    this.built();
     this.time += dt;
     const { grid, smoke } = this.world;
     const o = this.dummy;

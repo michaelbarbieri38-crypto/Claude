@@ -63,7 +63,8 @@ export function retreatSpot(world: World, squad: Squad, threat: Point): Point {
 
 function flee(world: World, squad: Squad): void {
   const threat = threatTo(world, squad);
-  if (!threat) return;
+  // Nowhere is safer than inside walls.
+  if (!threat || world.squadUnits(squad.id).some((u) => u.inside !== null)) return;
   for (const u of world.squadUnits(squad.id)) {
     if (u.down) continue;
     u.pinned = false;

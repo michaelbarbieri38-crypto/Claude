@@ -4,7 +4,7 @@ import type { Grid } from './grid';
 import type { Point } from './pathfinding';
 import { makeRng } from './rng';
 
-export type StructureKind = 'building' | 'wall' | 'bridge' | 'base';
+export type StructureKind = 'building' | 'wall' | 'bridge' | 'base' | 'garrison';
 
 interface Structure {
   kind: StructureKind;
@@ -13,7 +13,7 @@ interface Structure {
 }
 
 /** Ground that a heavy hit digs up. */
-const CRATERABLE: TerrainId[] = ['grass', 'road', 'burnt'];
+const CRATERABLE: TerrainId[] = ['grass', 'road', 'burnt', 'sandbags'];
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 export class Destruction {
@@ -75,6 +75,22 @@ export class Destruction {
     if (!this.grid.inBounds(x, y)) return -1;
     const id = this.structureOf[this.grid.index(x, y)];
     return id >= 0 && this.structures[id].hp > 0 ? id : -1;
+  }
+
+  /** The fallen bridge a tile belonged to, or -1. */
+  fallenBridgeAt(x: number, y: number): number {
+    if (!this.grid.inBounds(x, y)) return -1;
+    const id = this.structureOf[this.grid.index(x, y)];
+    return id >= 0 && this.structures[id].kind === 'bridge' && this.structures[id].hp <= 0 ? id : -1;
+  }
+
+  /** Puts a fallen bridge back. */
+  rebuild(id: number): void {
+    const s = this.structures[id];
+    if (!s || s.kind !== 'bridge' || s.hp > 0) return;
+    s.hp = this.def.structures.bridge;
+    for (const i of s.tiles) this.grid.setTerrain(i % this.grid.width, Math.floor(i / this.grid.width), 'bridge');
+    this.bridgesDown--;
   }
 
   standing(id: number): boolean {

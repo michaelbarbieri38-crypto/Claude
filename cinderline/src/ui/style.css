@@ -100,8 +100,15 @@ body.touch #toolbar { display: flex !important; }
   .panel { max-height: calc(100% - 54px); width: min(520px, calc(100% - 16px)); }
   /* Six across keeps the whole shop on a short screen. */
   #base .grid { grid-template-columns: repeat(6, 1fr); }
+  #base #buy { grid-template-columns: repeat(7, 1fr); }
   .panel header button { min-height: 40px; }
   .panel p { margin: 3px 0; }
   .card { min-height: 36px; padding: 2px 10px; line-height: 1.2; font-size: 12px; }
   .card small { font-size: 11px; }
+  /* Orders sit beside the squad cards, not above them, to leave the battlefield showing. */
+  #hud { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'orders cards' 'bar bar'; align-items: end; }
+  #actions { grid-area: orders; flex-wrap: nowrap; }
+  #actions button { min-width: 0; padding: 0 8px; font-size: 13px; }
+  #squads { grid-area: cards; }
+  #toolbar { grid-area: bar; }
 }

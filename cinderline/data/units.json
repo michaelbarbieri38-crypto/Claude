@@ -56,6 +56,18 @@
     "weapon": "rocket",
     "ammo": 6, "cost": { "alloy": 120 }, "buildSeconds": 12
   },
+  "engineer_squad": {
+    "name": "Engineers",
+    "kind": "infantry",
+    "squadSize": 4,
+    "speed": 3.0,
+    "sight": 12,
+    "radius": 0.28,
+    "health": 55,
+    "weapon": "carbine",
+    "builder": true,
+    "ammo": 40, "cost": { "alloy": 130 }, "buildSeconds": 12
+  },
   "truck": {
     "name": "Supply Truck",
     "kind": "vehicle",

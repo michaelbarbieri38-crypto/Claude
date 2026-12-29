@@ -7,6 +7,13 @@
   },
   "fallBack": { "cooldown": 30, "near": 6, "far": 12 },
   "smoke": { "seconds": 12, "radius": 3 },
+  "engineering": {
+    "reach": 1.6,
+    "sandbags": { "alloy": 25, "seconds": 6 },
+    "mine": { "alloy": 40, "seconds": 5, "cap": 20, "damage": 160, "splash": 1.5, "vsVehicle": 1.8, "suppression": 0.8, "structure": 0, "ignite": 0 },
+    "repair": { "alloy": 120, "seconds": 30 },
+    "garrison": { "alloy": 150, "seconds": 20, "w": 3, "h": 2, "hp": 500, "cover": 0.75, "range": 2, "lift": 1, "tendSeconds": 8, "collapseDamage": 0.6 }
+  },
   "highGround": { "range": 1.5, "maxRange": 3, "accuracy": 0.1 },
   "overwatch": { "seconds": 3, "accuracy": 1.5, "suppression": 2 },
   "strikes": {

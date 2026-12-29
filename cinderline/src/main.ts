@@ -14,6 +14,7 @@ import { QUALITY_LEVELS, QualityGovernor } from './render/quality';
 import { buildTerrain } from './render/terrainView';
 import { UnitView } from './render/unitView';
 import { SUPPRESSED } from './sim/combat';
+import type { WorkKind } from './sim/engineering';
 import { shaken } from './sim/morale';
 import { parseMap, parseTerrain, parseUnits, parseWeapons } from './sim/data';
 import { musterStress } from './sim/stress';
@@ -82,7 +83,7 @@ const toggleHelp = () => {
   if (!help.hidden) panel.close();
 };
 $('help-toggle').addEventListener('click', toggleHelp);
-$('mapname').textContent = `${map.name} · milestone 4b: under fire and firepower`;
+$('mapname').textContent = `${map.name} · milestone 4b: under fire and engineers`;
 
 const input = new Input(canvas, $('box'), world, rig, unitView, terrain.ground, {
   togglePause: () => (paused = !paused),
@@ -97,6 +98,28 @@ const panel = new BasePanel(world, input);
 const minimap = new Minimap($<HTMLCanvasElement>('minimap'), world, rig, (x, y) =>
   world.orderMove([...input.selected], { x, y }), map,
 );
+
+const builders = (ids: number[]) => ids.filter((id) => world.squads.get(id)?.def.builder);
+/** An engineers' button: pick the spot, and for small things keep picking. */
+const build = (kind: WorkKind, label: string, key: string, hint: string, repeat: boolean) => ({
+  id: kind,
+  label,
+  key,
+  show: (ids: number[]) => builders(ids).length > 0,
+  enabled: (ids: number[]) => builders(ids).length > 0 && world.economy.teams[0].alloy >= world.tactics.engineering[kind].alloy,
+  pressed: () => input.picking?.hint.startsWith(label) ?? false,
+  run: (ids: number[]) => {
+    const squads = builders(ids);
+    panel.close();
+    input.setPicking({
+      hint: `${label} (${world.tactics.engineering[kind].alloy} alloy): ${hint}`,
+      preview: (at) => world.engineering.preview(0, squads, kind, at),
+      commit: (at) => world.engineering.order(0, squads, kind, at),
+      repeat,
+    });
+  },
+});
+const holding = (id: number) => world.squads.get(id)?.entering != null || world.squadUnits(id).some((u) => u.inside !== null);
 
 const actions = new ActionBar(
   $('actions'),
@@ -119,6 +142,23 @@ const actions = new ActionBar(
       run: (ids) => {
         if (ids.every((id) => world.squads.get(id)?.overwatch)) world.orderStop(ids);
         else world.orderOverwatch(ids);
+      },
+    },
+    build('sandbags', 'Sandbags', 'KeyJ', 'tap tiles to lay them', true),
+    build('mine', 'Mines', 'KeyK', 'tap tiles to lay them', true),
+    build('repair', 'Repair', 'KeyL', 'tap a fallen bridge', false),
+    build('garrison', 'Garrison', 'KeyU', 'choose open ground', false),
+    {
+      id: 'leave',
+      label: 'Leave',
+      key: 'KeyO',
+      show: (ids) => ids.some(holding),
+      enabled: () => true,
+      run: (ids) => {
+        for (const id of ids) {
+          const squad = world.squads.get(id);
+          if (squad && holding(id)) world.engineering.leave(squad);
+        }
       },
     },
   ],
@@ -217,6 +257,8 @@ function updateHud(): void {
       : able.some((u) => u.suppression >= SUPPRESSED) ? 'under fire'
       : able.some((u) => u.fireAt) ? 'shelling'
       : able.some((u) => u.targetId !== null) ? 'firing'
+      : s.jobs.length ? 'building'
+      : able.some((u) => u.inside !== null) ? 'inside'
       : able.some((u) => u.goal) ? 'moving' : 'holding';
     const nerve = !s.broken && s.def.kind === 'infantry' && shaken(world, s) ? ' · shaken' : '';
     const strength = s.def.squadSize > 1 ? `${able.length}/${s.def.squadSize}` : `${Math.ceil((100 * units[0].hp) / s.def.health)}%`;

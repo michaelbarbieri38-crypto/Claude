@@ -19,6 +19,8 @@ const unitSchema = z.strictObject({
   ammo: z.number().int().positive().optional(),
   /** Tiles a vehicle can drive on a full tank; without one it burns no fuel. */
   tank: z.number().positive().optional(),
+  /** Can lay sandbags and mines, repair bridges and put up garrisons. */
+  builder: z.boolean().optional(),
   /** Every weapon treats it as infantry when working out damage. */
   soft: z.boolean().optional(),
   cost: z.strictObject({ alloy: z.number().min(0), fuel: z.number().min(0).optional() }),
@@ -81,7 +83,19 @@ const strike = z.strictObject({
   damage: positive, splash: positive, vsVehicle: amount, suppression: amount, structure: amount, ignite: share, cooldown: amount,
 });
 
+const job = { alloy: amount, seconds: positive };
+
 const tacticsSchema = z.strictObject({
+  engineering: z.strictObject({
+    reach: positive,
+    sandbags: z.strictObject(job),
+    mine: z.strictObject({ ...job, cap: amount, damage: positive, splash: positive, vsVehicle: amount, suppression: amount, structure: amount, ignite: share }),
+    repair: z.strictObject(job),
+    garrison: z.strictObject({
+      ...job, w: z.number().int().positive(), h: z.number().int().positive(), hp: positive, cover: share, range: amount, lift: amount,
+      tendSeconds: positive, collapseDamage: share,
+    }),
+  }),
   highGround: z.strictObject({ range: amount, maxRange: amount, accuracy: amount }),
   overwatch: z.strictObject({ seconds: positive, accuracy: positive, suppression: positive }),
   strikes: z.strictObject({ mortar: strike, artillery: strike }),
@@ -101,7 +115,7 @@ const terrainSchema = z.strictObject({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
 });
 
-export const TERRAIN_IDS = ['grass', 'road', 'forest', 'water', 'bridge', 'ford', 'rubble', 'crater', 'burnt'] as const;
+export const TERRAIN_IDS = ['grass', 'road', 'forest', 'water', 'bridge', 'ford', 'rubble', 'crater', 'burnt', 'sandbags'] as const;
 export type TerrainId = (typeof TERRAIN_IDS)[number];
 
 const num = z.number();
