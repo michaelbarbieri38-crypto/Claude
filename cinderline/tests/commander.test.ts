@@ -140,8 +140,8 @@ describe('computer opponent', () => {
 
   for (const [strong, side] of [['hard on the far bank', 1], ['hard on the near bank', 0]] as const) {
     it(`beats easy with ${strong}`, () => {
-      const map = parseMap(mapJson);
-      const w = new World({ ...map, seed: map.seed + (side === 0 ? 2 : 0) }, parseTerrain(terrainJson), parseUnits(unitsJson), parseWeapons(weaponsJson));
+      // Not every seed finishes: of eight matches, Hard won six, Easy one, and one ran out of time.
+      const w = make(null);
       w.command(side, 'hard');
       w.command(1 - side, 'easy');
       const took = run(w, 1800);

@@ -1,5 +1,5 @@
 {
-  "easy":   { "thinkSeconds": 6,   "firstWaveSeconds": 300, "waveSeconds": 210, "firstWaveSquads": 2, "waveGrowth": 1, "guardSquads": 3, "maxSquads": 12, "mortar": false, "artillery": false, "tactics": false },
-  "normal": { "thinkSeconds": 3,   "firstWaveSeconds": 180, "waveSeconds": 180, "firstWaveSquads": 2, "waveGrowth": 2, "guardSquads": 3, "maxSquads": 16, "mortar": true,  "artillery": false, "tactics": true },
+  "easy":   { "thinkSeconds": 6,   "firstWaveSeconds": 300, "waveSeconds": 210, "firstWaveSquads": 2, "waveGrowth": 1, "guardSquads": 3, "maxSquads": 9, "mortar": false, "artillery": false, "tactics": false },
+  "normal": { "thinkSeconds": 3,   "firstWaveSeconds": 180, "waveSeconds": 210, "firstWaveSquads": 2, "waveGrowth": 1, "guardSquads": 3, "maxSquads": 11, "mortar": true,  "artillery": false, "tactics": true },
   "hard":   { "thinkSeconds": 1.5, "firstWaveSeconds": 120, "waveSeconds": 120, "firstWaveSquads": 3, "waveGrowth": 3, "guardSquads": 3, "maxSquads": 20, "mortar": true,  "artillery": true,  "tactics": true }
 }
