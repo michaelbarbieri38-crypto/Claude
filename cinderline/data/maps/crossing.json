@@ -44,6 +44,26 @@
     { "type": "rocks", "x": 82, "y": 12, "r": 3 },
     { "type": "rocks", "x": 58, "y": 72, "r": 2 }
   ],
+  "bases": [
+    { "team": 0, "kind": "hq",    "x": 35, "y": 86 },
+    { "team": 0, "kind": "mine",  "x": 43, "y": 83 },
+    { "team": 0, "kind": "pump",  "x": 7,  "y": 73 },
+    { "team": 0, "kind": "cache", "x": 19, "y": 65 },
+    { "team": 1, "kind": "hq",    "x": 56, "y": 3 },
+    { "team": 1, "kind": "mine",  "x": 42, "y": 5 },
+    { "team": 1, "kind": "pump",  "x": 77, "y": 19 },
+    { "team": 1, "kind": "cache", "x": 25, "y": 32 }
+  ],
+  "deposits": [
+    { "kind": "alloy", "x": 43, "y": 83 },
+    { "kind": "fuel",  "x": 7,  "y": 73 },
+    { "kind": "alloy", "x": 62, "y": 80 },
+    { "kind": "fuel",  "x": 5,  "y": 42 },
+    { "kind": "alloy", "x": 42, "y": 5 },
+    { "kind": "fuel",  "x": 77, "y": 19 },
+    { "kind": "alloy", "x": 34, "y": 10 },
+    { "kind": "fuel",  "x": 85, "y": 33 }
+  ],
   "spawns": [
     { "unit": "rifle_squad", "x": 18, "y": 82 },
     { "unit": "rifle_squad", "x": 24, "y": 84 },
@@ -52,6 +72,9 @@
     { "unit": "rocket_team", "x": 21, "y": 77 },
     { "unit": "scout_car",   "x": 19, "y": 89 },
     { "unit": "battle_tank", "x": 29, "y": 89 },
+    { "unit": "truck",       "x": 36, "y": 92 },
+    { "unit": "truck",       "x": 38, "y": 92 },
+    { "unit": "truck",       "x": 40, "y": 92 },
 
     { "unit": "rifle_squad", "x": 20, "y": 36, "team": 1 },
     { "unit": "rifle_squad", "x": 33, "y": 36, "team": 1 },
@@ -60,6 +83,10 @@
     { "unit": "scout_car",   "x": 50, "y": 18, "team": 1 },
     { "unit": "recon_team",  "x": 50, "y": 12, "team": 1, "attackAfter": 90 },
     { "unit": "rifle_squad", "x": 66, "y": 10, "team": 1, "attackAfter": 90 },
-    { "unit": "battle_tank", "x": 68, "y": 22, "team": 1, "attackAfter": 90 }
+    { "unit": "battle_tank", "x": 68, "y": 22, "team": 1, "attackAfter": 90 },
+    { "unit": "rocket_team", "x": 62, "y": 14, "team": 1, "attackAfter": 90 },
+    { "unit": "truck",       "x": 55, "y": 9,  "team": 1 },
+    { "unit": "truck",       "x": 57, "y": 9,  "team": 1 },
+    { "unit": "truck",       "x": 59, "y": 9,  "team": 1 }
   ]
 }

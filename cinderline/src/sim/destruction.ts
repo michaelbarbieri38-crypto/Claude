@@ -4,7 +4,7 @@ import type { Grid } from './grid';
 import type { Point } from './pathfinding';
 import { makeRng } from './rng';
 
-export type StructureKind = 'building' | 'wall' | 'bridge';
+export type StructureKind = 'building' | 'wall' | 'bridge' | 'base';
 
 interface Structure {
   kind: StructureKind;
@@ -43,10 +43,8 @@ export class Destruction {
     this.fires.clear();
     this.bridgesDown = 0;
     this.rng = makeRng(this.map.seed ^ 0x5f17e);
-    const add = (kind: StructureKind, tiles: number[]) => {
-      if (!tiles.length) return;
-      for (const i of tiles) this.structureOf[i] = this.structures.length;
-      this.structures.push({ kind, hp: this.def.structures[kind], tiles });
+    const add = (kind: 'building' | 'wall' | 'bridge', tiles: number[]) => {
+      if (tiles.length) this.add(kind, tiles, this.def.structures[kind]);
     };
     for (const f of this.map.features) {
       if (f.type !== 'building' && f.type !== 'wall' && f.type !== 'bridge') continue;
@@ -62,6 +60,14 @@ export class Destruction {
       if (f.type === 'wall') for (const i of tiles) add('wall', [i]);
       else add(f.type, tiles);
     }
+  }
+
+  /** Registers something that can be shot down and returns its id. A reset forgets it. */
+  add(kind: StructureKind, tiles: number[], hp: number): number {
+    const id = this.structures.length;
+    for (const i of tiles) this.structureOf[i] = id;
+    this.structures.push({ kind, hp, tiles });
+    return id;
   }
 
   /** The standing structure on a tile, or -1. */

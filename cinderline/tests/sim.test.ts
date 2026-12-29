@@ -44,6 +44,9 @@ describe('data files', () => {
   });
 });
 
+/** Every squad that takes orders. */
+const troops = (w: World) => [...w.squads.values()].filter((s) => s.def.weapon).map((s) => s.id);
+
 describe('movement', () => {
   it('routes around a wall without ever entering it', () => {
     const w = flat([{ type: 'wall', x: 4, y: 16, w: 24, h: 1 }], [{ unit: 'rifle_squad', x: 16, y: 8 }]);
@@ -56,7 +59,7 @@ describe('movement', () => {
 
   it('crosses the river by a bridge', () => {
     const w = new World(crossing, terrain, units, weapons);
-    const all = [...w.squads.keys()];
+    const all = troops(w);
     w.orderMove(all, { x: 30, y: 20 });
     let bridged = false;
     run(w, 50, () => {
@@ -75,9 +78,9 @@ describe('movement', () => {
 
   it('gives each unit its own spot', () => {
     const w = new World(crossing, terrain, units, weapons);
-    w.orderMove([...w.squads.keys()], { x: 24, y: 68 });
+    w.orderMove(troops(w), { x: 24, y: 68 });
     run(w, 20);
-    const list = [...w.units.values()];
+    const list = [...w.units.values()].filter((u) => u.def.weapon);
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const d = Math.hypot(list[i].x - list[j].x, list[i].y - list[j].y);
@@ -89,9 +92,9 @@ describe('movement', () => {
 
   it('keeps each squad together after a group order', () => {
     const w = new World(crossing, terrain, units, weapons);
-    w.orderMove([...w.squads.keys()], { x: 24, y: 68 });
+    w.orderMove(troops(w), { x: 24, y: 68 });
     run(w, 20);
-    for (const id of w.squads.keys()) {
+    for (const id of troops(w)) {
       const c = w.squadCentre(id);
       for (const u of w.squadUnits(id)) expect(Math.hypot(u.x - c.x, u.y - c.y)).toBeLessThan(2.5);
     }

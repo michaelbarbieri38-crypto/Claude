@@ -67,16 +67,22 @@ export function coverAt(grid: Grid, at: Point, from: Point): number {
 /** Whether a unit can put a shell on the spot it was ordered to, from where `from` is. */
 export function canShell(world: World, u: Unit, from: Point = u): boolean {
   const aim = u.fireAt;
-  if (!aim || Math.hypot(aim.x - from.x, aim.y - from.y) > world.weaponOf(u).range) return false;
+  if (!u.def.weapon || !aim || Math.hypot(aim.x - from.x, aim.y - from.y) > world.weaponOf(u).range) return false;
   const own = aim.structure < 0 ? undefined : new Set(world.destruction.tilesOf(aim.structure));
   return lineOfSight(world.grid, from, aim, own);
 }
 
 export function canShoot(world: World, u: Unit, target: Unit): boolean {
   return (
+    !!u.def.weapon &&
     Math.hypot(target.x - u.x, target.y - u.y) <= world.weaponOf(u).range &&
     lineOfSight(world.grid, u, target)
   );
+}
+
+/** How well a weapon does against this kind of target; trucks are as soft as infantry. */
+function against(w: WeaponDef, target: Unit): number {
+  return target.def.kind === 'vehicle' && !target.def.soft ? w.vsVehicle : w.vsInfantry;
 }
 
 /** Nearest sensible enemy this unit can hit right now. */
@@ -90,7 +96,7 @@ function pickTarget(world: World, u: Unit): Unit | null {
     const d = Math.hypot(e.x - u.x, e.y - u.y);
     if (d > weapon.range) continue;
     // Rockets and cannon save themselves for armour; rifles leave it alone.
-    const bonus = e.def.kind === 'vehicle' ? weapon.vsVehicle : weapon.vsInfantry;
+    const bonus = against(weapon, e);
     if (bonus < 0.1) continue;
     const score = (d / Math.max(0.2, bonus)) * (e.squadId === wanted ? 0.25 : 1);
     if (score < bestScore && lineOfSight(world.grid, u, e)) {
@@ -140,6 +146,7 @@ function impact(world: World, u: Unit, w: WeaponDef, at: Point, target: Unit | n
 function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
   const w = world.weaponOf(u);
   u.cooldown = w.cooldown * (0.85 + world.rng() * 0.3);
+  u.ammo--;
   const dist = Math.hypot(target.x - u.x, target.y - u.y);
   const cover = target.def.kind === 'vehicle' ? 0 : coverAt(world.grid, target, u);
   let chance = w.accuracy * (1 - 0.35 * (dist / w.range)) * (1 - 0.6 * u.suppression);
@@ -158,7 +165,7 @@ function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
   const calm = 1 - cover * 0.6;
   suppress(target, w.suppression * calm, u);
   impact(world, u, w, at, target, calm);
-  if (hit) damage(world, target, w.damage * (target.def.kind === 'vehicle' ? w.vsVehicle : w.vsInfantry));
+  if (hit) damage(world, target, w.damage * against(w, target));
   world.destruction.hit(at, w, !hit);
 }
 
@@ -167,6 +174,7 @@ function shell(world: World, u: Unit): void {
   const w = world.weaponOf(u);
   const aim = u.fireAt!;
   u.cooldown = w.cooldown * (0.85 + world.rng() * 0.3);
+  u.ammo--;
   const at = { x: aim.x, y: aim.y };
   // A shot at open ground is spent; a structure is shelled until it falls.
   if (aim.structure < 0) u.fireAt = null;
@@ -190,6 +198,10 @@ export function updateCombat(world: World): void {
     u.suppression = Math.max(0, u.suppression - 0.16 * DT);
     u.threatAge += DT;
     u.cooldown = Math.max(0, u.cooldown - DT);
+    if (!u.def.weapon || u.ammo < 1) {
+      u.targetId = null;
+      continue;
+    }
     // Soldiers cannot fire on the run or with a wounded friend in their arms.
     if (u.rescue || (u.moving && u.def.kind === 'infantry')) {
       u.targetId = null;

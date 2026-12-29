@@ -1,7 +1,7 @@
 {
-  "rifle":   { "range": 11, "damage": 11, "cooldown": 1.0, "accuracy": 0.55, "suppression": 0.14, "vsInfantry": 1, "vsVehicle": 0.05, "splash": 0, "structure": 0, "ignite": 0 },
-  "carbine": { "range": 9,  "damage": 9,  "cooldown": 0.8, "accuracy": 0.6,  "suppression": 0.1,  "vsInfantry": 1, "vsVehicle": 0.05, "splash": 0, "structure": 0, "ignite": 0 },
-  "rocket":  { "range": 12, "damage": 90, "cooldown": 5.0, "accuracy": 0.75, "suppression": 0.3,  "vsInfantry": 0.4, "vsVehicle": 1, "splash": 0, "structure": 60, "ignite": 0.35 },
-  "mg":      { "range": 12, "damage": 8,  "cooldown": 0.3, "accuracy": 0.35, "suppression": 0.16, "vsInfantry": 1, "vsVehicle": 0.15, "splash": 0, "structure": 0, "ignite": 0 },
-  "cannon":  { "range": 13, "damage": 70, "cooldown": 3.5, "accuracy": 0.8,  "suppression": 0.6,  "vsInfantry": 0.7, "vsVehicle": 1.4, "splash": 1.4, "structure": 100, "ignite": 0.5 }
+  "rifle":   { "range": 11, "damage": 11, "cooldown": 1.0, "accuracy": 0.55, "suppression": 0.14, "vsInfantry": 1, "vsVehicle": 0.05, "splash": 0, "structure": 0, "ignite": 0, "roundCost": 1 },
+  "carbine": { "range": 9,  "damage": 9,  "cooldown": 0.8, "accuracy": 0.6,  "suppression": 0.1,  "vsInfantry": 1, "vsVehicle": 0.05, "splash": 0, "structure": 0, "ignite": 0, "roundCost": 1 },
+  "rocket":  { "range": 12, "damage": 90, "cooldown": 5.0, "accuracy": 0.75, "suppression": 0.3,  "vsInfantry": 0.4, "vsVehicle": 1, "splash": 0, "structure": 60, "ignite": 0.35, "roundCost": 10 },
+  "mg":      { "range": 12, "damage": 8,  "cooldown": 0.3, "accuracy": 0.35, "suppression": 0.16, "vsInfantry": 1, "vsVehicle": 0.15, "splash": 0, "structure": 0, "ignite": 0, "roundCost": 0.5 },
+  "cannon":  { "range": 13, "damage": 70, "cooldown": 3.5, "accuracy": 0.8,  "suppression": 0.6,  "vsInfantry": 0.7, "vsVehicle": 1.4, "splash": 1.4, "structure": 100, "ignite": 0.5, "roundCost": 8 }
 }

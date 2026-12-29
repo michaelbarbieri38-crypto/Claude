@@ -1,12 +1,16 @@
 import destructionJson from '../../data/destruction.json';
+import economyJson from '../../data/economy.json';
 import { BLEED_SECONDS, damage, lineOfSight, PINNED, SUPPRESSED, updateCombat } from './combat';
-import { parseDestruction, type DestructionDef, type MapDef, type TerrainTable, type UnitDef, type WeaponDef } from './data';
+import { parseDestruction, parseEconomy, type DestructionDef, type EconomyDef, type MapDef, type TerrainTable, type UnitDef, type WeaponDef } from './data';
 import { Destruction, type StructureKind } from './destruction';
+import { Economy } from './economy';
 import { findSlots, nearestInRegion } from './formation';
+import { Logistics } from './logistics';
 import type { Grid } from './grid';
 import { buildGrid } from './mapLoader';
 import { findPath, searchStats, type Point } from './pathfinding';
 import { makeRng } from './rng';
+import { updateSupply } from './supply';
 import { updateTactics } from './tactics';
 
 export const TICK_RATE = 20;
@@ -36,6 +40,9 @@ export interface Unit {
   threat: Point | null;
   threatAge: number;
   cooldown: number;
+  /** Rounds left and tiles of fuel left; Infinity where supply does not apply. */
+  ammo: number;
+  fuel: number;
   targetId: number | null;
   moving: boolean;
   /** Carrying out a player or attack order, as opposed to moving on their own. */
@@ -77,6 +84,10 @@ export class World {
   events: GameEvent[] = [];
   rng: () => number;
   readonly destruction: Destruction;
+  readonly economy: Economy;
+  readonly logistics = new Logistics(this);
+  /** Off for battles that should never run short, like the stress test. */
+  supplied = true;
   /** The map as it started, to restore on a restart. */
   private readonly pristine: Grid;
   private stalemate = false;
@@ -87,14 +98,16 @@ export class World {
     private unitDefs: Record<string, UnitDef>,
     private weapons: Record<string, WeaponDef>,
     destruction: DestructionDef = parseDestruction(destructionJson),
+    economy: EconomyDef = parseEconomy(economyJson),
   ) {
     for (const [id, def] of Object.entries(unitDefs)) {
-      if (!weapons[def.weapon]) throw new Error(`Unit "${id}" uses unknown weapon "${def.weapon}"`);
+      if (def.weapon && !weapons[def.weapon]) throw new Error(`Unit "${id}" uses unknown weapon "${def.weapon}"`);
     }
-    this.grid = buildGrid(map, terrain);
-    this.pristine = buildGrid(map, terrain);
+    this.grid = buildGrid(map, terrain, economy);
+    this.pristine = buildGrid(map, terrain, economy);
     this.grid.takeNavChanges();
     this.destruction = new Destruction(this.grid, map, destruction, (id, kind, tiles) => this.collapsed(id, kind, tiles));
+    this.economy = new Economy(this, map, economy);
     this.rng = makeRng(map.seed);
     this.spawnAll();
   }
@@ -114,12 +127,24 @@ export class World {
     this.stalemate = false;
     this.grid.copyFrom(this.pristine);
     this.destruction.reset();
+    this.supplied = true;
+    this.economy.reset();
+    this.logistics.reset();
     this.rng = makeRng(this.map.seed);
     muster();
   }
 
-  /** 'won' or 'lost' once one side has nobody left standing; 'draw' if the two can never meet. */
+  /**
+   * Where both sides have an HQ, destroying it decides. Otherwise 'won' or 'lost' once
+   * one side has nobody left standing, and 'draw' if the two can never meet.
+   */
   outcome(): 'won' | 'lost' | 'draw' | null {
+    if (this.economy.contested) {
+      const ours = this.economy.hq(0);
+      const theirs = this.economy.hq(1);
+      if (ours && theirs) return null;
+      return ours ? 'won' : theirs ? 'lost' : 'draw';
+    }
     let mine = false;
     let theirs = false;
     let enemiesOnMap = false;
@@ -134,8 +159,15 @@ export class World {
     return this.stalemate ? 'draw' : null;
   }
 
+  /** Only for units that carry a weapon. */
   weaponOf(u: Unit): WeaponDef {
-    return this.weapons[u.def.weapon];
+    return this.weapons[u.def.weapon!];
+  }
+
+  unitDef(type: string): UnitDef {
+    const def = this.unitDefs[type];
+    if (!def) throw new Error(`Unknown unit type "${type}"`);
+    return def;
   }
 
   emit(e: GameEvent): void {
@@ -143,8 +175,8 @@ export class World {
   }
 
   spawn(type: string, at: Point, team = 0, attackAfter: number | null = null): Squad {
-    const def = this.unitDefs[type];
-    if (!def) throw new Error(`Unknown unit type "${type}"`);
+    const def = this.unitDef(type);
+    const supplied = this.economy.supplied(team);
     const cls = def.kind;
     const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter };
 
@@ -176,6 +208,8 @@ export class World {
         threat: null,
         threatAge: 0,
         cooldown: 0,
+        ammo: !def.weapon ? 0 : supplied ? def.ammo! : Infinity,
+        fuel: supplied && def.tank ? def.tank : Infinity,
         targetId: null,
         moving: false,
         ordered: false,
@@ -295,7 +329,7 @@ export class World {
   /** Whether a squad carries anything that can damage the battlefield. */
   canShellSquad(squadId: number): boolean {
     const squad = this.squads.get(squadId);
-    return !!squad && this.weapons[squad.def.weapon].structure > 0;
+    return !!squad?.def.weapon && this.weapons[squad.def.weapon].structure > 0;
   }
 
   /** Orders the heavy weapons among these squads to shell a spot; the rest carry on. */
@@ -400,6 +434,7 @@ export class World {
   private collapsed(id: number, kind: StructureKind, tiles: number[]): void {
     const at = tiles.map((i) => ({ x: (i % this.grid.width) + 0.5, y: Math.floor(i / this.grid.width) + 0.5 }));
     this.emit({ type: 'collapse', kind, tiles: at });
+    this.economy.collapsed(id);
     const fallen = new Set(tiles);
     for (const u of [...this.units.values()]) {
       if (kind === 'bridge' && fallen.has(this.grid.index(Math.floor(u.x), Math.floor(u.y)))) this.remove(u);
@@ -438,8 +473,9 @@ export class World {
 
   /** Whether `u` has ground, now or reachable, from which it can hurt `e`. */
   private canEverShoot(u: Unit, e: Unit): boolean {
+    if (!u.def.weapon) return false;
     const w = this.weaponOf(u);
-    if ((e.def.kind === 'vehicle' ? w.vsVehicle : w.vsInfantry) < 0.1) return false;
+    if ((e.def.kind === 'vehicle' && !e.def.soft ? w.vsVehicle : w.vsInfantry) < 0.1) return false;
     const region = this.grid.regionAt(u.x, u.y, u.def.kind);
     const labels = this.grid.regions(u.def.kind);
     for (let y = Math.floor(e.y - w.range); y <= Math.floor(e.y + w.range); y++) {
@@ -454,7 +490,7 @@ export class World {
 
   /** True once nobody can get at anybody who would let them. */
   private checkStalemate(): boolean {
-    const able = [...this.units.values()].filter((u) => !u.down);
+    const able = [...this.units.values()].filter((u) => !u.down && u.def.weapon);
     const mine = able.filter((u) => u.team === 0);
     const theirs = able.filter((u) => u.team !== 0);
     if (!mine.length || !theirs.length) return false;
@@ -479,6 +515,8 @@ export class World {
       u.py = u.y;
     }
     this.refreshPaths();
+    this.economy.step();
+    this.logistics.step();
     const start = searchStats.expanded;
     for (let n = 0; n < PATHS_PER_TICK && searchStats.expanded - start < TILES_PER_TICK && this.pathQueue.length; ) {
       const u = this.units.get(this.pathQueue.shift()!);
@@ -490,6 +528,7 @@ export class World {
     this.separate();
     updateCombat(this);
     updateTactics(this);
+    updateSupply(this);
     this.burn();
     for (const u of [...this.units.values()]) {
       if (!u.down) continue;
@@ -498,7 +537,7 @@ export class World {
       if (by?.rescue?.phase !== 'aid') u.bleed -= this.onFire(u) ? DT * this.destruction.def.fire.bleedFactor : DT;
       if (u.bleed <= 0) this.remove(u);
     }
-    if (this.tick % TICK_RATE === 0) this.stalemate = this.destruction.bridgesDown > 0 && this.checkStalemate();
+    if (this.tick % TICK_RATE === 0) this.stalemate = !this.economy.contested && this.destruction.bridgesDown > 0 && this.checkStalemate();
   }
 
   private onFire(u: Unit): boolean {
@@ -516,7 +555,8 @@ export class World {
 
   private advance(u: Unit): void {
     u.moving = false;
-    if (u.down || !u.path.length) return;
+    // A dry vehicle keeps its order and can still turn and shoot.
+    if (u.down || !u.path.length || u.fuel <= 0) return;
     // Flattened soldiers stay put until the fire eases, unless the ground is burning.
     if (u.suppression >= PINNED && !this.onFire(u)) return;
     const cls = u.def.kind;
@@ -553,6 +593,7 @@ export class World {
         this.queuePath(u);
         return;
       }
+      u.fuel = Math.max(0, u.fuel - Math.min(d, budget));
       u.x = x;
       u.y = y;
       if (arrives) u.path.shift();

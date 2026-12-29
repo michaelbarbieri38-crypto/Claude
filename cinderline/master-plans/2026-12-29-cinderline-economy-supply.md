@@ -1,5 +1,3 @@
-> **DRAFT: not confirmed. Do not implement.**
-
 # Master Plan: Cinderline milestone 4a, economy and supply
 
 ## Unverified
@@ -38,7 +36,7 @@ Conventions: strict TypeScript, zod strict objects for JSON, short doc comments,
 
 ## Requirements
 **Functional**
-- F1 **Stocks** [R1]. Each team holds alloy, fuel and ammo. Start: 300, 200, 400. The HQ adds 1 alloy/s on its own. The HQ armory turns 1 alloy into 2 ammo, up to 4 ammo/s, while ammo < 600 and alloy > 100. The player sees all three stocks.
+- F1 **Stocks** [R1]. Each team holds alloy, fuel and ammo. Start: 300, 200, 400. The HQ adds 1 alloy/s on its own. The HQ armory turns 1 alloy into 2 ammo, up to 4 ammo/s, while ammo < 600 and alloy > 200 (above a mine's price, or a lost mine could never be rebuilt). The player sees all three stocks.
 - F2 **Bases and deposits.** The map gains `bases` (HQ, mine, pump, cache; per team) and `deposits` (alloy or fuel, 3×3). Each side starts with an HQ, one mine, one pump, one cache and their trucks; two more deposits a side lie forward. All bases are solid buildings that fall to rubble. Hit points: HQ 1500, mine 400, pump 300, cache 300.
 - F3 **Hauling** [R1]. A truck drives between a site and its HQ: load 2 s, drive, unload 2 s. A mine load is 40 alloy, a pump load 30 fuel; stock rises only on delivery. A cache holds up to 200 ammo and 100 fuel; its truck fills it from HQ stock and takes only what fits.
 - F4 **Trucks** are automatic: never selected or commanded. They have 160 hp, speed 4.0 and no weapon. A new site comes with one truck; a lost truck stays lost until bought, and a bought one goes to the link with fewest (ties: oldest link). A truck lost loses its load.

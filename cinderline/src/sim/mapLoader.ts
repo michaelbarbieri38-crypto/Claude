@@ -1,4 +1,4 @@
-import type { MapDef, TerrainTable } from './data';
+import { DEPOSIT_SIZE, type EconomyDef, type MapDef, type TerrainTable } from './data';
 import { Grid } from './grid';
 import { makeRng } from './rng';
 
@@ -17,7 +17,7 @@ function distToPolyline(px: number, py: number, pts: [number, number][]): number
 }
 
 /** Turns the editable map description into tiles. Later features paint over earlier ones. */
-export function buildGrid(map: MapDef, table: TerrainTable): Grid {
+export function buildGrid(map: MapDef, table: TerrainTable, economy: EconomyDef): Grid {
   const grid = new Grid(map.width, map.height, table);
   const rng = makeRng(map.seed);
   const each = (fn: (x: number, y: number) => void) => {
@@ -87,6 +87,25 @@ export function buildGrid(map: MapDef, table: TerrainTable): Grid {
         });
         break;
     }
+  }
+  // Deposits and bases get level, open ground with room for a truck around them.
+  const clear = (x0: number, y0: number, w: number, h: number) => {
+    for (let y = y0 - 2; y < y0 + h + 2; y++) {
+      for (let x = x0 - 2; x < x0 + w + 2; x++) {
+        if (!grid.inBounds(x, y)) continue;
+        const inside = x >= x0 && y >= y0 && x < x0 + w && y < y0 + h;
+        const t = grid.terrain(x, y);
+        if (t === 'forest' || (inside && t === 'road')) grid.setTerrain(x, y, 'grass');
+        grid.setObstacle(x, y, 'none');
+        grid.setLevel(x, y, 0);
+      }
+    }
+  };
+  for (const d of map.deposits ?? []) clear(d.x, d.y, DEPOSIT_SIZE, DEPOSIT_SIZE);
+  for (const b of map.bases ?? []) {
+    const { w, h } = economy.bases[b.kind];
+    clear(b.x, b.y, w, h);
+    for (let y = b.y; y < b.y + h; y++) for (let x = b.x; x < b.x + w; x++) grid.setObstacle(x, y, 'building');
   }
   return grid;
 }

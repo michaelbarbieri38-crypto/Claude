@@ -1,8 +1,9 @@
 /** What soldiers decide for themselves: taking cover, rescuing friends, pressing attacks. */
 import { canShell, canShoot, coverAt, lineOfSight, PINNED } from './combat';
+import { centreOf } from './economy';
 import { findSlots } from './formation';
 import type { Point } from './pathfinding';
-import { DT, type Unit, type World } from './world';
+import { DT, type Squad, type Unit, type World } from './world';
 
 const COVER_REACH = 5;
 /** How far from the ordered spot a soldier may wander to find cover. */
@@ -77,7 +78,8 @@ function firingSpot(world: World, u: Unit): Point | null {
 /** Keeps units with a fire order closing until they have a shot. */
 function pressShelling(world: World): void {
   for (const u of world.units.values()) {
-    if (!u.fireAt || u.down) continue;
+    // An empty magazine holds the order until there is something to fire.
+    if (!u.fireAt || u.down || u.ammo < 1) continue;
     if (u.fireAt.structure >= 0 && !world.destruction.standing(u.fireAt.structure)) {
       world.endShelling(u);
     } else if (canShell(world, u)) {
@@ -233,11 +235,38 @@ function advanceOn(world: World, units: Unit[], target: Point): void {
   slots.forEach((slot, i) => world.approach(units[i], slot));
 }
 
+/**
+ * The attack wave turns its heavy guns on the player's HQ once close, unless an armed
+ * squad is nearer. Returns true while the squad is busy with the HQ.
+ */
+function assault(world: World, squad: Squad): boolean {
+  const hq = world.economy.hq(0);
+  if (!hq || !world.canShellSquad(squad.id)) return false;
+  const units = world.squadUnits(squad.id);
+  const here = world.squadCentre(squad.id);
+  const target = centreOf(hq);
+  const reach = Math.hypot(target.x - here.x, target.y - here.y);
+  const busy = units.some((u) => u.fireAt?.structure === hq.id);
+  const threatened = [...world.squads.values()].some((s) => {
+    if (s.team === squad.team || !s.def.weapon) return false;
+    const c = world.squadCentre(s.id);
+    return Math.hypot(c.x - here.x, c.y - here.y) < Math.min(reach, world.weaponOf(units[0]).range);
+  });
+  if (reach > world.economy.def.assaultRange || threatened) {
+    if (busy) for (const u of units) if (u.fireAt?.structure === hq.id) world.endShelling(u);
+    return false;
+  }
+  if (!busy) world.orderFireAt([squad.id], target);
+  squad.attack = null;
+  return true;
+}
+
 /** Keeps squads with an attack order closing until they can shoot. */
 function pressAttacks(world: World): void {
   if (world.tick % 20 !== 0) return;
   for (const squad of world.squads.values()) {
     if (squad.team !== 0 && squad.attackAfter !== null && world.tick * DT >= squad.attackAfter) {
+      if (assault(world, squad)) continue;
       if (squad.attack === null || !world.squads.has(squad.attack)) {
         const here = world.squadCentre(squad.id);
         let best: number | null = null;
@@ -253,6 +282,12 @@ function pressAttacks(world: World): void {
         }
         squad.attack = best;
       }
+      // Nobody left to fight: head for the HQ.
+      const hq = world.economy.hq(0);
+      if (squad.attack === null && hq) {
+        const idle = world.squadUnits(squad.id).filter((u) => !u.down && !u.goal && u.ammo >= 1);
+        if (idle.length) advanceOn(world, idle, centreOf(hq));
+      }
     }
     if (squad.attack === null) continue;
     const enemies = world.squadUnits(squad.attack).filter((e) => !e.down);
@@ -265,6 +300,11 @@ function pressAttacks(world: World): void {
     const c = world.squadCentre(squad.attack);
     for (const u of world.squadUnits(squad.id)) {
       if (u.down || u.rescue) continue;
+      // A dry unit does not drive or walk into a fight it cannot take part in.
+      if (u.ammo < 1) {
+        if (u.ordered) world.halt(u);
+        continue;
+      }
       if (enemies.some((e) => canShoot(world, u, e)) && !crowded(world, u)) {
         // In range with a clear view: stop and fight from here.
         if (u.ordered) {

@@ -186,7 +186,7 @@ describe('orders and the enemy', () => {
     };
     const a = play();
     expect(a.state).toBe(play().state);
-    expect(team(a.w, 1).length + team(a.w, 0).length).toBeLessThan(49);
+    expect(a.w.units.size).toBeLessThan(new World(parseMap(mapJson), terrain, units, weapons).units.size);
     for (const u of a.w.units.values()) {
       expect(a.w.grid.passable(Math.floor(u.x), Math.floor(u.y), 'infantry')).toBe(true);
     }

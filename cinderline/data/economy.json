@@ -1,0 +1,17 @@
+{
+  "start": { "alloy": 300, "fuel": 200, "ammo": 400 },
+  "hqAlloyPerSecond": 1,
+  "armory": { "ammoPerAlloy": 2, "ammoPerSecond": 4, "ammoCeiling": 600, "alloyFloor": 200 },
+  "truck": { "loadSeconds": 2, "unloadSeconds": 2, "mineLoad": 40, "pumpLoad": 30, "cacheAmmo": 200, "cacheFuel": 100 },
+  "supply": { "radius": 8, "refillPerSecond": 0.1, "fuelPerTank": 40 },
+  "bases": {
+    "hq":    { "hp": 1500, "w": 5, "h": 4 },
+    "mine":  { "hp": 400,  "w": 3, "h": 3, "cost": 150 },
+    "pump":  { "hp": 300,  "w": 3, "h": 3, "cost": 150 },
+    "cache": { "hp": 300,  "w": 2, "h": 2, "cost": 120 }
+  },
+  "queueLength": 5,
+  "caps": { "soldiers": 100, "vehicles": 20, "trucks": 6, "caches": 6 },
+  "placeSight": 10,
+  "assaultRange": 20
+}

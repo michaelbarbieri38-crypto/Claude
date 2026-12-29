@@ -7,7 +7,8 @@
     "sight": 14,
     "radius": 0.28,
     "health": 60,
-    "weapon": "rifle"
+    "weapon": "rifle",
+    "ammo": 60, "cost": { "alloy": 100 }, "buildSeconds": 10
   },
   "recon_team": {
     "name": "Recon Team",
@@ -17,7 +18,8 @@
     "sight": 20,
     "radius": 0.28,
     "health": 50,
-    "weapon": "carbine"
+    "weapon": "carbine",
+    "ammo": 75, "cost": { "alloy": 80 }, "buildSeconds": 8
   },
   "scout_car": {
     "name": "Scout Car",
@@ -28,7 +30,8 @@
     "sight": 18,
     "radius": 0.8,
     "health": 220,
-    "weapon": "mg"
+    "weapon": "mg",
+    "ammo": 150, "tank": 300, "cost": { "alloy": 150, "fuel": 50 }, "buildSeconds": 15
   },
   "battle_tank": {
     "name": "Battle Tank",
@@ -39,7 +42,8 @@
     "sight": 12,
     "radius": 1.0,
     "health": 520,
-    "weapon": "cannon"
+    "weapon": "cannon",
+    "ammo": 20, "tank": 200, "cost": { "alloy": 300, "fuel": 100 }, "buildSeconds": 25
   },
   "rocket_team": {
     "name": "Rocket Team",
@@ -49,6 +53,20 @@
     "sight": 14,
     "radius": 0.28,
     "health": 60,
-    "weapon": "rocket"
+    "weapon": "rocket",
+    "ammo": 6, "cost": { "alloy": 120 }, "buildSeconds": 12
+  },
+  "truck": {
+    "name": "Supply Truck",
+    "kind": "vehicle",
+    "squadSize": 1,
+    "speed": 4.0,
+    "turnRate": 3.5,
+    "sight": 12,
+    "radius": 0.7,
+    "health": 160,
+    "soft": true,
+    "cost": { "alloy": 80 },
+    "buildSeconds": 10
   }
 }

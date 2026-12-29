@@ -27,6 +27,27 @@ export function nearestInRegion(grid: Grid, target: Point, region: number, cls: 
   return best;
 }
 
+/** Nearest passable tile to `target`, whichever area it belongs to. */
+export function openNear(grid: Grid, target: Point, cls: MoveClass): Point | null {
+  const tx = Math.floor(target.x);
+  const ty = Math.floor(target.y);
+  let best: Point | null = null;
+  let bestD = Infinity;
+  for (let r = 0; r <= 12 && r <= bestD + 1; r++) {
+    for (let y = ty - r; y <= ty + r; y++) {
+      for (let x = tx - r; x <= tx + r; x++) {
+        if (Math.max(Math.abs(x - tx), Math.abs(y - ty)) !== r || !grid.passable(x, y, cls)) continue;
+        const d = Math.hypot(x + 0.5 - target.x, y + 0.5 - target.y);
+        if (d < bestD) {
+          bestD = d;
+          best = { x: x + 0.5, y: y + 0.5 };
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * Picks `count` separate standing spots around a target, all reachable from
  * `region` and at least `spacing` tiles from each other and from `taken`.

@@ -14,6 +14,9 @@ describe('design-size battle', () => {
     fillStress(w);
     expect(w.units.size).toBe(240);
     marchStress(w);
+    // Sixteen supply trucks on top, with their economy running.
+    w.supplied = true;
+    for (let i = 0; i < 16; i++) w.spawn('truck', { x: 20 + (i % 8) * 8, y: i < 8 ? 80 : 14 }, i < 8 ? 0 : 1);
     const ms: number[] = [];
     let lastPlanned = 0;
     for (let t = 0; t < 60 * TICK_RATE; t++) {

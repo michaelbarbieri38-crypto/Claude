@@ -2,6 +2,8 @@ import type { World } from './world';
 
 /** A design-size battle: 100 soldiers and 20 vehicles a side. */
 export function fillStress(w: World): void {
+  // It measures a full fight, so nobody runs out.
+  w.supplied = false;
   for (const team of [0, 1]) {
     let soldiers = 0;
     for (let i = 0; soldiers < 100; i++) {

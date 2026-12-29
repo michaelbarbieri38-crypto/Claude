@@ -9,8 +9,17 @@ const unitSchema = z.strictObject({
   sight: z.number().positive(),
   radius: z.number().positive(),
   health: z.number().positive(),
-  weapon: z.string(),
-});
+  /** Left out for units that cannot fight. */
+  weapon: z.string().optional(),
+  /** Rounds each soldier or vehicle carries. */
+  ammo: z.number().int().positive().optional(),
+  /** Tiles a vehicle can drive on a full tank; without one it burns no fuel. */
+  tank: z.number().positive().optional(),
+  /** Every weapon treats it as infantry when working out damage. */
+  soft: z.boolean().optional(),
+  cost: z.strictObject({ alloy: z.number().min(0), fuel: z.number().min(0).optional() }),
+  buildSeconds: z.number().positive(),
+}).refine((u) => (u.weapon === undefined) === (u.ammo === undefined), { message: 'an armed unit needs ammo' });
 
 const weaponSchema = z.strictObject({
   range: z.number().positive(),
@@ -25,6 +34,8 @@ const weaponSchema = z.strictObject({
   structure: z.number().min(0),
   /** Chance that a hit sets a forest tile alight. */
   ignite: z.number().min(0).max(1),
+  /** Depot ammo one round takes to make good. */
+  roundCost: z.number().positive(),
 });
 
 const destructionSchema = z.strictObject({
@@ -39,6 +50,28 @@ const destructionSchema = z.strictObject({
     damagePerSecond: z.number().min(0),
     bleedFactor: z.number().min(1),
   }),
+});
+
+const positive = z.number().positive();
+const amount = z.number().min(0);
+const baseSize = { hp: positive, w: z.number().int().positive(), h: z.number().int().positive() };
+
+const economySchema = z.strictObject({
+  start: z.strictObject({ alloy: amount, fuel: amount, ammo: amount }),
+  hqAlloyPerSecond: amount,
+  armory: z.strictObject({ ammoPerAlloy: positive, ammoPerSecond: amount, ammoCeiling: amount, alloyFloor: amount }),
+  truck: z.strictObject({ loadSeconds: amount, unloadSeconds: amount, mineLoad: positive, pumpLoad: positive, cacheAmmo: positive, cacheFuel: positive }),
+  supply: z.strictObject({ radius: positive, refillPerSecond: z.number().positive().max(1), fuelPerTank: positive }),
+  bases: z.strictObject({
+    hq: z.strictObject(baseSize),
+    mine: z.strictObject({ ...baseSize, cost: amount }),
+    pump: z.strictObject({ ...baseSize, cost: amount }),
+    cache: z.strictObject({ ...baseSize, cost: amount }),
+  }),
+  queueLength: z.number().int().positive(),
+  caps: z.strictObject({ soldiers: amount, vehicles: amount, trucks: amount, caches: amount }),
+  placeSight: positive,
+  assaultRange: positive,
 });
 
 const costSchema = z.number().positive().nullable();
@@ -74,6 +107,11 @@ const mapSchema = z.strictObject({
   height: z.number().int().min(8).max(256),
   seed: z.number().int(),
   features: z.array(featureSchema),
+  bases: z
+    .array(z.strictObject({ team: z.union([z.literal(0), z.literal(1)]), kind: z.enum(['hq', 'mine', 'pump', 'cache']), x: num.int(), y: num.int() }))
+    .optional(),
+  /** 3×3 patches a mine or pump can be put on. */
+  deposits: z.array(z.strictObject({ kind: z.enum(['alloy', 'fuel']), x: num.int(), y: num.int() })).optional(),
   spawns: z.array(
     z.strictObject({
       unit: z.string(),
@@ -90,6 +128,9 @@ const mapSchema = z.strictObject({
 export type UnitDef = z.infer<typeof unitSchema>;
 export type WeaponDef = z.infer<typeof weaponSchema>;
 export type DestructionDef = z.infer<typeof destructionSchema>;
+export type EconomyDef = z.infer<typeof economySchema>;
+export type BaseKind = keyof EconomyDef['bases'];
+export const DEPOSIT_SIZE = 3;
 export type TerrainDef = z.infer<typeof terrainSchema>;
 export type TerrainTable = Record<TerrainId, TerrainDef>;
 export type MapDef = z.infer<typeof mapSchema>;
@@ -104,6 +145,10 @@ export function parseWeapons(raw: unknown): Record<string, WeaponDef> {
 
 export function parseDestruction(raw: unknown): DestructionDef {
   return destructionSchema.parse(raw);
+}
+
+export function parseEconomy(raw: unknown): EconomyDef {
+  return economySchema.parse(raw);
 }
 
 export function parseTerrain(raw: unknown): TerrainTable {
