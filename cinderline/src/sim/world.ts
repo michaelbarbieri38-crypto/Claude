@@ -8,6 +8,7 @@ import { Economy } from './economy';
 import { Engineering } from './engineering';
 import type { MoveClass } from './grid';
 import { Air, GLIDE } from './air';
+import { Capture } from './capture';
 import { findSlots, nearestInRegion } from './formation';
 import { Logistics } from './logistics';
 import { casualty, retreatSpot, threatTo, updateMorale } from './morale';
@@ -125,6 +126,7 @@ export class World {
   readonly engineering = new Engineering(this);
   readonly vision: Vision;
   readonly air: Air;
+  readonly capture: Capture;
   /** Computer players. Empty when the map's scripted attack is in charge. */
   commanders: Commander[] = [];
   /** How hard team 1 plays from the next restart, or null for the scripted attack. */
@@ -157,6 +159,7 @@ export class World {
     this.rng = makeRng(map.seed);
     this.vision = new Vision(this);
     this.air = new Air(this);
+    this.capture = new Capture(this);
     this.spawnAll();
     this.vision.reset();
   }
@@ -188,6 +191,7 @@ export class World {
     if (muster) muster();
     else this.spawnAll();
     this.air.reset();
+    this.capture.reset();
     this.vision.reset();
     // A set-up of one's own, like the stress test, is left to its script.
     if (this.difficulty && !muster) this.command(1, this.difficulty);
@@ -726,6 +730,7 @@ export class World {
     this.vision.step();
     for (const c of this.commanders) c.step();
     this.air.step();
+    this.capture.step();
     updateCombat(this);
     updateMorale(this);
     updateTactics(this);

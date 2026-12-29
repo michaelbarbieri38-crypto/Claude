@@ -190,6 +190,8 @@ export class Economy {
     if (this.teams[team].alloy < spec.cost) return no('not enough alloy');
     if (this.full(team, kind)) return no('limit reached');
 
+    if (this.world.capture.covers(x, y, w, h)) return no('on a capture point');
+
     // These keep a clear ring round them, so it never pinches a road shut.
     const margin = open ? 1 : 0;
     for (let ty = y - margin; ty < y + h + margin; ty++) {

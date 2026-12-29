@@ -86,6 +86,15 @@ export class Minimap {
       ctx.fillStyle = TEAM_COLORS[b.team];
       ctx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
     }
+    // Capture points are rings in their owner's colour.
+    ctx.lineWidth = 2;
+    for (const p of world.capture.points) {
+      ctx.strokeStyle = p.known === null ? '#e6e9ee' : TEAM_COLORS[p.known];
+      ctx.beginPath();
+      ctx.arc(p.x * sx, p.y * sy, 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
     if (route.length > 1) {
       ctx.strokeStyle = '#7dffb0';
       ctx.beginPath();

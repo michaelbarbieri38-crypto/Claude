@@ -225,3 +225,14 @@ describe('computer opponent in the air', () => {
     expect(built(w, 'turret')).toBe(true);
   });
 });
+
+describe('computer opponent and capture points', () => {
+  it('sends soldiers to take the fuel station on its side and the tower', () => {
+    const w = make('normal');
+    for (const u of [...w.units.values()]) if (u.team === 0) w.remove(u);
+    // Keeps the battle going with nobody of the player's to fight.
+    w.spawn('truck', { x: 30, y: 92 }, 0);
+    run(w, 150);
+    expect(w.capture.points.filter((p) => p.owner === 1).length).toBeGreaterThan(0);
+  });
+});

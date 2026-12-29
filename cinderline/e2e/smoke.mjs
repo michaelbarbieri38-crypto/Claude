@@ -401,6 +401,23 @@ async function air(page, name) {
   assert.ok(await page.evaluate((id) => window.game.world.units.get(id).y, at.id) < before - 8, `${name}: the aircraft flies`);
 }
 
+async function capture(page, name) {
+  await page.evaluate(() => {
+    const { world, input, rig } = window.game;
+    world.difficulty = null;
+    world.reset();
+    input.selected.clear();
+    const p = world.capture.points[0];
+    world.spawn('rifle_squad', { x: p.x, y: p.y + 2 }, 0);
+    rig.moveTo(p.x, p.y);
+    for (let i = 0; i < 100; i++) world.step();
+  });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `e2e/${name}-capturing.png` });
+  await page.evaluate(() => { for (let i = 0; i < 150; i++) window.game.world.step(); });
+  assert.equal(await page.evaluate(() => window.game.world.capture.points[0].owner), 0, `${name}: the station is taken`);
+}
+
 async function shop(page, name, viewport) {
   await page.evaluate(() => { window.game.world.reset(); window.game.input.selected.clear(); window.game.input.cancelModes(); });
   await page.locator('#base-toggle').tap();
@@ -543,6 +560,7 @@ async function phone(url, viewport, name) {
   await page.locator('#mode-done').tap();
   await stress(page, name);
   await air(page, name);
+  await capture(page, name);
   assert.deepEqual(errors, []);
   await context.close();
 }

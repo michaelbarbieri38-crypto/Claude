@@ -101,6 +101,7 @@ const aiProfile = z.strictObject({
   drones: z.number().int().min(0),
   gunships: z.number().int().min(0),
   turrets: z.number().int().min(0),
+  captors: z.number().int().min(0),
   mortar: z.boolean(),
   artillery: z.boolean(),
   tactics: z.boolean(),
@@ -111,6 +112,12 @@ export type Level = keyof z.infer<typeof aiSchema>;
 export const LEVELS: Level[] = ['easy', 'normal', 'hard'];
 export function parseAi(raw: unknown): Record<Level, AiProfile> {
   return aiSchema.parse(raw);
+}
+
+const captureSchema = z.strictObject({ radius: positive, seconds: positive, fuelPerSecond: amount, towerSight: positive });
+export type CaptureDef = z.infer<typeof captureSchema>;
+export function parseCapture(raw: unknown): CaptureDef {
+  return captureSchema.parse(raw);
 }
 
 const tacticsSchema = z.strictObject({
@@ -175,6 +182,8 @@ const mapSchema = z.strictObject({
     .optional(),
   /** 3×3 patches a mine or pump can be put on. */
   deposits: z.array(z.strictObject({ kind: z.enum(['alloy', 'fuel']), x: num.int(), y: num.int() })).optional(),
+  /** Places either side can take and hold. */
+  points: z.array(z.strictObject({ kind: z.enum(['fuel', 'tower']), x: num.int(), y: num.int() })).optional(),
   spawns: z.array(
     z.strictObject({
       unit: z.string(),

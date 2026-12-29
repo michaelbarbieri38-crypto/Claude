@@ -1,3 +1,5 @@
+import { groundY } from '../render/terrainView';
+import { TEAM_COLORS } from '../render/unitView';
 import * as THREE from 'three';
 import type { CameraRig } from '../render/cameraRig';
 import type { UnitView } from '../render/unitView';
@@ -29,6 +31,23 @@ export class StatusOverlay {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const p = new THREE.Vector3();
+    for (const point of this.world.capture.points) {
+      p.set(point.x, groundY(this.world.grid, point.x, point.y) + (point.kind === 'tower' ? 4.8 : 2.4), point.y).project(this.rig.camera);
+      const x = ((p.x + 1) / 2) * w;
+      const y = ((1 - p.y) / 2) * h;
+      if (x < -40 || y < -20 || x > w + 40 || y > h + 20) continue;
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = point.known === null ? '#e6e9ee' : TEAM_COLORS[point.known];
+      ctx.fillText(point.kind === 'fuel' ? 'FUEL STATION' : 'RADIO TOWER', x, y);
+      // The count shows only while someone of yours can watch it.
+      if (point.claim !== null && this.world.vision.tile(0, point)) {
+        ctx.fillStyle = 'rgb(0 0 0 / 0.7)';
+        ctx.fillRect(x - 21, y + 3, 42, 5);
+        ctx.fillStyle = TEAM_COLORS[point.claim];
+        ctx.fillRect(x - 20, y + 4, 40 * point.progress, 3);
+      }
+    }
     for (const u of this.world.units.values()) {
       if (!this.world.vision.sees(0, u)) continue;
       const vehicle = u.def.kind !== 'infantry';

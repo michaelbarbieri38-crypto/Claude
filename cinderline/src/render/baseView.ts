@@ -26,6 +26,16 @@ function emblem(kind: BaseKind): THREE.BufferGeometry {
   return mergeGeometries([pole, banner, shape].map((g) => g.index ? g.toNonIndexed() : g))!;
 }
 
+/** A fuel drum or a lattice mast, standing at the middle of its ring. */
+function marker(kind: 'fuel' | 'tower'): THREE.BufferGeometry {
+  const parts = kind === 'fuel'
+    ? [new THREE.CylinderGeometry(0.6, 0.6, 1.1, 10).translate(0, 0.55, 0), new THREE.BoxGeometry(0.25, 0.5, 0.25).translate(0, 1.35, 0)]
+    : [new THREE.CylinderGeometry(0.08, 0.35, 3.6, 5).translate(0, 1.8, 0), new THREE.OctahedronGeometry(0.4).translate(0, 3.9, 0)];
+  return mergeGeometries(parts.map((g) => g.index ? g.toNonIndexed() : g))!;
+}
+
+const UNOWNED = '#c9ced6';
+
 export class BaseView {
   readonly group = new THREE.Group();
   private emblems = new Map<string, THREE.InstancedMesh>();
@@ -33,6 +43,7 @@ export class BaseView {
   private ghost: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   private route: THREE.Line;
   private dummy = new THREE.Object3D();
+  private points: { paint: THREE.MeshBasicMaterial; group: THREE.Group }[] = [];
 
   constructor(
     private world: World,
@@ -56,11 +67,23 @@ export class BaseView {
     this.route.frustumCulled = false;
     this.route.renderOrder = 2;
     this.group.add(this.patches, this.ghost, this.route);
+    for (const point of world.capture.points) {
+      const paint = new THREE.MeshBasicMaterial({ color: UNOWNED });
+      const far = world.capture.def.radius;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(far - 0.25, far, 40).rotateX(-Math.PI / 2), paint);
+      ring.position.y = 0.08;
+      const group = new THREE.Group();
+      group.add(ring, new THREE.Mesh(marker(point.kind), paint));
+      group.position.set(point.x, groundY(world.grid, point.x, point.y), point.y);
+      this.points.push({ paint, group });
+      this.group.add(group);
+    }
   }
 
   update(spot: Placement | null, line: Point[]): void {
     const { grid, economy } = this.world;
     const o = this.dummy;
+    this.world.capture.points.forEach((p, i) => this.points[i].paint.color.set(p.known === null ? UNOWNED : TEAM_COLORS[p.known]));
     const counts = new Map<string, number>();
     for (const b of economy.bases.values()) {
       // An enemy building gets its banner once somebody has seen it.

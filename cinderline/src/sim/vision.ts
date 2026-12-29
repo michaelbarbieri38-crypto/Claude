@@ -58,7 +58,7 @@ export class Vision {
   }
 
   private look(team: number): void {
-    const { grid, units, economy, engineering, tactics } = this.world;
+    const { grid, units, economy, engineering, tactics, capture } = this.world;
     const seen = this.seen[team];
     seen.fill(0);
     const { obstacles, terrain, smokes } = grid.layers;
@@ -87,6 +87,8 @@ export class Vision {
         if (b.team === team) this.cast(seen, { x: b.x + b.w / 2, y: b.y + b.h / 2 }, tactics.vision.baseSight, 0, b);
       }
     }
+    const towers = capture.points.filter((p) => p.kind === 'tower' && p.owner === team);
+    for (const p of towers) this.overhead(seen, p, capture.def.towerSight);
     const spotted = this.spotted[team];
     spotted.clear();
     for (const e of units.values()) {
@@ -94,7 +96,8 @@ export class Vision {
       const near = (at: Point, far: number) => Math.hypot(e.x - at.x, e.y - at.y) <= far;
       if (
         [...units.values()].some((u) => u.team === team && !u.down && near(u, u.def.sight)) ||
-        [...economy.bases.values()].some((b) => b.team === team && near({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, tactics.vision.baseSight))
+        [...economy.bases.values()].some((b) => b.team === team && near({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, tactics.vision.baseSight)) ||
+        towers.some((p) => near(p, capture.def.towerSight))
       ) spotted.add(e.id);
     }
     if (team === 0) {

@@ -84,6 +84,11 @@ return; with no stocked pad they wait at your HQ. Only **Missile teams** and
 Hard once it has money to spare; Easy only defends itself. Numbers are in
 `data/units.json` and `data/weapons.json`.
 
+**Capture points: done.** Two fuel stations and a radio tower stand on the map.
+Keep soldiers inside a ring for 8 seconds to take one. A station adds fuel; the
+tower lets you see far around it. Enemy soldiers in the ring stop the count.
+Numbers are in `data/capture.json`.
+
 Next: bombers and transports, then 6 factions, 7 balance and polish.
 
 Ideas for later milestones are listed in

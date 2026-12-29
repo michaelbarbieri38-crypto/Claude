@@ -64,6 +64,11 @@
     { "kind": "alloy", "x": 34, "y": 10 },
     { "kind": "fuel",  "x": 85, "y": 33 }
   ],
+  "points": [
+    { "kind": "fuel",  "x": 10, "y": 55 },
+    { "kind": "fuel",  "x": 86, "y": 39 },
+    { "kind": "tower", "x": 45, "y": 50 }
+  ],
   "spawns": [
     { "unit": "rifle_squad", "x": 18, "y": 82 },
     { "unit": "rifle_squad", "x": 24, "y": 84 },

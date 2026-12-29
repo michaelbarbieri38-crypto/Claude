@@ -18,6 +18,8 @@ interface Target {
   /** A squad to hunt, a base to knock down, or just a place to look at. */
   squad?: number;
   base?: number;
+  /** A capture point to stand on. */
+  point?: number;
   at: Point;
 }
 
@@ -55,7 +57,7 @@ const ARMY = [
   { type: 'scout_car', share: 0.15, vsArmour: 0 },
   { type: 'recon_team', share: 0.1, vsArmour: 0 },
 ];
-const VALUE: Record<string, number> = { truck: 30, pump: 22, mine: 22, cache: 16, pad: 24, turret: 6 };
+const VALUE: Record<string, number> = { truck: 30, pump: 22, mine: 22, cache: 16, pad: 24, turret: 6, point: 18 };
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -68,6 +70,10 @@ export class Commander {
   seenAir = false;
   private droneLeg = 0;
   private nextGunship = 0;
+  /** Who it believes holds each capture point. */
+  readonly owners = new Map<number, number>();
+  /** Squads sent to take a point, by point. */
+  private captors = new Map<number, number>();
   private nextThink = 0;
   private nextWave: number;
   private scout: number | null = null;
@@ -94,6 +100,7 @@ export class Commander {
     const alarmed = this.defend();
     this.spend();
     this.reconnoitre();
+    this.hold();
     this.campaign();
     this.posts(alarmed);
     this.fly();
@@ -117,6 +124,12 @@ export class Commander {
       if (seen.has(id)) continue;
       // Looked where they were and found nothing, or too long ago to mean much.
       if (world.vision.tile(this.team, s.at) || world.tick - s.tick > MEMORY * TICK_RATE) this.squads.delete(id);
+    }
+    for (const p of world.capture.points) {
+      if (p.owner === this.team || world.vision.tile(this.team, p)) {
+        if (p.owner === null) this.owners.delete(p.id);
+        else this.owners.set(p.id, p.owner);
+      }
     }
     for (const b of world.economy.bases.values()) {
       if (b.team === this.foe && this.sighted(b)) this.bases.set(b.id, { kind: b.kind, at: centreOf(b) });
@@ -374,6 +387,36 @@ export class Commander {
     return false;
   }
 
+  private holding(id: number): boolean {
+    return [...this.captors.values()].includes(id);
+  }
+
+  /** Sends a few squads to the points on its half and in the middle that are not its own. */
+  private hold(): void {
+    const { world, profile } = this;
+    const home = centreOf(world.economy.hq(this.team)!);
+    const theirs = world.economy.hq(this.foe);
+    for (const [point, id] of this.captors) {
+      const s = world.squads.get(id);
+      if (!s || !this.fit(s) || this.wave?.squads.includes(id) || this.owners.get(point) === this.team) this.captors.delete(point);
+    }
+    const wanted = world.capture.points
+      .filter((p) => this.owners.get(p.id) !== this.team && (!theirs || dist(p, home) < dist(p, centreOf(theirs)) + 12))
+      .sort((a, b) => dist(a, home) - dist(b, home));
+    for (const p of wanted) {
+      let squad = world.squads.get(this.captors.get(p.id) ?? -1);
+      if (!squad) {
+        if (this.captors.size >= profile.captors) continue;
+        squad = this.armed()
+          .filter((s) => s.def.kind === 'infantry' && this.fit(s) && s.attack === null && s.id !== this.scout && !this.holding(s.id) && !this.wave?.squads.includes(s.id))
+          .sort((a, b) => dist(world.squadCentre(a.id), p) - dist(world.squadCentre(b.id), p))[0];
+        if (!squad) continue;
+        this.captors.set(p.id, squad.id);
+      }
+      if (squad.attack === null) this.send(squad, p);
+    }
+  }
+
   /** Keeps one scout walking a round of the places the enemy is likely to use. */
   private reconnoitre(): void {
     const { world } = this;
@@ -405,7 +448,7 @@ export class Commander {
     const { world, profile } = this;
     if (!this.wave) {
       if (world.tick < this.nextWave) return;
-      const ready = this.armed().filter((s) => this.fit(s) && s.id !== this.scout && s.type !== 'recon_team' && s.type !== 'engineer_squad');
+      const ready = this.armed().filter((s) => this.fit(s) && s.id !== this.scout && !this.holding(s.id) && s.type !== 'recon_team' && s.type !== 'engineer_squad');
       const size = profile.firstWaveSquads + profile.waveGrowth * this.wavesSent;
       const spare = ready.length - (this.wavesSent ? profile.guardSquads : 0);
       if (spare < Math.min(size, 2)) return;
@@ -458,8 +501,10 @@ export class Commander {
     const t = wave.target!;
     if (t.squad !== undefined) return !this.squads.has(t.squad);
     if (t.base !== undefined && !world.economy.bases.has(t.base)) return true;
+    // A point is done when it is taken; until then whoever is there stays put.
+    if (t.point !== undefined && this.owners.get(t.point) === this.team) return true;
     const arrived = wave.squads.some((id) => world.squads.has(id) && dist(world.squadCentre(id), t.at) < 6);
-    if (t.base !== undefined) return world.tick - wave.chosen > 30 * TICK_RATE && !arrived;
+    if (t.base !== undefined || t.point !== undefined) return world.tick - wave.chosen > 30 * TICK_RATE && !arrived;
     return arrived;
   }
 
@@ -504,6 +549,13 @@ export class Commander {
     for (const [id, b] of this.bases) {
       if (b.kind === 'hq' || !breakers || !world.economy.bases.has(id)) continue;
       options.push({ target: { base: id, at: b.at }, cost: dist(from, b.at) + guarded(b.at) / 10 - VALUE[b.kind] });
+    }
+    // Points the other side holds, or that nobody has taken, if it brought anyone who can.
+    const onFoot = wave.squads.some((id) => world.squads.get(id)?.def.kind === 'infantry');
+    for (const p of onFoot ? world.capture.points : []) {
+      if (this.owners.get(p.id) === this.team) continue;
+      const value = this.owners.get(p.id) === this.foe ? VALUE.point : VALUE.point / 2;
+      options.push({ target: { point: p.id, at: { x: p.x, y: p.y } }, cost: dist(from, p) + guarded(p) / 10 - value });
     }
     const reachable = options.filter((o) => this.reaches(from, o.target.at)).sort((a, b) => a.cost - b.cost);
     if (reachable.length) return reachable[0].target;
@@ -563,7 +615,7 @@ export class Commander {
     const { world } = this;
     const post = this.rally();
     for (const s of this.armed()) {
-      if (this.wave?.squads.includes(s.id) || s.id === this.scout || s.broken || s.attack !== null) continue;
+      if (this.wave?.squads.includes(s.id) || s.id === this.scout || this.holding(s.id) || s.broken || s.attack !== null) continue;
       const units = world.squadUnits(s.id);
       if (units.some((u) => u.goal || u.fireAt)) continue;
       // Empty magazines and tanks are filled back home.

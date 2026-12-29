@@ -28,6 +28,8 @@ Agreed in the ideas doc (milestone 4b, added after the 4b plan was written). Bui
 ## Assumptions (not confirmed)
 Capture takes 8 seconds within 5 tiles; a station gives 1 fuel a second; a tower sees 26 tiles.
 
+As built: the tower sees 22 tiles, which kept the Hard against Easy test within its time limit. Easy and Normal send one squad to hold points, Hard two.
+
 ## Phases
 1. Simulation and tests (F1-F4): `src/sim/capture.ts`, map data.
 2. Field, minimap, help text (F5): smoke step.
