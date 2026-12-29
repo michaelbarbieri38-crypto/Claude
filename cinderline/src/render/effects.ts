@@ -1,65 +1,84 @@
 import * as THREE from 'three';
 import type { Grid } from '../sim/grid';
+import { makeRng } from '../sim/rng';
 import type { GameEvent } from '../sim/world';
 import { groundY } from './terrainView';
 
 const MAX_TRACERS = 400;
+const MAX_BURSTS = 384;
+const MAX_SCORCHES = 120;
 
 interface Burst {
-  mesh: THREE.Mesh;
+  x: number;
+  y: number;
+  z: number;
   age: number;
   life: number;
   size: number;
+  rise: number;
+  color: THREE.Color;
 }
 
-/** Tracers, blasts and scorch marks, driven by the simulation's event list. */
+/**
+ * Tracers, blasts, dust and scorch marks, driven by the simulation's event list.
+ * Each kind is one instanced mesh, so a big firefight costs no extra draw calls.
+ */
 export class Effects {
   readonly group = new THREE.Group();
   private tracers: { a: THREE.Vector3; b: THREE.Vector3; age: number }[] = [];
   private lines: THREE.LineSegments;
   private bursts: Burst[] = [];
-  private scorches: THREE.Mesh[] = [];
-  private sphere = new THREE.IcosahedronGeometry(1, 0);
-  private disc = new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2);
+  private puffs: THREE.InstancedMesh;
+  private scorches: THREE.InstancedMesh;
+  private scorched = 0;
+  private dummy = new THREE.Object3D();
+  private rng = makeRng(3);
 
   constructor(private grid: Grid) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_TRACERS * 6), 3));
     this.lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#fff2a8' }));
-    this.lines.frustumCulled = false;
-    this.group.add(this.lines);
+    this.puffs = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 0),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false }),
+      MAX_BURSTS,
+    );
+    this.scorches = new THREE.InstancedMesh(
+      new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#15120f', transparent: true, opacity: 0.55, depthWrite: false }),
+      MAX_SCORCHES,
+    );
+    // Colours are set up front so the shader is built before the first shot.
+    for (let i = 0; i < MAX_BURSTS; i++) this.puffs.setColorAt(i, new THREE.Color('#ffffff'));
+    this.puffs.count = 0;
+    this.scorches.count = 0;
+    for (const o of [this.lines, this.puffs, this.scorches]) {
+      o.frustumCulled = false;
+      this.group.add(o);
+    }
   }
 
-  private burst(x: number, y: number, z: number, size: number, life: number, color: string): void {
-    const mesh = new THREE.Mesh(this.sphere, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
-    mesh.position.set(x, y, z);
-    this.group.add(mesh);
-    this.bursts.push({ mesh, age: 0, life, size });
+  private burst(x: number, y: number, z: number, size: number, life: number, color: string, rise = 0): void {
+    if (this.bursts.length >= MAX_BURSTS) this.bursts.shift();
+    this.bursts.push({ x, y, z, size, life, rise, age: 0, color: new THREE.Color(color) });
   }
 
   private scorch(x: number, z: number, size: number): void {
-    const mesh = new THREE.Mesh(
-      this.disc,
-      new THREE.MeshBasicMaterial({ color: '#15120f', transparent: true, opacity: 0.55, depthWrite: false }),
-    );
-    mesh.position.set(x, groundY(this.grid, x, z) + 0.03, z);
-    mesh.scale.setScalar(size);
-    this.group.add(mesh);
-    this.scorches.push(mesh);
-    if (this.scorches.length > 120) this.remove(this.scorches.shift()!);
-  }
-
-  private remove(mesh: THREE.Mesh): void {
-    this.group.remove(mesh);
-    (mesh.material as THREE.Material).dispose();
+    const o = this.dummy;
+    o.position.set(x, groundY(this.grid, x, z) + 0.03, z);
+    o.scale.setScalar(size);
+    o.updateMatrix();
+    this.scorches.setMatrixAt(this.scorched++ % MAX_SCORCHES, o.matrix);
+    this.scorches.count = Math.min(this.scorched, MAX_SCORCHES);
+    this.scorches.instanceMatrix.needsUpdate = true;
   }
 
   clear(): void {
-    for (const b of this.bursts) this.remove(b.mesh);
-    for (const s of this.scorches) this.remove(s);
     this.bursts = [];
-    this.scorches = [];
     this.tracers = [];
+    this.scorched = 0;
+    this.scorches.count = 0;
+    this.puffs.count = 0;
   }
 
   update(events: GameEvent[], dt: number): void {
@@ -72,6 +91,17 @@ export class Effects {
         if (e.heavy) {
           this.burst(b.x, b.y, b.z, Math.max(0.8, e.splash), 0.35, '#ff8a2a');
           this.scorch(e.to.x, e.to.y, 0.6);
+        }
+      } else if (e.type === 'collapse') {
+        // Dust for masonry, spray for a bridge going into the river.
+        const bridge = e.kind === 'bridge';
+        const step = Math.max(1, Math.floor(e.tiles.length / 14));
+        for (let i = 0; i < e.tiles.length; i += step) {
+          const t = e.tiles[i];
+          const x = t.x + this.rng() - 0.5;
+          const z = t.y + this.rng() - 0.5;
+          const y = bridge ? -0.2 : groundY(this.grid, t.x, t.y) + 0.4;
+          this.burst(x, y, z, 0.8 + this.rng() * 0.7, 1 + this.rng() * 0.8, bridge ? '#cfe8ff' : '#a89a86', 0.8);
         }
       } else {
         const y = groundY(this.grid, e.at.x, e.at.y);
@@ -99,16 +129,19 @@ export class Effects {
     pos.needsUpdate = true;
     this.lines.geometry.setDrawRange(0, n);
 
-    this.bursts = this.bursts.filter((b) => {
-      b.age += dt;
+    const o = this.dummy;
+    this.bursts = this.bursts.filter((b) => (b.age += dt) < b.life);
+    this.bursts.forEach((b, i) => {
       const t = b.age / b.life;
-      if (t >= 1) {
-        this.remove(b.mesh);
-        return false;
-      }
-      b.mesh.scale.setScalar(b.size * (0.4 + 0.6 * t));
-      (b.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - t;
-      return true;
+      o.position.set(b.x, b.y + b.rise * t, b.z);
+      // Swells, then shrinks away over the last third.
+      o.scale.setScalar(b.size * (0.4 + 0.6 * t) * Math.min(1, (1 - t) * 3));
+      o.updateMatrix();
+      this.puffs.setMatrixAt(i, o.matrix);
+      this.puffs.setColorAt(i, b.color);
     });
+    this.puffs.count = this.bursts.length;
+    this.puffs.instanceMatrix.needsUpdate = true;
+    this.puffs.instanceColor!.needsUpdate = true;
   }
 }

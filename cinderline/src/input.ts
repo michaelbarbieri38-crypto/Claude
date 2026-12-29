@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CameraRig } from './render/cameraRig';
+import { groundY } from './render/terrainView';
 import type { UnitView } from './render/unitView';
 import type { World } from './sim/world';
 
@@ -12,6 +13,8 @@ export interface GameControls {
 const EDGE = 6;
 const TAP_SLOP = 10;
 const DOUBLE_TAP_MS = 320;
+/** How tall each obstacle is drawn, so clicking its face picks it and not the ground behind. */
+const HEIGHT = { none: 0, building: 2.15, wall: 0.7, rock: 0.6 };
 
 export class Input {
   readonly selected = new Set<number>();
@@ -26,6 +29,8 @@ export class Input {
   private lastTap = { time: 0, squad: -1 };
   /** Touch only: the next drag draws a selection box instead of panning. */
   boxMode = false;
+  /** The next click or tap chooses a spot to shell. */
+  aiming = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -89,14 +94,18 @@ export class Input {
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) controls.togglePause();
-    } else if (e.code === 'KeyX') this.world.orderStop([...this.selected]);
+    } else if (e.code === 'KeyG') this.toggleAim();
+    else if (e.code === 'KeyX') this.world.orderStop([...this.selected]);
     else if (e.code === 'KeyQ') this.rig.rotate(-1);
     else if (e.code === 'KeyE') this.rig.rotate(1);
     else if (e.code === 'KeyF') this.focusSelection();
     else if (e.code === 'KeyH') controls.toggleHelp();
     else if (e.code === 'Minus') controls.changeSpeed(-1);
     else if (e.code === 'Equal') controls.changeSpeed(1);
-    else if (e.code === 'Escape') this.selected.clear();
+    else if (e.code === 'Escape') {
+      if (this.aiming) this.setAim(false);
+      else this.selected.clear();
+    }
     else this.keys.add(e.code);
   }
 
@@ -109,9 +118,54 @@ export class Input {
     this.select([...this.world.squads.keys()]);
   }
 
+  /** Whether anything selected can damage the battlefield. */
+  canFire(): boolean {
+    return [...this.selected].some((id) => this.world.canShellSquad(id));
+  }
+
+  toggleAim(): void {
+    this.setAim(!this.aiming && this.canFire());
+  }
+
+  private setAim(on: boolean): void {
+    this.aiming = on;
+    this.canvas.style.cursor = on ? 'crosshair' : '';
+  }
+
+  /** The tile under the pointer, counting the height of whatever stands on it. */
+  private pick(clientX: number, clientY: number): { x: number; y: number } | null {
+    this.cast(clientX, clientY);
+    const { origin, direction } = this.ray.ray;
+    const { grid } = this.world;
+    const p = new THREE.Vector3();
+    // Walk down the view ray from above the tallest roof until it meets something.
+    for (let t = Math.max(0, (8 - origin.y) / direction.y); ; t += 0.05) {
+      p.copy(direction).multiplyScalar(t).add(origin);
+      if (p.y < -1) return null;
+      const x = Math.floor(p.x);
+      const y = Math.floor(p.z);
+      if (grid.inBounds(x, y) && p.y <= groundY(grid, p.x, p.z) + HEIGHT[grid.obstacle(x, y)]) return { x: p.x, y: p.z };
+    }
+  }
+
+  private cast(clientX: number, clientY: number): void {
+    const r = this.canvas.getBoundingClientRect();
+    this.ray.setFromCamera(
+      new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2),
+      this.rig.camera,
+    );
+  }
+
+  private fireAt(clientX: number, clientY: number): void {
+    const spot = this.pick(clientX, clientY);
+    if (spot) this.world.orderFireAt([...this.selected], spot);
+    this.setAim(false);
+  }
+
   /** Forgets squads that no longer exist. */
   prune(): void {
     for (const id of this.selected) if (!this.world.squads.has(id)) this.selected.delete(id);
+    if (this.aiming && !this.canFire()) this.setAim(false);
   }
 
   focusSelection(): void {
@@ -158,11 +212,7 @@ export class Input {
   private orderTo(clientX: number, clientY: number, reach = 10): void {
     const enemy = this.squadAt(clientX, clientY, 1, reach);
     if (enemy !== null) return this.world.orderAttack([...this.selected], enemy);
-    const r = this.canvas.getBoundingClientRect();
-    this.ray.setFromCamera(
-      new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2),
-      this.rig.camera,
-    );
+    this.cast(clientX, clientY);
     const hit = this.ray.intersectObject(this.ground, true)[0];
     if (hit) this.world.orderMove([...this.selected], { x: hit.point.x, y: hit.point.z });
   }
@@ -172,6 +222,9 @@ export class Input {
     if (e.button === 1) {
       e.preventDefault();
       this.middle = true;
+    } else if (this.aiming && (e.button === 0 || e.button === 2)) {
+      if (e.button === 0) this.fireAt(e.clientX, e.clientY);
+      else this.setAim(false);
     } else if (e.button === 0) {
       this.dragStart = { x: e.clientX, y: e.clientY };
       this.canvas.setPointerCapture(e.pointerId);
@@ -222,7 +275,7 @@ export class Input {
     this.mouse = null;
     if (this.touches.size === 1) {
       this.tap = { x: e.clientX, y: e.clientY };
-      if (this.boxMode) this.dragStart = this.tap;
+      if (this.boxMode && !this.aiming) this.dragStart = this.tap;
     } else {
       // A second finger turns the gesture into pan and zoom.
       this.tap = null;
@@ -267,6 +320,7 @@ export class Input {
       return;
     }
     if (!tap) return;
+    if (this.aiming) return this.fireAt(tap.x, tap.y);
     const id = this.squadAt(tap.x, tap.y, 0, 26);
     if (id === null) {
       if (this.selected.size) this.orderTo(tap.x, tap.y, 24);

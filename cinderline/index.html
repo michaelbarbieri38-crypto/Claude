@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Cinderline</title>
+    <meta name="claude:search" content="Cinderline is an early build of an original isometric real-time strategy game in the browser. Command squads and vehicles by mouse or touch across a river map that falls apart as you fight: buildings collapse into rubble, bridges drop and forests burn." />
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -20,19 +21,27 @@
         <dt>Select</dt><dd>Click or drag a box. Shift adds. Double-click: all of that type.</dd>
         <dt>Move</dt><dd>Right-click the ground or minimap.</dd>
         <dt>Attack</dt><dd>Right-click an enemy. Soldiers also fire on their own when standing still.</dd>
+        <dt>Fire at</dt><dd>G, then click a spot: tanks and rocket teams shell it. A building, wall or bridge is shelled until it falls. Right-click or Esc cancels.</dd>
         <dt>Stop</dt><dd>X</dd>
         <dt>Camera</dt><dd>WASD / arrows / screen edge / middle-drag to pan, wheel to zoom, Q and E to rotate, F to find selection.</dd>
         <dt>Groups</dt><dd>Ctrl or Alt + 1–9 to set, 1–9 to recall.</dd>
         <dt>Time</dt><dd>Space pauses (orders still work), − and = change speed.</dd>
+        <dt>Speed</dt><dd>P shows the frame rate.</dd>
       </dl>
       <dl class="touch-only">
         <dt>Select</dt><dd>Tap a squad. Double-tap: all of that type. Tap Box, then drag, to take several.</dd>
         <dt>Move</dt><dd>With squads selected, tap the ground.</dd>
         <dt>Attack</dt><dd>Tap an enemy. Soldiers also fire on their own when standing still.</dd>
-        <dt>Camera</dt><dd>Drag to pan, pinch to zoom, ⟲ ⟳ to rotate, tap the minimap to jump.</dd>
+        <dt>Fire at</dt><dd>With a tank or rocket team selected, tap Fire, then a spot. A building, wall or bridge is shelled until it falls.</dd>
+        <dt>Camera</dt><dd>Drag to pan, pinch to zoom, ⟳ to rotate, tap the minimap to jump.</dd>
         <dt>Time</dt><dd>⏸ pauses (orders still work).</dd>
       </dl>
+      <div class="tools">
+        <button type="button" id="perf-toggle" aria-pressed="false">Frame rate</button>
+        <button type="button" id="stress">Stress test</button>
+      </div>
     </aside>
+    <output id="perf" hidden></output>
     <div id="hud">
       <footer id="squads"></footer>
       <nav id="toolbar" aria-label="Commands">
@@ -40,8 +49,8 @@
         <button type="button" id="t-box" aria-pressed="false">Box</button>
         <button type="button" id="t-none">None</button>
         <button type="button" id="t-stop">Stop</button>
-        <button type="button" id="t-left" aria-label="Rotate left">⟲</button>
-        <button type="button" id="t-right" aria-label="Rotate right">⟳</button>
+        <button type="button" id="t-fire" aria-pressed="false" disabled>Fire</button>
+        <button type="button" id="t-rotate" aria-label="Rotate view">⟳</button>
         <button type="button" id="t-pause" aria-label="Pause">⏸</button>
         <button type="button" id="t-speed" aria-label="Game speed">1×</button>
       </nav>

@@ -42,7 +42,7 @@ export class Minimap {
     for (let y = 0; y < g.height; y++) {
       for (let x = 0; x < g.width; x++) {
         const o = g.obstacle(x, y);
-        ctx.fillStyle = o === 'none' ? g.table[g.terrain(x, y)].color : obstacle[o];
+        ctx.fillStyle = g.burning(x, y) ? '#ff7a1f' : o === 'none' ? g.table[g.terrain(x, y)].color : obstacle[o];
         ctx.fillRect(x, y, 1, 1);
       }
     }

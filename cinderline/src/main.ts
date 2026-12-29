@@ -6,11 +6,14 @@ import weaponsJson from '../data/weapons.json';
 import { Input } from './input';
 import { CameraRig } from './render/cameraRig';
 import { Effects } from './render/effects';
+import { FireView } from './render/fire';
 import { skyEnvironment } from './render/materials';
+import { QUALITY_LEVELS, QualityGovernor } from './render/quality';
 import { buildTerrain } from './render/terrainView';
 import { UnitView } from './render/unitView';
 import { PINNED, SUPPRESSED } from './sim/combat';
 import { parseMap, parseTerrain, parseUnits, parseWeapons } from './sim/data';
+import { musterStress } from './sim/stress';
 import { DT, World } from './sim/world';
 import { Minimap } from './ui/minimap';
 import { StatusOverlay } from './ui/status';
@@ -45,7 +48,8 @@ scene.add(sun, sun.target);
 const terrain = buildTerrain(world.grid);
 const unitView = new UnitView(world);
 const effects = new Effects(world.grid);
-scene.add(terrain.group, unitView.group, effects.group);
+const fire = new FireView(world);
+scene.add(terrain.group, unitView.group, effects.group, fire.group);
 
 const rig = new CameraRig(map.width, map.height);
 rig.moveTo(24, 80);
@@ -67,7 +71,7 @@ window.addEventListener('pointerdown', (e) => {
 }, true);
 const toggleHelp = () => (help.hidden = !help.hidden);
 $('help-toggle').addEventListener('click', toggleHelp);
-$('mapname').textContent = `${map.name} · milestone 2: combat`;
+$('mapname').textContent = `${map.name} · milestone 3: destruction`;
 
 const input = new Input(canvas, $('box'), world, rig, unitView, terrain.ground, {
   togglePause: () => (paused = !paused),
@@ -83,22 +87,63 @@ press('t-all', () => input.selectAll());
 press('t-box', () => (input.boxMode = !input.boxMode));
 press('t-none', () => input.selected.clear());
 press('t-stop', () => world.orderStop([...input.selected]));
-press('t-left', () => rig.rotate(-1));
-press('t-right', () => rig.rotate(1));
+press('t-fire', () => input.toggleAim());
+press('t-rotate', () => rig.rotate(1));
 press('t-pause', () => (paused = !paused));
 press('t-speed', () => (speedIndex = (speedIndex + 1) % SPEEDS.length));
 
 const status = new StatusOverlay($<HTMLCanvasElement>('status'), world, rig, unitView);
 const result = $('result');
-press('again', () => {
-  world.reset();
+let stress = false;
+function restart(): void {
+  world.reset(stress ? () => musterStress(world) : undefined);
   effects.clear();
   unitView.reset();
   input.selected.clear();
-  rig.moveTo(24, 80);
+  rig.moveTo(24, stress ? 66 : 80);
   paused = false;
   result.hidden = true;
+}
+press('again', restart);
+press('stress', () => {
+  stress = !stress;
+  $('stress').textContent = stress ? 'Normal battle' : 'Stress test';
+  restart();
 });
+
+const perf = $<HTMLOutputElement>('perf');
+function togglePerf(): void {
+  perf.hidden = !perf.hidden;
+  $('perf-toggle').setAttribute('aria-pressed', String(!perf.hidden));
+}
+press('perf-toggle', togglePerf);
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey) togglePerf();
+});
+
+const governor = new QualityGovernor();
+function applyQuality(): void {
+  const q = QUALITY_LEVELS[governor.level];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
+  sun.castShadow = q.shadows;
+  resize();
+}
+let frames = 0;
+let worst = 0;
+let sampled = performance.now();
+/** Frame rate, the slowest frame and draw calls over the last half second. */
+function measure(ms: number, now: number): void {
+  if (governor.push(ms, now / 1000, document.hidden)) applyQuality();
+  frames++;
+  worst = Math.max(worst, ms);
+  if (now - sampled < 500) return;
+  if (!perf.hidden) {
+    perf.textContent = `${Math.round((frames * 1000) / (now - sampled))} fps · worst ${Math.round(worst)} ms · ${renderer.info.render.calls} draws · quality ${governor.level}`;
+  }
+  frames = 0;
+  worst = 0;
+  sampled = now;
+}
 
 const squadsEl = $('squads');
 const clock = $('clock');
@@ -107,6 +152,8 @@ function updateHud(): void {
   const seconds = Math.floor(world.tick * DT);
   clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · ${SPEEDS[speedIndex]}×${paused ? ' · PAUSED' : ''}`;
   $('t-box').setAttribute('aria-pressed', String(input.boxMode));
+  $('t-fire').setAttribute('aria-pressed', String(input.aiming));
+  $<HTMLButtonElement>('t-fire').disabled = !input.canFire();
   $('t-pause').setAttribute('aria-pressed', String(paused));
   $('t-speed').textContent = `${SPEEDS[speedIndex]}×`;
   const rows = [...input.selected].map((id) => {
@@ -118,6 +165,7 @@ function updateHud(): void {
       : able.some((u) => u.suppression >= PINNED) ? 'pinned'
       : able.some((u) => u.rescue) ? 'rescuing'
       : able.some((u) => u.suppression >= SUPPRESSED) ? 'under fire'
+      : able.some((u) => u.fireAt) ? 'shelling'
       : able.some((u) => u.targetId !== null) ? 'firing'
       : able.some((u) => u.goal) ? 'moving' : 'holding';
     const strength = s.def.squadSize > 1 ? `${able.length}/${s.def.squadSize}` : `${Math.ceil((100 * units[0].hp) / s.def.health)}%`;
@@ -150,6 +198,7 @@ resize();
 let last = performance.now();
 let pending = 0;
 renderer.setAnimationLoop((now: number) => {
+  measure(now - last, now);
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   if (!paused) pending += dt * SPEEDS[speedIndex];
@@ -163,11 +212,12 @@ renderer.setAnimationLoop((now: number) => {
   unitView.update(pending / DT, dt, input.selected);
   terrain.update(dt);
   effects.update(world.events, paused ? 0 : dt * SPEEDS[speedIndex]);
+  fire.update(paused ? 0 : dt);
   renderer.render(scene, rig.camera);
   status.draw(pending / DT, input.selected);
   const outcome = world.outcome();
   if (outcome && result.hidden) {
-    $('result-title').textContent = outcome === 'won' ? 'VICTORY' : 'DEFEAT';
+    $('result-title').textContent = outcome === 'won' ? 'VICTORY' : outcome === 'lost' ? 'DEFEAT' : 'DRAW';
     result.hidden = false;
   }
   minimap.draw(input.selected);
@@ -177,7 +227,7 @@ renderer.setAnimationLoop((now: number) => {
 // Handle for the browser smoke test and for poking around in the console.
 declare global {
   interface Window {
-    game: { world: World; rig: CameraRig; input: Input };
+    game: { world: World; rig: CameraRig; input: Input; renderer: THREE.WebGLRenderer };
   }
 }
-window.game = { world, rig, input };
+window.game = { world, rig, input, renderer };

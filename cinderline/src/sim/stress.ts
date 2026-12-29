@@ -1,6 +1,6 @@
-/** A design-size battle: 100 soldiers and 20 vehicles a side. */
 import type { World } from './world';
 
+/** A design-size battle: 100 soldiers and 20 vehicles a side. */
 export function fillStress(w: World): void {
   for (const team of [0, 1]) {
     let soldiers = 0;
@@ -20,4 +20,10 @@ export function marchStress(w: World): void {
     const ids = [...w.squads.values()].filter((s) => s.team === team).map((s) => s.id);
     w.orderMove(ids, { x: 48, y: team ? 70 : 24 });
   }
+}
+
+/** The stress battle as played: the enemy sets out after a few seconds. */
+export function musterStress(w: World): void {
+  fillStress(w);
+  for (const s of w.squads.values()) if (s.team === 1) s.attackAfter = 3;
 }

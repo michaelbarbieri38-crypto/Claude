@@ -39,6 +39,12 @@ body.touch #toolbar { display: flex !important; }
 #toolbar button { flex: 1; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 14px;
   background: rgb(35 44 56 / 0.94); }
 #toolbar button[aria-pressed='true'] { background: #1f5c41; }
+#toolbar button:disabled { opacity: 0.4; cursor: default; }
+#help .tools { display: flex; gap: 6px; margin-top: 10px; }
+#help .tools button { min-height: 40px; }
+#perf { position: fixed; top: calc(44px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 1;
+  padding: 3px 8px; white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums;
+  background: rgb(14 18 24 / 0.85); border-radius: 4px; pointer-events: none; }
 #minimap { position: fixed; right: calc(12px + var(--safe-r)); bottom: calc(12px + var(--safe-b));
   width: 192px; height: 192px; border: 1px solid #3b4a5c; background: #000; cursor: crosshair;
   touch-action: none; }
@@ -46,6 +52,7 @@ body.touch #toolbar { display: flex !important; }
 /* Phones: minimap moves up out of the way, cards scroll sideways along the bottom. */
 @media (max-width: 700px), (max-height: 500px) {
   #mapname { display: none; }
+  #perf { left: calc(8px + var(--safe-l)); transform: none; }
   #minimap { bottom: auto; top: calc(46px + var(--safe-t)); right: calc(8px + var(--safe-r));
     width: 112px; height: 112px; }
   #hud { left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); bottom: calc(8px + var(--safe-b)); }

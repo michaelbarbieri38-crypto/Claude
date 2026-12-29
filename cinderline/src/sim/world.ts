@@ -103,8 +103,8 @@ export class World {
     for (const s of this.map.spawns) this.spawn(s.unit, s, s.team ?? 0, s.attackAfter ?? null);
   }
 
-  /** Starts the battle over. */
-  reset(): void {
+  /** Starts the battle over, with the map's own armies unless `muster` fields others. */
+  reset(muster: () => void = () => this.spawnAll()): void {
     this.units.clear();
     this.squads.clear();
     this.pathQueue = [];
@@ -115,7 +115,7 @@ export class World {
     this.grid.copyFrom(this.pristine);
     this.destruction.reset();
     this.rng = makeRng(this.map.seed);
-    this.spawnAll();
+    muster();
   }
 
   /** 'won' or 'lost' once one side has nobody left standing; 'draw' if the two can never meet. */

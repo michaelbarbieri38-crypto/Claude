@@ -7,6 +7,7 @@ npm install
 npm run dev     # play at the address it prints
 npm test        # simulation tests
 npm run smoke   # builds the game and plays it in a headless browser (needs Playwright)
+npm run single  # builds dist/cinderline.html, the one file that gets published
 ```
 
 ## Status
@@ -24,7 +25,18 @@ river; their attack force leaves base after 90 seconds. No fog of war yet.
 On screen: red cross = wounded (the ring is time left), yellow chevron = under
 heavy fire, blue dot = in cover.
 
-Next: 3 destruction, 4 economy and supply, 5 air units, 6 factions and AI
+**Milestone 3, destruction: done.** The map falls apart as you fight.
+
+- Tanks and rocket teams can shell a spot. Buildings and walls collapse into
+  rubble that gives cover; a bridge falls whole, with everyone on it.
+- Heavy hits dig craters (cover) and set forest alight. Fire spreads, hurts
+  soldiers in it, and leaves bare ground.
+- A shallow ford crosses the river; infantry only.
+- If a fallen bridge means nobody can ever reach anybody, it is a draw.
+- **Controls** has a frame-rate readout and a stress test with 100 soldiers and
+  20 vehicles a side. Slow devices get a lower picture quality automatically.
+
+Next: 4 economy and supply, 5 air units, 6 factions and AI
 opponent, 7 balance and polish.
 
 ## Controls
@@ -34,6 +46,8 @@ opponent, 7 balance and polish.
 | Select | Click or drag a box; Shift adds; double-click selects all of a type |
 | Move | Right-click the ground or minimap |
 | Attack | Right-click an enemy (tap it on a touch screen) |
+| Fire at a spot | G then click (**Fire** then tap); right-click or Esc cancels |
+| Frame rate | P |
 | Stop | X |
 | Pan | WASD, arrows, screen edge, middle-drag |
 | Zoom / rotate | Wheel / Q and E |
@@ -48,7 +62,7 @@ On phones and tablets:
 | Select | Tap a squad; double-tap for all of a type; **Box** then drag for several |
 | Move | Tap the ground with squads selected |
 | Pan / zoom | Drag / pinch |
-| Rotate, stop, pause, speed | Buttons along the bottom |
+| Fire, rotate, stop, pause, speed | Buttons along the bottom |
 
 ## Editing the game
 
@@ -57,6 +71,7 @@ On phones and tablets:
 | `data/units.json` | Unit stats (placeholders until the factions arrive) |
 | `data/weapons.json` | Range, damage, rate of fire, accuracy, suppression |
 | `data/terrain.json` | Movement cost and colour per terrain; `null` means impassable |
+| `data/destruction.json` | Structure hit points and how fire behaves |
 | `data/maps/crossing.json` | Map layout, both armies, when enemies attack |
 
 Surface textures (colour, normal, roughness, metalness) are painted by code in

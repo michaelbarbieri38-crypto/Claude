@@ -57,6 +57,83 @@ async function combat(page) {
   assert.equal(await page.evaluate(() => window.game.world.units.size), 49, 'restart restores everyone');
 }
 
+/** Selects the player's tank and returns where the face of the lone building is drawn. */
+function aimAtBuilding(page) {
+  return page.evaluate(() => {
+    const { world, rig, input } = window.game;
+    input.select([...world.squads.values()].filter((s) => s.type === 'battle_tank' && s.team === 0).map((s) => s.id));
+    rig.moveTo(76, 35.5);
+    return input.toScreen(rig.target.clone().set(75.5, 1.2, 35.5));
+  });
+}
+
+const tankAim = () => [...window.game.world.units.values()].find((u) => u.team === 0 && u.def.weapon === 'cannon').fireAt;
+
+/** Fire orders by mouse, then damage of every kind for the screenshots. */
+async function destruction(page) {
+  await page.evaluate(() => window.game.world.reset());
+  for (let turn = 0; turn < 4; turn++) {
+    const face = await aimAtBuilding(page);
+    await page.waitForTimeout(150);
+    await page.keyboard.press('KeyG');
+    await page.mouse.click(face.x, face.y);
+    const aim = await page.evaluate(tankAim);
+    assert.ok(aim && aim.structure >= 0, `rotation ${turn}: clicking a building face targets it`);
+    await page.evaluate(() => window.game.rig.rotate(1));
+    await page.waitForTimeout(600);
+  }
+  await page.keyboard.press('KeyG');
+  await page.keyboard.press('KeyG');
+  assert.equal(await page.evaluate(() => window.game.input.aiming), false, 'G twice stops aiming');
+  await page.keyboard.press('KeyG');
+  await page.evaluate(() => window.game.input.selected.clear());
+  await page.waitForFunction(() => !window.game.input.aiming);
+
+  await page.evaluate(() => {
+    const { world, rig } = window.game;
+    const cannon = { structure: 100, ignite: 1, splash: 1.4 };
+    const hit = (x, y, times = 1) => { for (let i = 0; i < times; i++) world.destruction.hit({ x, y }, cannon); };
+    hit(36.5, 61.5, 4); // A building near the player.
+    hit(26, 48, 6); // The western bridge.
+    for (const [x, y] of [[30, 66], [32, 68], [28, 70], [34, 67], [31, 72]]) hit(x + 0.5, y + 0.5);
+    hit(30.5, 76.5);
+    hit(33.5, 76.5);
+    for (let y = 74; y < 79; y++) for (let x = 46; x < 55; x++) world.destruction.ignite(x, y);
+    rig.moveTo(34, 60);
+    rig.zoomBy(2);
+  });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'e2e/damage.png' });
+  await page.evaluate(() => window.game.rig.moveTo(48, 74));
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'e2e/fire.png' });
+  await page.evaluate(() => window.game.rig.moveTo(45, 50));
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'e2e/ford.png' });
+}
+
+/** The design-size battle on a phone stays within the draw-call budget. */
+async function stress(page, name) {
+  await page.locator('#help-toggle').tap();
+  await page.locator('#perf-toggle').tap();
+  await page.locator('#stress').tap();
+  await page.locator('#help-toggle').tap();
+  assert.ok((await page.evaluate(() => window.game.world.units.size)) > 200, `${name}: stress battle`);
+  await page.evaluate(() => {
+    const { world, rig } = window.game;
+    for (let i = 0; i < 500; i++) world.step();
+    for (let y = 70; y < 80; y++) for (let x = 46; x < 55; x++) world.destruction.ignite(x, y);
+    rig.moveTo(48, 48);
+    rig.zoomBy(20);
+  });
+  await page.waitForTimeout(2500);
+  const draws = await page.evaluate(() => window.game.renderer.info.render.calls);
+  console.log(`${name}: ${draws} draw calls in the stress battle`);
+  assert.ok(draws <= 160, `${name}: ${draws} draw calls`);
+  assert.match(await page.locator('#perf').textContent(), /fps .* draws .* quality/);
+  await page.screenshot({ path: `e2e/${name}-stress.png` });
+}
+
 /** The same game driven only by fingers on an emulated phone. */
 async function phone(url, viewport, name) {
   const context = await browser.newContext({ ...devices['iPhone 13'], viewport });
@@ -137,6 +214,16 @@ async function phone(url, viewport, name) {
   await page.waitForTimeout(100);
   await page.touchscreen.tap(foe.x, foe.y);
   assert.ok(await read(() => [...window.game.world.squads.values()].some((s) => s.team === 0 && s.attack !== null)), `${name}: tap attacks`);
+
+  // The Fire button, then a tap, orders the tank to shell a building.
+  await read(() => { window.game.world.reset(); window.game.input.selected.clear(); window.game.rig.zoomBy(0.5); });
+  await page.waitForFunction(() => document.getElementById('t-fire').disabled);
+  const face = await aimAtBuilding(page);
+  await page.waitForTimeout(300);
+  await page.locator('#t-fire').tap();
+  await page.touchscreen.tap(face.x, face.y);
+  assert.ok((await read(tankAim))?.structure >= 0, `${name}: fire button`);
+  await stress(page, name);
   assert.deepEqual(errors, []);
   await context.close();
 }
@@ -201,6 +288,7 @@ try {
   await page.screenshot({ path: 'e2e/overview.png' });
 
   await combat(page);
+  await destruction(page);
   assert.deepEqual(errors, []);
   await phone(server.resolvedUrls.local[0], { width: 390, height: 664 }, 'portrait');
   await phone(server.resolvedUrls.local[0], { width: 750, height: 342 }, 'landscape');

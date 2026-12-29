@@ -64,6 +64,7 @@ export class UnitView {
   private meshes = new Map<string, THREE.InstancedMesh>();
   private rings: THREE.InstancedMesh;
   private markers: THREE.InstancedMesh;
+  private targets: THREE.InstancedMesh;
   private heights = new Map<number, number>();
   private dummy = new THREE.Object3D();
 
@@ -74,6 +75,9 @@ export class UnitView {
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
     this.rings = new THREE.InstancedMesh(ringGeo, flat('#7dffb0', 0.95), 1024);
     this.markers = new THREE.InstancedMesh(ringGeo, flat('#ffffff', 0.45), 1024);
+    this.targets = new THREE.InstancedMesh(ringGeo, flat('#ff5a3c', 0.95), 256);
+    this.targets.frustumCulled = false;
+    this.group.add(this.targets);
     this.rings.frustumCulled = false;
     this.markers.frustumCulled = false;
     this.group.add(this.rings, this.markers);
@@ -110,6 +114,8 @@ export class UnitView {
     const counts = new Map<string, number>();
     let rings = 0;
     let markers = 0;
+    const aimed = new Set<string>();
+    let targets = 0;
     const o = this.dummy;
     const p = new THREE.Vector3();
     for (const u of this.world.units.values()) {
@@ -143,6 +149,18 @@ export class UnitView {
       o.scale.setScalar(u.def.kind === 'vehicle' ? u.def.radius * 1.35 : 0.36);
       o.updateMatrix();
       this.rings.setMatrixAt(rings++, o.matrix);
+      // Where this unit has been told to shell, drawn once however many guns share it.
+      const aim = u.fireAt;
+      if (aim && targets < 256 && !aimed.has(`${aim.x}:${aim.y}`)) {
+        aimed.add(`${aim.x}:${aim.y}`);
+        const roof = this.world.grid.obstacle(Math.floor(aim.x), Math.floor(aim.y)) === 'building' ? 2.2 : 0.08;
+        o.position.set(aim.x, groundY(this.world.grid, aim.x, aim.y) + roof, aim.y);
+        for (const size of [0.75, 0.3]) {
+          o.scale.setScalar(size);
+          o.updateMatrix();
+          this.targets.setMatrixAt(targets++, o.matrix);
+        }
+      }
       if (u.goal) {
         o.position.set(u.goal.x, groundY(this.world.grid, u.goal.x, u.goal.y) + 0.05, u.goal.y);
         o.scale.setScalar(u.def.kind === 'vehicle' ? 0.6 : 0.2);
@@ -156,6 +174,8 @@ export class UnitView {
     }
     this.rings.count = rings;
     this.markers.count = markers;
+    this.targets.count = targets;
+    this.targets.instanceMatrix.needsUpdate = true;
     this.rings.instanceMatrix.needsUpdate = true;
     this.markers.instanceMatrix.needsUpdate = true;
   }
