@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { coverAt, PINNED, SUPPRESSED } from '../sim/combat';
 import type { Unit, World } from '../sim/world';
+import { pbr } from './materials';
 import { groundY } from './terrainView';
 
 export const TEAM_COLORS = ['#ffb45c', '#b36ae2'];
@@ -81,7 +82,11 @@ export class UnitView {
   private meshFor(key: string, type: string, kind: string, team: number): THREE.InstancedMesh {
     let mesh = this.meshes.get(key);
     if (!mesh) {
-      mesh = new THREE.InstancedMesh(model(type, kind, team), new THREE.MeshLambertMaterial({ vertexColors: true }), 512);
+      mesh = new THREE.InstancedMesh(
+        model(type, kind, team),
+        pbr(kind === 'vehicle' ? 'armour' : 'fabric', '#ffffff', { vertexColors: true }),
+        512,
+      );
       mesh.castShadow = true;
       mesh.frustumCulled = false;
       this.meshes.set(key, mesh);

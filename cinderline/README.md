@@ -59,6 +59,9 @@ On phones and tablets:
 | `data/terrain.json` | Movement cost and colour per terrain; `null` means impassable |
 | `data/maps/crossing.json` | Map layout, both armies, when enemies attack |
 
+Surface textures (colour, normal, roughness, metalness) are painted by code in
+`src/render/surfaces.ts`, so there are no image files to load.
+
 Files are checked on load, so a misspelled stat fails with an error instead of
 being ignored. `src/sim` is the game itself and never touches rendering;
 `src/render` and `src/ui` only read from it.

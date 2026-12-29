@@ -33,7 +33,7 @@ export class Input {
     private world: World,
     private rig: CameraRig,
     private units: UnitView,
-    private ground: THREE.Mesh,
+    private ground: THREE.Object3D,
     controls: GameControls,
   ) {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -163,7 +163,7 @@ export class Input {
       new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2),
       this.rig.camera,
     );
-    const hit = this.ray.intersectObject(this.ground)[0];
+    const hit = this.ray.intersectObject(this.ground, true)[0];
     if (hit) this.world.orderMove([...this.selected], { x: hit.point.x, y: hit.point.z });
   }
 
