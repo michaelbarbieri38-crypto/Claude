@@ -21,6 +21,8 @@ function enemyOnScreen(page) {
 
 /** Normal is the default, the choice is kept, and the enemy acts on its own. */
 async function difficulty(page, name) {
+  await page.reload();
+  await page.waitForFunction(() => window.game?.world.tick > 5);
   const level = () => page.evaluate(() => window.game.world.difficulty);
   assert.equal(await level(), 'normal', `${name}: normal by default`);
   assert.equal(await page.evaluate(() => window.game.world.commanders.length), 1, `${name}: computer opponent`);
@@ -502,6 +504,11 @@ try {
   page.on('console', (m) => m.type() === 'error' && errors.push(`${m.text()} ${m.location().url}`));
   await page.goto(server.resolvedUrls.local[0]);
   await page.waitForFunction(() => window.game?.world.tick > 5);
+  // The scripted steps place things by hand, so the computer opponent stays out of them.
+  await page.evaluate(() => {
+    window.game.world.difficulty = null;
+    window.game.world.reset();
+  });
   const selected = () => page.evaluate(() => window.game.input.selected.size);
   const state = (fn) => page.evaluate(fn);
 
