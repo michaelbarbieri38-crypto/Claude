@@ -40,12 +40,22 @@ scene.add(terrain.group, unitView.group);
 
 const rig = new CameraRig(map.width, map.height);
 rig.moveTo(24, 80);
+// Start closer in on small screens so soldiers stay big enough to tap.
+rig.zoom = Math.max(9, Math.min(14, window.innerHeight / 56));
 
 let paused = false;
 const SPEEDS = [0.5, 1, 2, 3];
 let speedIndex = 1;
 
 const help = $('help');
+if (window.matchMedia('(pointer: coarse)').matches) {
+  document.body.classList.add('touch');
+  help.hidden = true;
+}
+// Laptops with touch screens get the touch buttons the first time they are touched.
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') document.body.classList.add('touch');
+}, true);
 const toggleHelp = () => (help.hidden = !help.hidden);
 $('help-toggle').addEventListener('click', toggleHelp);
 $('mapname').textContent = `${map.name} · milestone 1: movement`;
@@ -59,12 +69,25 @@ const minimap = new Minimap($<HTMLCanvasElement>('minimap'), world, rig, (x, y) 
   world.orderMove([...input.selected], { x, y }),
 );
 
+const press = (id: string, fn: () => void) => $(id).addEventListener('click', fn);
+press('t-all', () => input.select([...world.squads.keys()]));
+press('t-box', () => (input.boxMode = !input.boxMode));
+press('t-none', () => input.selected.clear());
+press('t-stop', () => world.orderStop([...input.selected]));
+press('t-left', () => rig.rotate(-1));
+press('t-right', () => rig.rotate(1));
+press('t-pause', () => (paused = !paused));
+press('t-speed', () => (speedIndex = (speedIndex + 1) % SPEEDS.length));
+
 const squadsEl = $('squads');
 const clock = $('clock');
 let hudKey = '';
 function updateHud(): void {
   const seconds = Math.floor(world.tick * DT);
   clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · ${SPEEDS[speedIndex]}×${paused ? ' · PAUSED' : ''}`;
+  $('t-box').setAttribute('aria-pressed', String(input.boxMode));
+  $('t-pause').setAttribute('aria-pressed', String(paused));
+  $('t-speed').textContent = `${SPEEDS[speedIndex]}×`;
   const rows = [...input.selected].map((id) => {
     const s = world.squads.get(id)!;
     const moving = world.squadUnits(id).some((u) => u.goal);
@@ -88,8 +111,8 @@ function updateHud(): void {
 }
 
 function resize(): void {
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  rig.resize(window.innerWidth, window.innerHeight);
+  renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+  rig.resize(canvas.clientWidth, canvas.clientHeight);
 }
 window.addEventListener('resize', resize);
 resize();

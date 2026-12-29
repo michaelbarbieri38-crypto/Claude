@@ -29,6 +29,15 @@ Next: 2 combat and cover AI, 3 destruction, 4 economy and supply, 5 air units,
 | Control groups | Ctrl or Alt + 1–9 to set, 1–9 to recall |
 | Pause / speed | Space / − and = |
 
+On phones and tablets:
+
+| Action | Touch |
+| --- | --- |
+| Select | Tap a squad; double-tap for all of a type; **Box** then drag for several |
+| Move | Tap the ground with squads selected |
+| Pan / zoom | Drag / pinch |
+| Rotate, stop, pause, speed | Buttons along the bottom |
+
 ## Editing the game
 
 | File | Holds |

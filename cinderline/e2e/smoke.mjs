@@ -4,7 +4,85 @@ import { createRequire } from 'node:module';
 import { build, preview } from 'vite';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
+
+/** The same game driven only by fingers on an emulated phone. */
+async function phone(url, viewport, name) {
+  const context = await browser.newContext({ ...devices['iPhone 13'], viewport });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(url);
+  await page.waitForFunction(() => window.game?.world.tick > 5);
+  const cdp = await context.newCDPSession(page);
+  const touch = (type, points) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const swipe = async (from, to) => {
+    await touch('touchStart', from);
+    for (let i = 1; i <= 6; i++) {
+      await touch('touchMove', from.map(([x, y], k) => [x + ((to[k][0] - x) * i) / 6, y + ((to[k][1] - y) * i) / 6]));
+    }
+    await touch('touchEnd', []);
+  };
+  const read = (fn) => page.evaluate(fn);
+  const selected = () => read(() => window.game.input.selected.size);
+  const camera = () => read(() => ({ x: window.game.rig.target.x, z: window.game.rig.target.z, zoom: window.game.rig.zoom }));
+  const { width: w, height: h } = viewport;
+  await page.screenshot({ path: `e2e/${name}.png` });
+
+  // Every control sits fully on screen, and the buttons are finger sized.
+  for (const sel of ['#toolbar button', '#minimap', '#help-toggle', '#clock']) {
+    for (const el of await page.locator(sel).all()) {
+      const b = await el.boundingBox();
+      assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= w && b.y + b.height <= h, `${name}: ${sel} on screen`);
+      if (sel === '#toolbar button') assert.ok(b.height >= 44 && b.width >= 40, `${name}: ${sel} size`);
+    }
+  }
+
+  // Tap a squad, then tap the ground to send it there.
+  const at = await read(() => {
+    const { world, rig, input } = window.game;
+    const u = [...world.units.values()].find((x) => world.squads.get(x.squadId).type === 'recon_team');
+    rig.moveTo(u.x, u.y);
+    const p = rig.target.clone().set(u.x, 0, u.y);
+    p.y = world.grid.level(Math.floor(u.x), Math.floor(u.y)) * 0.55 + 0.4;
+    return { ...input.toScreen(p), squad: u.squadId };
+  });
+  await page.waitForTimeout(100);
+  await page.touchscreen.tap(at.x, at.y);
+  assert.equal(await selected(), 1, `${name}: tap selects`);
+  await page.touchscreen.tap(w * 0.7, h * 0.4);
+  assert.ok(await read(() => [...window.game.world.units.values()].some((u) => u.goal)), `${name}: tap orders a move`);
+  await page.locator('#t-stop').tap();
+  assert.ok(await read(() => [...window.game.world.units.values()].every((u) => !u.goal)), `${name}: stop`);
+
+  // One finger pans without ordering anyone.
+  let before = await camera();
+  await swipe([[w * 0.5, h * 0.5]], [[w * 0.3, h * 0.4]]);
+  let after = await camera();
+  assert.ok(Math.hypot(after.x - before.x, after.z - before.z) > 2, `${name}: drag pans`);
+  assert.ok(await read(() => [...window.game.world.units.values()].every((u) => !u.goal)), `${name}: drag is not a tap`);
+
+  // Pinching in zooms out.
+  before = await camera();
+  await swipe([[w * 0.2, h * 0.45], [w * 0.8, h * 0.45]], [[w * 0.4, h * 0.45], [w * 0.6, h * 0.45]]);
+  after = await camera();
+  assert.ok(after.zoom > before.zoom * 1.3, `${name}: pinch zooms`);
+
+  // Box mode: drag across the battlefield to take several squads.
+  await page.locator('#t-none').tap();
+  await read(() => window.game.rig.moveTo(24, 83));
+  await read(() => window.game.rig.zoomBy(2));
+  await page.waitForTimeout(100);
+  await page.locator('#t-box').tap();
+  await swipe([[2, 50]], [[w - 2, h - 130]]);
+  assert.ok((await selected()) > 1, `${name}: box selects several`);
+  await page.locator('#t-all').tap();
+  assert.equal(await selected(), 6, `${name}: all`);
+  await page.screenshot({ path: `e2e/${name}-selected.png` });
+  assert.deepEqual(errors, []);
+  await context.close();
+}
 
 await build({ logLevel: 'warn' });
 const server = await preview({ logLevel: 'warn', preview: { port: 4321 } });
@@ -65,6 +143,8 @@ try {
   await page.screenshot({ path: 'e2e/overview.png' });
 
   assert.deepEqual(errors, []);
+  await phone(server.resolvedUrls.local[0], { width: 390, height: 664 }, 'portrait');
+  await phone(server.resolvedUrls.local[0], { width: 750, height: 342 }, 'landscape');
   console.log('smoke test passed');
 } finally {
   await browser.close();

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Cinderline</title>
   </head>
   <body>
@@ -12,10 +12,10 @@
       <strong>CINDERLINE</strong>
       <span id="mapname"></span>
       <span id="clock"></span>
-      <button id="help-toggle" type="button">Controls (H)</button>
+      <button id="help-toggle" type="button">Controls</button>
     </header>
     <aside id="help">
-      <dl>
+      <dl class="mouse-only">
         <dt>Select</dt><dd>Click or drag a box. Shift adds. Double-click: all of that type.</dd>
         <dt>Move</dt><dd>Right-click the ground or minimap.</dd>
         <dt>Stop</dt><dd>X</dd>
@@ -23,8 +23,26 @@
         <dt>Groups</dt><dd>Ctrl or Alt + 1–9 to set, 1–9 to recall.</dd>
         <dt>Time</dt><dd>Space pauses (orders still work), − and = change speed.</dd>
       </dl>
+      <dl class="touch-only">
+        <dt>Select</dt><dd>Tap a squad. Double-tap: all of that type. Tap Box, then drag, to take several.</dd>
+        <dt>Move</dt><dd>With squads selected, tap the ground.</dd>
+        <dt>Camera</dt><dd>Drag to pan, pinch to zoom, ⟲ ⟳ to rotate, tap the minimap to jump.</dd>
+        <dt>Time</dt><dd>⏸ pauses (orders still work).</dd>
+      </dl>
     </aside>
-    <footer id="squads"></footer>
+    <div id="hud">
+      <footer id="squads"></footer>
+      <nav id="toolbar" aria-label="Commands">
+        <button type="button" id="t-all">All</button>
+        <button type="button" id="t-box" aria-pressed="false">Box</button>
+        <button type="button" id="t-none">None</button>
+        <button type="button" id="t-stop">Stop</button>
+        <button type="button" id="t-left" aria-label="Rotate left">⟲</button>
+        <button type="button" id="t-right" aria-label="Rotate right">⟳</button>
+        <button type="button" id="t-pause" aria-label="Pause">⏸</button>
+        <button type="button" id="t-speed" aria-label="Game speed">1×</button>
+      </nav>
+    </div>
     <canvas id="minimap" width="192" height="192"></canvas>
     <script type="module" src="/src/main.ts"></script>
   </body>

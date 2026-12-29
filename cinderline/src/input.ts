@@ -10,6 +10,8 @@ export interface GameControls {
 }
 
 const EDGE = 6;
+const TAP_SLOP = 10;
+const DOUBLE_TAP_MS = 320;
 
 export class Input {
   readonly selected = new Set<number>();
@@ -19,6 +21,11 @@ export class Input {
   private mouse: { x: number; y: number } | null = null;
   private middle = false;
   private ray = new THREE.Raycaster();
+  private touches = new Map<number, { x: number; y: number }>();
+  private tap: { x: number; y: number } | null = null;
+  private lastTap = { time: 0, squad: -1 };
+  /** Touch only: the next drag draws a selection box instead of panning. */
+  boxMode = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -32,7 +39,12 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     canvas.addEventListener('pointerup', (e) => this.up(e));
-    canvas.addEventListener('dblclick', (e) => this.selectType(e));
+    canvas.addEventListener('pointercancel', (e) => this.cancel(e));
+    canvas.addEventListener('dblclick', (e) => {
+      if ((e as PointerEvent).pointerType !== 'touch' && !document.body.classList.contains('touch')) {
+        this.selectType(e.clientX, e.clientY, e.shiftKey);
+      }
+    });
     window.addEventListener('pointermove', (e) => this.move(e));
     document.addEventListener('pointerleave', () => (this.mouse = null));
     window.addEventListener('blur', () => {
@@ -117,13 +129,13 @@ export class Input {
     return { u, ...this.toScreen(p) };
   }
 
-  private squadAt(x: number, y: number): number | null {
+  private squadAt(x: number, y: number, minReach = 10): number | null {
     const pxPerTile = this.canvas.clientHeight / (2 * this.rig.zoom);
     let best: number | null = null;
     let bestScore = 1;
     for (const id of this.world.units.keys()) {
       const s = this.unitScreen(id);
-      const reach = Math.max(10, pxPerTile * (s.u.def.kind === 'vehicle' ? s.u.def.radius : 0.45));
+      const reach = Math.max(minReach, pxPerTile * (s.u.def.kind === 'vehicle' ? s.u.def.radius : 0.45));
       const score = Math.hypot(s.x - x, s.y - y) / reach;
       if (score < bestScore) {
         bestScore = score;
@@ -133,7 +145,18 @@ export class Input {
     return best;
   }
 
+  private orderTo(clientX: number, clientY: number): void {
+    const r = this.canvas.getBoundingClientRect();
+    this.ray.setFromCamera(
+      new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2),
+      this.rig.camera,
+    );
+    const hit = this.ray.intersectObject(this.ground)[0];
+    if (hit) this.world.orderMove([...this.selected], { x: hit.point.x, y: hit.point.z });
+  }
+
   private down(e: PointerEvent): void {
+    if (e.pointerType === 'touch') return this.touchDown(e);
     if (e.button === 1) {
       e.preventDefault();
       this.middle = true;
@@ -141,33 +164,23 @@ export class Input {
       this.dragStart = { x: e.clientX, y: e.clientY };
       this.canvas.setPointerCapture(e.pointerId);
     } else if (e.button === 2 && this.selected.size) {
-      const r = this.canvas.getBoundingClientRect();
-      this.ray.setFromCamera(
-        new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2),
-        this.rig.camera,
-      );
-      const hit = this.ray.intersectObject(this.ground)[0];
-      if (hit) this.world.orderMove([...this.selected], { x: hit.point.x, y: hit.point.z });
+      this.orderTo(e.clientX, e.clientY);
     }
   }
 
   private move(e: PointerEvent): void {
+    if (e.pointerType === 'touch') return this.touchMove(e);
     if (this.middle) {
       const perPx = (2 * this.rig.zoom) / this.canvas.clientHeight;
       this.rig.pan(-e.movementX * perPx, -e.movementY * perPx);
     }
     // Edge scrolling only applies while the pointer is over the battlefield.
     this.mouse = e.target === this.canvas ? { x: e.clientX, y: e.clientY } : null;
-    if (!this.dragStart) return;
-    const x = Math.min(e.clientX, this.dragStart.x);
-    const y = Math.min(e.clientY, this.dragStart.y);
-    const w = Math.abs(e.clientX - this.dragStart.x);
-    const h = Math.abs(e.clientY - this.dragStart.y);
-    this.box.hidden = w + h < 6;
-    Object.assign(this.box.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    if (this.dragStart) this.drawBox(this.dragStart, e);
   }
 
   private up(e: PointerEvent): void {
+    if (e.pointerType === 'touch') return this.touchUp(e);
     if (e.button === 1) this.middle = false;
     if (e.button !== 0 || !this.dragStart) return;
     const a = this.dragStart;
@@ -181,6 +194,86 @@ export class Input {
       else this.select([id], e.shiftKey);
       return;
     }
+    this.selectBox(a, e, e.shiftKey);
+  }
+
+  private cancel(e: PointerEvent): void {
+    this.touches.delete(e.pointerId);
+    this.tap = null;
+    this.dragStart = null;
+    this.box.hidden = true;
+  }
+
+  private touchDown(e: PointerEvent): void {
+    this.canvas.setPointerCapture(e.pointerId);
+    this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.mouse = null;
+    if (this.touches.size === 1) {
+      this.tap = { x: e.clientX, y: e.clientY };
+      if (this.boxMode) this.dragStart = this.tap;
+    } else {
+      // A second finger turns the gesture into pan and zoom.
+      this.tap = null;
+      this.dragStart = null;
+      this.box.hidden = true;
+    }
+  }
+
+  private touchMove(e: PointerEvent): void {
+    const last = this.touches.get(e.pointerId);
+    if (!last) return;
+    const now = { x: e.clientX, y: e.clientY };
+    const perPx = (2 * this.rig.zoom) / this.canvas.clientHeight;
+    const other = [...this.touches].find(([id]) => id !== e.pointerId)?.[1];
+    this.touches.set(e.pointerId, now);
+    if (other) {
+      // The midpoint moves half as far as the finger, and the spread sets the zoom.
+      this.rig.pan(((last.x - now.x) / 2) * perPx, ((last.y - now.y) / 2) * perPx);
+      const before = Math.hypot(last.x - other.x, last.y - other.y);
+      const after = Math.hypot(now.x - other.x, now.y - other.y);
+      if (before > 20 && after > 20) this.rig.zoomBy(before / after);
+      return;
+    }
+    if (this.dragStart) return this.drawBox(this.dragStart, e);
+    if (this.tap) {
+      if (Math.hypot(now.x - this.tap.x, now.y - this.tap.y) < TAP_SLOP) return;
+      this.tap = null;
+    }
+    this.rig.pan((last.x - now.x) * perPx, (last.y - now.y) * perPx);
+  }
+
+  private touchUp(e: PointerEvent): void {
+    if (!this.touches.delete(e.pointerId)) return;
+    const box = this.dragStart;
+    this.dragStart = null;
+    this.box.hidden = true;
+    const tap = this.tap;
+    this.tap = null;
+    if (box && Math.hypot(e.clientX - box.x, e.clientY - box.y) >= TAP_SLOP) {
+      this.selectBox(box, e, false);
+      this.boxMode = false;
+      return;
+    }
+    if (!tap) return;
+    const id = this.squadAt(tap.x, tap.y, 26);
+    if (id === null) {
+      if (this.selected.size) this.orderTo(tap.x, tap.y);
+    } else if (id === this.lastTap.squad && e.timeStamp - this.lastTap.time < DOUBLE_TAP_MS) {
+      this.selectType(tap.x, tap.y, false);
+    } else this.select([id]);
+    this.lastTap = { time: e.timeStamp, squad: id ?? -1 };
+  }
+
+  private drawBox(a: { x: number; y: number }, e: PointerEvent): void {
+    const x = Math.min(e.clientX, a.x);
+    const y = Math.min(e.clientY, a.y);
+    const w = Math.abs(e.clientX - a.x);
+    const h = Math.abs(e.clientY - a.y);
+    this.box.hidden = w + h < 6;
+    Object.assign(this.box.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+  }
+
+  private selectBox(a: { x: number; y: number }, e: PointerEvent, add: boolean): void {
     const inside: number[] = [];
     for (const id of this.world.units.keys()) {
       const s = this.unitScreen(id);
@@ -189,11 +282,11 @@ export class Input {
         s.y >= Math.min(a.y, e.clientY) && s.y <= Math.max(a.y, e.clientY)
       ) inside.push(s.u.squadId);
     }
-    this.select(inside, e.shiftKey);
+    this.select(inside, add);
   }
 
-  private selectType(e: MouseEvent): void {
-    const id = this.squadAt(e.clientX, e.clientY);
+  private selectType(x: number, y: number, add: boolean): void {
+    const id = this.squadAt(x, y, 20);
     if (id === null) return;
     const type = this.world.squads.get(id)!.type;
     const onScreen = [...this.world.units.keys()]
@@ -201,7 +294,7 @@ export class Input {
       .filter((s) => s.x >= 0 && s.y >= 0 && s.x <= window.innerWidth && s.y <= window.innerHeight)
       .map((s) => s.u.squadId)
       .filter((sq) => this.world.squads.get(sq)!.type === type);
-    this.select(onScreen, e.shiftKey);
+    this.select(onScreen, add);
   }
 
   /** Keyboard and screen-edge camera movement, run every frame. */
