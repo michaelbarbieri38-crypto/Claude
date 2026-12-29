@@ -1,5 +1,3 @@
-> **DRAFT: not confirmed. Do not implement.**
-
 # Master Plan: Cinderline milestone 3, destruction
 
 Replaces `2026-12-29-cinderline-destruction.md` (also a draft). Added: the design-size battle (N8), the path spikes, effect instancing and the flaky smoke test.
