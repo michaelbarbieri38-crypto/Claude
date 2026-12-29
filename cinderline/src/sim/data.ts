@@ -21,6 +21,24 @@ const weaponSchema = z.strictObject({
   vsInfantry: z.number().min(0),
   vsVehicle: z.number().min(0),
   splash: z.number().min(0),
+  /** Damage each hit does to buildings, walls and bridges; above 0 it also scars the ground. */
+  structure: z.number().min(0),
+  /** Chance that a hit sets a forest tile alight. */
+  ignite: z.number().min(0).max(1),
+});
+
+const destructionSchema = z.strictObject({
+  structures: z.strictObject({
+    building: z.number().positive(),
+    wall: z.number().positive(),
+    bridge: z.number().positive(),
+  }),
+  fire: z.strictObject({
+    burnSeconds: z.number().int().positive(),
+    spreadPerSecond: z.number().min(0).max(1),
+    damagePerSecond: z.number().min(0),
+    bleedFactor: z.number().min(1),
+  }),
 });
 
 const costSchema = z.number().positive().nullable();
@@ -30,7 +48,7 @@ const terrainSchema = z.strictObject({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
 });
 
-export const TERRAIN_IDS = ['grass', 'road', 'forest', 'water', 'bridge'] as const;
+export const TERRAIN_IDS = ['grass', 'road', 'forest', 'water', 'bridge', 'ford', 'rubble', 'crater', 'burnt'] as const;
 export type TerrainId = (typeof TERRAIN_IDS)[number];
 
 const num = z.number();
@@ -43,6 +61,7 @@ const featureSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('river'), ...line }),
   z.strictObject({ type: z.literal('road'), ...line }),
   z.strictObject({ type: z.literal('bridge'), ...rect }),
+  z.strictObject({ type: z.literal('ford'), ...rect }),
   z.strictObject({ type: z.literal('forest'), ...circle, density: num.min(0).max(1) }),
   z.strictObject({ type: z.literal('building'), ...rect }),
   z.strictObject({ type: z.literal('wall'), ...rect }),
@@ -70,6 +89,7 @@ const mapSchema = z.strictObject({
 
 export type UnitDef = z.infer<typeof unitSchema>;
 export type WeaponDef = z.infer<typeof weaponSchema>;
+export type DestructionDef = z.infer<typeof destructionSchema>;
 export type TerrainDef = z.infer<typeof terrainSchema>;
 export type TerrainTable = Record<TerrainId, TerrainDef>;
 export type MapDef = z.infer<typeof mapSchema>;
@@ -80,6 +100,10 @@ export function parseUnits(raw: unknown): Record<string, UnitDef> {
 
 export function parseWeapons(raw: unknown): Record<string, WeaponDef> {
   return z.record(z.string(), weaponSchema).parse(raw);
+}
+
+export function parseDestruction(raw: unknown): DestructionDef {
+  return destructionSchema.parse(raw);
 }
 
 export function parseTerrain(raw: unknown): TerrainTable {

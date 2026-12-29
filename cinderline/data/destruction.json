@@ -1,0 +1,4 @@
+{
+  "structures": { "building": 400, "wall": 100, "bridge": 600 },
+  "fire": { "burnSeconds": 10, "spreadPerSecond": 0.12, "damagePerSecond": 6, "bleedFactor": 3 }
+}

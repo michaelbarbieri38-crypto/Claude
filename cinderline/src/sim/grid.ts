@@ -139,6 +139,12 @@ export class Grid {
     return this.inBounds(x, y) ? this.costs[cls][y * this.width + x] : Infinity;
   }
 
+  /** What slows a unit that is already there: the ground alone, not the wish to avoid flames. */
+  pace(x: number, y: number, cls: MoveClass): number {
+    const cost = this.cost(x, y, cls);
+    return this.burning(x, y) && cls === 'infantry' ? cost / FIRE_COST : cost;
+  }
+
   passable(x: number, y: number, cls: MoveClass): boolean {
     return this.cost(x, y, cls) !== Infinity;
   }

@@ -1,9 +1,11 @@
+import type { TerrainId, WeaponDef } from './data';
 import type { Grid } from './grid';
 import type { Point } from './pathfinding';
 import { DT, type Unit, type World } from './world';
 
 export const HEAVY_COVER = 0.6;
 export const LIGHT_COVER = 0.3;
+export const RUBBLE_COVER = 0.5;
 /** Above this a soldier shoots badly and moves slowly. */
 export const SUPPRESSED = 0.45;
 /** Above this a soldier drops flat and will not move on their own. */
@@ -11,9 +13,13 @@ export const PINNED = 0.85;
 export const BLEED_SECONDS = 30;
 const EYE = 0.7;
 const FOREST_SIGHT = 3.5;
+const OWN_COVER: Partial<Record<TerrainId, number>> = { forest: LIGHT_COVER, crater: LIGHT_COVER, rubble: RUBBLE_COVER };
 
-/** Buildings, hill crests and deep forest block sight; low walls and rocks do not. */
-export function lineOfSight(grid: Grid, a: Point, b: Point): boolean {
+/**
+ * Buildings, hill crests and deep forest block sight; low walls and rocks do not.
+ * Tiles in `ignore` are the thing being aimed at, so they do not get in its way.
+ */
+export function lineOfSight(grid: Grid, a: Point, b: Point, ignore?: ReadonlySet<number>): boolean {
   const dist = Math.hypot(b.x - a.x, b.y - a.y);
   if (dist < 1.5) return true;
   const tile = (p: Point) => ({
@@ -31,6 +37,7 @@ export function lineOfSight(grid: Grid, a: Point, b: Point): boolean {
     const x = Math.floor(a.x + (b.x - a.x) * t);
     const y = Math.floor(a.y + (b.y - a.y) * t);
     if ((x === from.x && y === from.y) || (x === to.x && y === to.y)) continue;
+    if (ignore?.has(grid.index(x, y))) continue;
     if (grid.obstacle(x, y) === 'building') return false;
     if (grid.level(x, y) > ha + (hb - ha) * t) return false;
     if (grid.terrain(x, y) === 'forest' && (woods += step) > FOREST_SIGHT) return false;
@@ -42,7 +49,7 @@ export function lineOfSight(grid: Grid, a: Point, b: Point): boolean {
 export function coverAt(grid: Grid, at: Point, from: Point): number {
   const tx = Math.floor(at.x);
   const ty = Math.floor(at.y);
-  const own = grid.inBounds(tx, ty) && grid.terrain(tx, ty) === 'forest' ? LIGHT_COVER : 0;
+  const own = grid.inBounds(tx, ty) ? OWN_COVER[grid.terrain(tx, ty)] ?? 0 : 0;
   const dx = from.x - at.x;
   const dy = from.y - at.y;
   const d = Math.hypot(dx, dy);
@@ -55,6 +62,14 @@ export function coverAt(grid: Grid, at: Point, from: Point): number {
     return HEAVY_COVER;
   }
   return own;
+}
+
+/** Whether a unit can put a shell on the spot it was ordered to, from where `from` is. */
+export function canShell(world: World, u: Unit, from: Point = u): boolean {
+  const aim = u.fireAt;
+  if (!aim || Math.hypot(aim.x - from.x, aim.y - from.y) > world.weaponOf(u).range) return false;
+  const own = aim.structure < 0 ? undefined : new Set(world.destruction.tilesOf(aim.structure));
+  return lineOfSight(world.grid, from, aim, own);
 }
 
 export function canShoot(world: World, u: Unit, target: Unit): boolean {
@@ -105,6 +120,23 @@ export function damage(world: World, u: Unit, amount: number): void {
   }
 }
 
+/** What every shot does where it lands, whatever it was aimed at. */
+function impact(world: World, u: Unit, w: WeaponDef, at: Point, target: Unit | null, calm: number): void {
+  world.emit({ type: 'shot', from: { x: u.x, y: u.y }, to: at, splash: w.splash, heavy: w.damage > 40 });
+  for (const n of world.units.values()) {
+    if (n !== target && n.team !== u.team && Math.hypot(n.x - at.x, n.y - at.y) < 1.8) {
+      suppress(n, w.suppression * 0.4 * calm, u);
+    }
+  }
+  if (w.splash > 0) {
+    for (const n of [...world.units.values()]) {
+      if (n.team === u.team || n === target || n.def.kind === 'vehicle') continue;
+      const d = Math.hypot(n.x - at.x, n.y - at.y);
+      if (d < w.splash) damage(world, n, w.damage * 0.6 * (1 - d / w.splash) * (1 - coverAt(world.grid, n, at)));
+    }
+  }
+}
+
 function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
   const w = world.weaponOf(u);
   u.cooldown = w.cooldown * (0.85 + world.rng() * 0.3);
@@ -123,23 +155,32 @@ function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
     at.x += (world.rng() - 0.5) * 1.6;
     at.y += (world.rng() - 0.5) * 1.6;
   }
-  world.emit({ type: 'shot', from: { x: u.x, y: u.y }, to: at, splash: w.splash, heavy: w.damage > 40 });
-
   const calm = 1 - cover * 0.6;
   suppress(target, w.suppression * calm, u);
-  for (const n of world.units.values()) {
-    if (n !== target && n.team === target.team && Math.hypot(n.x - at.x, n.y - at.y) < 1.8) {
-      suppress(n, w.suppression * 0.4 * calm, u);
-    }
-  }
-  if (w.splash > 0) {
-    for (const n of [...world.units.values()]) {
-      if (n.team === u.team || n === target || n.def.kind === 'vehicle') continue;
-      const d = Math.hypot(n.x - at.x, n.y - at.y);
-      if (d < w.splash) damage(world, n, w.damage * 0.6 * (1 - d / w.splash) * (1 - coverAt(world.grid, n, at)));
-    }
-  }
+  impact(world, u, w, at, target, calm);
   if (hit) damage(world, target, w.damage * (target.def.kind === 'vehicle' ? w.vsVehicle : w.vsInfantry));
+  world.destruction.hit(at, w, !hit);
+}
+
+/** A shot at the ground or a structure, on the player's order. */
+function shell(world: World, u: Unit): void {
+  const w = world.weaponOf(u);
+  const aim = u.fireAt!;
+  u.cooldown = w.cooldown * (0.85 + world.rng() * 0.3);
+  const at = { x: aim.x, y: aim.y };
+  // A shot at open ground is spent; a structure is shelled until it falls.
+  if (aim.structure < 0) u.fireAt = null;
+  impact(world, u, w, at, null, 1);
+  world.destruction.hit(at, w);
+}
+
+/** Swings toward a point; true once close enough to fire. */
+function turnTo(u: Unit, at: Point): boolean {
+  const want = Math.atan2(at.y - u.y, at.x - u.x);
+  const diff = Math.atan2(Math.sin(want - u.heading), Math.cos(want - u.heading));
+  const turn = (u.def.turnRate ?? 20) * DT;
+  u.heading += Math.max(-turn, Math.min(turn, diff));
+  return Math.abs(diff) <= 0.5;
 }
 
 /** One tick of aiming and shooting for every unit that is able to. */
@@ -154,6 +195,11 @@ export function updateCombat(world: World): void {
       u.targetId = null;
       continue;
     }
+    if (u.fireAt && !u.moving && canShell(world, u)) {
+      u.targetId = null;
+      if (turnTo(u, u.fireAt) && u.cooldown === 0) shell(world, u);
+      continue;
+    }
     let target = u.targetId === null ? undefined : world.units.get(u.targetId);
     if ((world.tick + u.id) % 10 === 0 || !target || target.down) {
       target = (world.tick + u.id) % 5 === 0 ? pickTarget(world, u) ?? undefined : undefined;
@@ -161,13 +207,7 @@ export function updateCombat(world: World): void {
       else if ((world.tick + u.id) % 5 === 0) u.targetId = null;
     }
     if (!target) continue;
-    if (!u.moving) {
-      const want = Math.atan2(target.y - u.y, target.x - u.x);
-      const diff = Math.atan2(Math.sin(want - u.heading), Math.cos(want - u.heading));
-      const turn = (u.def.turnRate ?? 20) * DT;
-      u.heading += Math.max(-turn, Math.min(turn, diff));
-      if (Math.abs(diff) > 0.5) continue;
-    }
+    if (!u.moving && !turnTo(u, target)) continue;
     if (u.cooldown === 0 && canShoot(world, u, target)) fire(world, u, target, u.moving);
   }
 }

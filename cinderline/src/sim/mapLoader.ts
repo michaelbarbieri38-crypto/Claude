@@ -57,6 +57,13 @@ export function buildGrid(map: MapDef, table: TerrainTable): Grid {
           }
         }
         break;
+      case 'ford':
+        for (let y = f.y; y < f.y + f.h; y++) {
+          for (let x = f.x; x < f.x + f.w; x++) {
+            if (grid.inBounds(x, y) && grid.terrain(x, y) === 'water') grid.setTerrain(x, y, 'ford');
+          }
+        }
+        break;
       case 'forest':
         each((x, y) => {
           if (Math.hypot(x + 0.5 - f.x, y + 0.5 - f.y) > f.r) return;

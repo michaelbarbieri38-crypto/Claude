@@ -1,5 +1,5 @@
 /** What soldiers decide for themselves: taking cover, rescuing friends, pressing attacks. */
-import { canShoot, coverAt, lineOfSight, PINNED } from './combat';
+import { canShell, canShoot, coverAt, lineOfSight, PINNED } from './combat';
 import { findSlots } from './formation';
 import type { Point } from './pathfinding';
 import { DT, type Unit, type World } from './world';
@@ -9,6 +9,87 @@ const COVER_REACH = 5;
 const LEASH = 6;
 const RESCUE_REACH = 12;
 const AID_SECONDS = 4;
+
+/** The nearest tile out of the flames. */
+function safeGround(world: World, u: Unit): Point | null {
+  const { grid } = world;
+  const region = grid.regionAt(u.x, u.y, u.def.kind);
+  const labels = grid.regions(u.def.kind);
+  const ux = Math.floor(u.x);
+  const uy = Math.floor(u.y);
+  for (let r = 1; r <= 12; r++) {
+    let best: Point | null = null;
+    let bestD = Infinity;
+    for (let y = uy - r; y <= uy + r; y++) {
+      for (let x = ux - r; x <= ux + r; x++) {
+        if (Math.max(Math.abs(x - ux), Math.abs(y - uy)) !== r) continue;
+        if (!grid.inBounds(x, y) || grid.burning(x, y) || labels[grid.index(x, y)] !== region) continue;
+        const d = Math.hypot(x + 0.5 - u.x, y + 0.5 - u.y);
+        if (d < bestD) {
+          best = { x: x + 0.5, y: y + 0.5 };
+          bestD = d;
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+/** Soldiers with no order to follow get out of a burning tile on their own. */
+function leaveFire(world: World, u: Unit): void {
+  const { grid } = world;
+  if (u.def.kind !== 'infantry' || u.rescue || u.ordered) return;
+  if (!grid.burning(Math.floor(u.x), Math.floor(u.y))) return;
+  if (u.goal && !grid.burning(Math.floor(u.goal.x), Math.floor(u.goal.y))) return;
+  const spot = safeGround(world, u);
+  if (spot) world.walkTo(u, spot);
+}
+
+/** The closest reachable, unclaimed tile from which the ordered spot can be shelled. */
+function firingSpot(world: World, u: Unit): Point | null {
+  const { grid } = world;
+  const aim = u.fireAt!;
+  const range = world.weaponOf(u).range;
+  const region = grid.regionAt(u.x, u.y, u.def.kind);
+  const labels = grid.regions(u.def.kind);
+  const spots: (Point & { d: number })[] = [];
+  for (let y = Math.floor(aim.y - range); y <= Math.floor(aim.y + range); y++) {
+    for (let x = Math.floor(aim.x - range); x <= Math.floor(aim.x + range); x++) {
+      if (!grid.inBounds(x, y) || grid.burning(x, y) || labels[grid.index(x, y)] !== region) continue;
+      // Half a tile inside range, so arriving a touch short still counts.
+      if (Math.hypot(x + 0.5 - aim.x, y + 0.5 - aim.y) > range - 0.5) continue;
+      spots.push({ x: x + 0.5, y: y + 0.5, d: Math.hypot(x + 0.5 - u.x, y + 0.5 - u.y) });
+    }
+  }
+  spots.sort((a, b) => a.d - b.d);
+  const room = u.def.kind === 'vehicle' ? u.def.radius * 2.2 : 0.8;
+  const others = [...world.units.values()].filter((o) => o !== u && o.team === u.team && !o.down);
+  return (
+    spots.find(
+      (p) =>
+        others.every((o) => Math.hypot((o.goal ?? o).x - p.x, (o.goal ?? o).y - p.y) >= room) &&
+        canShell(world, u, p),
+    ) ?? null
+  );
+}
+
+/** Keeps units with a fire order closing until they have a shot. */
+function pressShelling(world: World): void {
+  for (const u of world.units.values()) {
+    if (!u.fireAt || u.down) continue;
+    if (u.fireAt.structure >= 0 && !world.destruction.standing(u.fireAt.structure)) {
+      world.endShelling(u);
+    } else if (canShell(world, u)) {
+      if (u.goal) world.halt(u);
+    } else if (!u.goal || ((world.tick + u.id) % 20 === 0 && !canShell(world, u, u.goal))) {
+      const spot = firingSpot(world, u);
+      // No ground gives a shot: the order is dropped.
+      if (spot) world.approach(u, spot);
+      else world.endShelling(u);
+    }
+  }
+}
 
 /** Where the fire is coming from, or the closest enemy in view. */
 function threatFor(world: World, u: Unit): Point | null {
@@ -33,7 +114,8 @@ export function findCover(world: World, u: Unit, threat: Point, leashFrom: Point
       if (!grid.inBounds(x, y) || grid.regions('infantry')[grid.index(x, y)] !== region) continue;
       const p = { x: x + 0.5, y: y + 0.5 };
       if (Math.hypot(p.x - leashFrom.x, p.y - leashFrom.y) > LEASH) continue;
-      if (coverAt(grid, p, threat) === 0) continue;
+      // Craters shelter whoever is in one, but nobody crawls into a shell hole under fire.
+      if (grid.burning(x, y) || grid.terrain(x, y) === 'crater' || coverAt(grid, p, threat) === 0) continue;
       // One soldier to a spot.
       let free = true;
       for (const o of world.units.values()) {
@@ -53,7 +135,7 @@ export function findCover(world: World, u: Unit, threat: Point, leashFrom: Point
 }
 
 function seekCover(world: World, u: Unit): void {
-  if (u.def.kind !== 'infantry' || u.rescue || u.goal || u.suppression >= PINNED) return;
+  if (u.def.kind !== 'infantry' || u.rescue || u.fireAt || u.goal || u.suppression >= PINNED) return;
   if ((world.tick + u.id * 3) % 24 !== 0) return;
   const threat = threatFor(world, u);
   if (!threat) return;
@@ -75,7 +157,7 @@ function assignRescuers(world: World): void {
     let bestD = RESCUE_REACH;
     for (const u of world.squadUnits(patient.squadId)) {
       // Player orders come first, and pinned soldiers stay down.
-      if (u.down || u.rescue || u.ordered || u.suppression >= PINNED) continue;
+      if (u.down || u.rescue || u.ordered || u.fireAt || u.suppression >= PINNED) continue;
       const d = Math.hypot(u.x - patient.x, u.y - patient.y);
       if (d < bestD) {
         best = u;
@@ -99,7 +181,8 @@ function rescue(world: World, u: Unit): void {
       u.path = [];
       u.goal = null;
       const threat = threatFor(world, u) ?? patient.threat;
-      const spot = threat && findCover(world, u, threat, u);
+      const spot = (threat && findCover(world, u, threat, u)) ??
+        (world.grid.burning(Math.floor(u.x), Math.floor(u.y)) ? safeGround(world, u) : null);
       task.phase = spot ? 'drag' : 'aid';
       if (spot) world.walkTo(u, spot);
     } else if (!u.goal) {
@@ -114,6 +197,10 @@ function rescue(world: World, u: Unit): void {
       patient.y = u.y + ((patient.y - u.y) / d) * 0.5;
     }
     if (!u.goal) task.phase = 'aid';
+  } else if (world.grid.burning(Math.floor(patient.x), Math.floor(patient.y)) && safeGround(world, u)) {
+    // Nobody treats a wound in the flames.
+    task.phase = 'drag';
+    world.walkTo(u, safeGround(world, u)!);
   } else {
     task.progress += DT / AID_SECONDS;
     if (task.progress >= 1) {
@@ -197,10 +284,14 @@ function pressAttacks(world: World): void {
 
 export function updateTactics(world: World): void {
   pressAttacks(world);
+  pressShelling(world);
   if (world.tick % 10 === 0) assignRescuers(world);
   for (const u of world.units.values()) {
     if (u.down) continue;
     if (u.rescue) rescue(world, u);
-    else seekCover(world, u);
+    else {
+      leaveFire(world, u);
+      seekCover(world, u);
+    }
   }
 }
