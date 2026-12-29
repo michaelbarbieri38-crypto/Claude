@@ -39,6 +39,10 @@ heavy fire, blue dot = in cover.
 Next: 4 economy and supply, 5 air units, 6 factions and AI
 opponent, 7 balance and polish.
 
+Ideas for later milestones are listed in
+[Cinderline: ideas to add after milestone 3](https://claude.ai/artifact/UHshFkYTTCzSmbDFtfvmpN).
+Build only what is under "Agreed", and re-read it when starting a milestone.
+
 ## Controls
 
 | Action | Input |
