@@ -147,7 +147,7 @@ Confirmed by you: fire-at-ground order; shallow ford; fire spreads and hurts; re
 5. The enemy does not aim at structures.
 6. The two rotate buttons become one (four taps make a full turn).
 7. The numbers in F1–F6.
-8. The plan file is committed to the game branch; the master-plan skill files are not.
+8. The plan file and the master-plan skill files are committed to the game branch.
 9. The design doc is left as it is.
 
 ## Sources
