@@ -1,5 +1,5 @@
 {
-  "easy":   { "thinkSeconds": 6,   "firstWaveSeconds": 300, "waveSeconds": 210, "firstWaveSquads": 2, "waveGrowth": 1, "guardSquads": 3, "maxSquads": 9, "drones": 0, "gunships": 0, "turrets": 1, "captors": 1, "mortar": false, "artillery": false, "tactics": false },
-  "normal": { "thinkSeconds": 3,   "firstWaveSeconds": 180, "waveSeconds": 210, "firstWaveSquads": 2, "waveGrowth": 1, "guardSquads": 3, "maxSquads": 11, "drones": 1, "gunships": 1, "turrets": 1, "captors": 1, "mortar": true,  "artillery": false, "tactics": true },
-  "hard":   { "thinkSeconds": 1.5, "firstWaveSeconds": 120, "waveSeconds": 120, "firstWaveSquads": 3, "waveGrowth": 3, "guardSquads": 3, "maxSquads": 20, "drones": 1, "gunships": 2, "turrets": 2, "captors": 2, "mortar": true,  "artillery": true,  "tactics": true }
+  "easy":   { "thinkSeconds": 6,   "firstWaveSeconds": 300, "waveSeconds": 210, "firstWaveSquads": 2, "waveGrowth": 1, "guardSquads": 3, "maxSquads": 9, "drones": 0, "gunships": 0, "turrets": 1, "captors": 1, "bombers": 0, "mortar": false, "artillery": false, "tactics": false },
+  "normal": { "thinkSeconds": 3,   "firstWaveSeconds": 180, "waveSeconds": 210, "firstWaveSquads": 2, "waveGrowth": 1, "guardSquads": 3, "maxSquads": 11, "drones": 1, "gunships": 1, "turrets": 1, "captors": 1, "bombers": 1, "mortar": true,  "artillery": false, "tactics": true },
+  "hard":   { "thinkSeconds": 1.5, "firstWaveSeconds": 120, "waveSeconds": 120, "firstWaveSquads": 3, "waveGrowth": 3, "guardSquads": 3, "maxSquads": 20, "drones": 1, "gunships": 2, "turrets": 2, "captors": 2, "bombers": 1, "mortar": true,  "artillery": true,  "tactics": true }
 }

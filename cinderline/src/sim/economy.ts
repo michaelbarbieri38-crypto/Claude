@@ -129,6 +129,8 @@ export class Economy {
       else out.soldiers += n;
     };
     for (const s of this.world.squads.values()) if (s.team === team) add(s.type, s.unitIds.length);
+    // Passengers still count toward the army.
+    for (const u of this.world.units.values()) if (u.team === team && u.cargo) add(u.cargo.squad.type, u.cargo.units.length);
     for (const q of this.teams[team].queue) add(q.type, this.world.unitDef(q.type).squadSize);
     return out;
   }

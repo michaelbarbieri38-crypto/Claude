@@ -89,6 +89,8 @@ export class Vision {
     }
     const towers = capture.points.filter((p) => p.kind === 'tower' && p.owner === team);
     for (const p of towers) this.overhead(seen, p, capture.def.towerSight);
+    const sweeps = this.world.air.sweeps.filter((s) => s.team === team);
+    for (const s of sweeps) this.overhead(seen, s, s.radius);
     const spotted = this.spotted[team];
     spotted.clear();
     for (const e of units.values()) {
@@ -97,7 +99,8 @@ export class Vision {
       if (
         [...units.values()].some((u) => u.team === team && !u.down && near(u, u.def.sight)) ||
         [...economy.bases.values()].some((b) => b.team === team && near({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, tactics.vision.baseSight)) ||
-        towers.some((p) => near(p, capture.def.towerSight))
+        towers.some((p) => near(p, capture.def.towerSight)) ||
+        sweeps.some((s) => near(s, s.radius))
       ) spotted.add(e.id);
     }
     if (team === 0) {

@@ -418,6 +418,40 @@ async function capture(page, name) {
   assert.equal(await page.evaluate(() => window.game.world.capture.points[0].owner), 0, `${name}: the station is taken`);
 }
 
+/** Bomber, transport and sweep, by their buttons. */
+async function heavies(page, name) {
+  await page.evaluate(() => {
+    const { world, input, rig } = window.game;
+    world.difficulty = null;
+    world.reset();
+    input.selected.clear();
+    const ship = world.spawn('transport', { x: 30, y: 74 }, 0);
+    world.spawn('rifle_squad', { x: 30, y: 72 }, 0);
+    input.selected.add(ship.id);
+    rig.moveTo(30, 74);
+  });
+  const run = (seconds) => page.evaluate((n) => { for (let i = 0; i < n * 20; i++) window.game.world.step(); }, seconds);
+  await page.locator('#actions button', { hasText: 'Load' }).tap();
+  await run(4);
+  assert.equal(await page.evaluate(() => [...window.game.world.units.values()].filter((u) => u.cargo).length), 1, `${name}: loaded`);
+  await page.locator('#actions button', { hasText: 'Unload' }).tap();
+  assert.equal(await page.evaluate(() => [...window.game.world.units.values()].filter((u) => u.cargo).length), 0, `${name}: unloaded`);
+  await page.evaluate(() => {
+    const { world, input, rig } = window.game;
+    input.selected.clear();
+    input.selected.add(world.spawn('drone', { x: 34, y: 74 }, 0).id);
+    world.spawn('bomber', { x: 26, y: 74 }, 0);
+    rig.moveTo(30, 74);
+  });
+  await page.locator('#actions button', { hasText: 'Sweep' }).tap();
+  await page.locator('#mode').waitFor({ state: 'visible' });
+  await page.waitForTimeout(500);
+  await page.touchscreen.tap(page.viewportSize().width * 0.5, page.viewportSize().height * 0.45);
+  await run(12);
+  assert.ok(await page.evaluate(() => window.game.world.economy.teams[0].fuel < 190), `${name}: swept`);
+  await page.screenshot({ path: `e2e/${name}-heavies.png` });
+}
+
 async function shop(page, name, viewport) {
   await page.evaluate(() => { window.game.world.reset(); window.game.input.selected.clear(); window.game.input.cancelModes(); });
   await page.locator('#base-toggle').tap();
@@ -561,6 +595,7 @@ async function phone(url, viewport, name) {
   await stress(page, name);
   await air(page, name);
   await capture(page, name);
+  await heavies(page, name);
   assert.deepEqual(errors, []);
   await context.close();
 }

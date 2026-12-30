@@ -8,7 +8,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const UNITS: [string, string][] = [
   ['rifle_squad', 'Rifles'], ['recon_team', 'Recon'], ['rocket_team', 'Rockets'],
   ['scout_car', 'Scout car'], ['battle_tank', 'Tank'], ['engineer_squad', 'Engineers'], ['truck', 'Truck'],
-  ['missile_team', 'Missiles'], ['drone', 'Drone'], ['gunship', 'Gunship'],
+  ['missile_team', 'Missiles'], ['drone', 'Drone'], ['gunship', 'Gunship'], ['bomber', 'Bomber'], ['transport', 'Transport'],
 ];
 const PLACED: [Exclude<BaseKind, 'hq'>, string][] = [['mine', 'Mine'], ['pump', 'Pump'], ['cache', 'Cache'], ['pad', 'Pad'], ['turret', 'AA turret']];
 const STRIKES: [StrikeKind, string, string][] = [['mortar', 'Mortar', 'KeyM'], ['artillery', 'Artillery', 'KeyN']];

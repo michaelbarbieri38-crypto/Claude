@@ -7,7 +7,7 @@ import { Destruction, type StructureKind } from './destruction';
 import { Economy } from './economy';
 import { Engineering } from './engineering';
 import type { MoveClass } from './grid';
-import { Air, GLIDE } from './air';
+import { Air, GLIDE, type Cargo } from './air';
 import { Capture } from './capture';
 import { findSlots, nearestInRegion } from './formation';
 import { Logistics } from './logistics';
@@ -72,6 +72,10 @@ export interface Unit {
   bleed: number;
   /** An aircraft on its way to fill up, and where it goes back to. */
   refit: { back: Point } | null;
+  /** What a flight is to do when it arrives. */
+  errand: { kind: 'sweep'; at: Point } | { kind: 'load'; squad: number } | null;
+  /** The squad a transport is carrying. */
+  cargo: Cargo | null;
   carriedBy: number | null;
   rescue: { patient: number; phase: 'reach' | 'drag' | 'aid'; progress: number } | null;
 }
@@ -226,6 +230,11 @@ export class World {
     for (const s of this.map.spawns) enemiesOnMap ||= s.team === 1;
     for (const u of this.units.values()) {
       if (u.down) continue;
+      // Passengers are still in the battle.
+      if (u.cargo) {
+        if (u.team === 0) mine = true;
+        else theirs = true;
+      }
       if (u.team === 0) mine = true;
       else theirs = true;
     }
@@ -307,6 +316,8 @@ export class World {
       fireAt: null,
       down: false,
       refit: null,
+      errand: null,
+      cargo: null,
       bleed: 0,
       carriedBy: null,
       rescue: null,
@@ -337,6 +348,12 @@ export class World {
     for (const id of squadIds) {
       const squad = this.squads.get(id);
       if (!squad || squad.broken || squad.team === enemy.team) continue;
+      // A bomber takes an attack order as a spot to hit.
+      if (squad.def.bomber) {
+        const at = this.squadCentre(enemySquad);
+        if (enemy.def.kind !== 'air') this.orderFireAt([id], at);
+        continue;
+      }
       // Nobody chases an aircraft they cannot hurt.
       if (enemy.def.kind === 'air' && !(squad.def.weapon && this.weapons[squad.def.weapon].vsAir >= 0.1)) continue;
       squad.attack = enemySquad;
@@ -348,6 +365,7 @@ export class World {
         this.dropRescue(u);
         this.halt(u);
         u.fireAt = null;
+        u.errand = null;
         if (u.refit) u.refit.back = { x: u.x, y: u.y };
       }
     }
@@ -435,6 +453,8 @@ export class World {
           y: Math.max(0.5, Math.min(this.grid.height - 0.5, t.y + Math.sin(a) * r)),
         };
         u.home = to;
+        u.errand = null;
+        u.fireAt = null;
         // One on its way to a pad goes there first and flies here afterwards.
         if (u.refit) u.refit.back = to;
         else {

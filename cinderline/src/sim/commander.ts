@@ -48,6 +48,8 @@ const ARMY_FIRST = 8;
 const AIR_SURPLUS = 500;
 /** Seconds after buying a gunship before it will buy another, so losses do not drain the army. */
 const GUNSHIP_EVERY = 240;
+/** Seconds between drone sweeps. */
+const SWEEP_EVERY = 90;
 /** Enemies this close to something of its own are answered. */
 const ALARM = 13;
 const ARMY = [
@@ -70,6 +72,8 @@ export class Commander {
   seenAir = false;
   private droneLeg = 0;
   private nextGunship = 0;
+  private nextBomber = 0;
+  private nextSweep = 0;
   /** Who it believes holds each capture point. */
   readonly owners = new Map<number, number>();
   /** Squads sent to take a point, by point. */
@@ -292,6 +296,11 @@ export class Commander {
       economy.buy(this.team, 'drone');
       return true;
     }
+    const bomber = this.world.unitDef('bomber').cost;
+    if (this.world.tick >= this.nextBomber && this.owned('bomber') < this.profile.bombers && stock.alloy >= bomber.alloy && stock.fuel >= bomber.fuel!) {
+      if (!economy.buy(this.team, 'bomber')) this.nextBomber = this.world.tick + GUNSHIP_EVERY * TICK_RATE;
+      return true;
+    }
     if (this.world.tick < this.nextGunship || this.owned('gunship') >= gunships || stock.fuel < this.world.unitDef('gunship').cost.fuel!) return false;
     if (!economy.buy(this.team, 'gunship')) this.nextGunship = this.world.tick + GUNSHIP_EVERY * TICK_RATE;
     return true;
@@ -315,6 +324,19 @@ export class Commander {
     );
   }
 
+  /** A building it has seen, or a knot of soldiers, clear of anti-air and of its own people. */
+  private bombTarget(): Point | null {
+    const { world } = this;
+    const safe = (at: Point) => !this.flak(at) && ![...world.units.values()].some((u) => u.team === this.team && u.def.kind !== 'air' && dist(u, at) < 7);
+    const bases = [...this.bases]
+      .filter(([id, b]) => world.economy.bases.has(id) && b.kind !== 'turret' && safe(b.at))
+      .sort(([, a], [, b]) => (VALUE[b.kind] ?? 26) - (VALUE[a.kind] ?? 26));
+    if (bases.length) return bases[0][1].at;
+    const bunch = [...world.units.values()].filter((u) => u.team === this.foe && !u.down && u.def.kind === 'infantry' && world.vision.sees(this.team, u));
+    const thick = bunch.find((u) => bunch.filter((o) => dist(o, u) < 3.5).length >= 4 && safe(u));
+    return thick ? { x: thick.x, y: thick.y } : null;
+  }
+
   /** Drones look around; gunships hunt trucks and whatever else is out of anti-air's reach. */
   private fly(): void {
     const { world } = this;
@@ -333,9 +355,21 @@ export class Commander {
         world.orderMove([s.id], this.rally(5));
         continue;
       }
+      if (s.def.bomber) {
+        if (u.ammo >= 1 && !u.fireAt) {
+          const at = this.bombTarget();
+          if (at) world.orderFireAt([s.id], at);
+          else if (!u.goal && dist(u, this.rally(5)) > 4) world.orderMove([s.id], this.rally(5));
+        }
+        continue;
+      }
       if (!s.def.weapon) {
+        if (u.errand) continue;
         const goal = places[this.droneLeg % places.length];
-        if (dist(u, goal) < 12 || this.flak(goal)) this.droneLeg++;
+        // Now and then it takes a long look before moving on.
+        if (dist(u, goal) < 12 && world.tick >= this.nextSweep && world.economy.teams[this.team].fuel > 150 && !world.air.sweep(s.id, goal)) {
+          this.nextSweep = world.tick + SWEEP_EVERY * TICK_RATE;
+        } else if (dist(u, goal) < 12 || this.flak(goal)) this.droneLeg++;
         else if (!u.goal) world.orderMove([s.id], goal);
         continue;
       }

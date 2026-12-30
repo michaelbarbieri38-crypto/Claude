@@ -72,6 +72,27 @@ function model(type: string, kind: string, team: number): THREE.BufferGeometry {
       box(2.1, 0.03, 0.14, 0, 0.5, 0, DARK),
       box(0.14, 0.03, 2.1, 0, 0.5, 0, DARK),
     ];
+  } else if (type === 'bomber') {
+    // A long swept wing and twin tails.
+    parts = [
+      box(1.7, 0.3, 0.36, 0, 0.2, 0, main),
+      box(0.26, 0.16, 0.3, 0.94, 0.2, 0, lens),
+      box(0.55, 0.09, 2.3, 0.05, 0.2, 0, shade),
+      box(0.3, 0.07, 1.0, -0.8, 0.22, 0, shade),
+      box(0.3, 0.38, 0.07, -0.82, 0.42, -0.45, main),
+      box(0.3, 0.38, 0.07, -0.82, 0.42, 0.45, main),
+      box(0.45, 0.16, 0.18, 0.15, 0.06, -0.55, DARK),
+      box(0.45, 0.16, 0.18, 0.15, 0.06, 0.55, DARK),
+    ];
+  } else if (type === 'transport') {
+    // A fat cabin with a rotor at each end.
+    parts = [
+      box(1.7, 0.6, 0.6, 0, 0.3, 0, main),
+      box(0.14, 0.26, 0.5, 0.87, 0.4, 0, lens),
+      box(0.3, 0.3, 0.3, -0.7, 0.72, 0, shade),
+      box(0.24, 0.18, 0.24, 0.6, 0.66, 0, shade),
+      ...[-0.7, 0.6].flatMap((x) => [box(1.3, 0.03, 0.12, x, 0.9, 0, DARK), box(0.12, 0.03, 1.3, x, 0.9, 0, DARK)]),
+    ];
   } else if (type === 'truck') {
     // Cab up front, covered load behind.
     parts = [

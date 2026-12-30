@@ -124,6 +124,8 @@ const build = (kind: WorkKind, label: string, key: string, hint: string, repeat:
     });
   },
 });
+const ship = (id: number) => (world.squads.get(id)?.def.carrier ? world.squadUnits(id)[0] : undefined);
+const drones = (ids: number[]) => ids.filter((id) => world.squads.get(id)?.type === 'drone');
 const holding = (id: number) => world.squads.get(id)?.entering != null || world.squadUnits(id).some((u) => u.inside !== null);
 
 const actions = new ActionBar(
@@ -141,12 +143,53 @@ const actions = new ActionBar(
       id: 'overwatch',
       label: 'Overwatch',
       key: 'KeyV',
-      show: (ids) => ids.some((id) => world.squads.get(id)?.def.weapon),
+      show: (ids) => ids.some((id) => {
+        const def = world.squads.get(id)?.def;
+        return !!def?.weapon && !def.bomber;
+      }),
       enabled: (ids) => ids.some((id) => world.squads.get(id)?.broken === false),
       pressed: () => [...input.selected].every((id) => world.squads.get(id)?.overwatch),
       run: (ids) => {
         if (ids.every((id) => world.squads.get(id)?.overwatch)) world.orderStop(ids);
         else world.orderOverwatch(ids);
+      },
+    },
+    {
+      id: 'sweep',
+      label: 'Sweep',
+      key: 'KeyC',
+      show: (ids) => drones(ids).length > 0,
+      enabled: () => true,
+      run: (ids) => {
+        const [drone] = drones(ids);
+        input.setPicking({
+          hint: `Sweep (${world.air.def.sweep.fuel} fuel): tap where to look`,
+          preview: (at) => ({
+            x: Math.floor(at.x) - 1, y: Math.floor(at.y) - 1, w: 3, h: 3,
+            reason: world.economy.teams[0].fuel < world.air.def.sweep.fuel ? 'not enough fuel' : null,
+          }),
+          commit: (at) => world.air.sweep(drone, at),
+        });
+      },
+    },
+    {
+      id: 'load',
+      label: 'Load',
+      key: 'KeyP',
+      show: (ids) => ids.some((id) => ship(id) && !ship(id)!.cargo),
+      enabled: (ids) => ids.some((id) => !world.air.load(id, ids, true)),
+      run: (ids) => {
+        for (const id of ids) if (ship(id) && !world.air.load(id, ids)) return;
+      },
+    },
+    {
+      id: 'unload',
+      label: 'Unload',
+      key: 'KeyI',
+      show: (ids) => ids.some((id) => ship(id)?.cargo),
+      enabled: (ids) => ids.some((id) => !world.air.unload(id, true)),
+      run: (ids) => {
+        for (const id of ids) world.air.unload(id);
       },
     },
     build('sandbags', 'Sandbags', 'KeyJ', 'tap tiles to lay them', true),
@@ -285,7 +328,7 @@ function updateHud(): void {
     const state = !able.length ? 'bleeding out'
       : s.broken ? 'broken'
       : able.some((u) => u.pinned) ? 'pinned'
-      : able.every((u) => u.ammo < 1) ? 'no ammo'
+      : s.def.weapon && able.every((u) => u.ammo < 1) ? 'no ammo'
       : able.some((u) => u.fuel <= 0) ? 'no fuel'
       : able.some((u) => u.rescue) ? 'rescuing'
       : s.overwatch ? 'overwatch'
@@ -301,9 +344,10 @@ function updateHud(): void {
     const share = (have: (u: (typeof able)[number]) => number, full: number) =>
       Math.round((100 * able.reduce((sum, u) => sum + have(u), 0)) / (full * Math.max(1, able.length)));
     const supply = economyOn() && able.length
-      ? ` · ammo ${share((u) => u.ammo, s.def.ammo!)}%${s.def.tank ? ` · fuel ${share((u) => u.fuel, s.def.tank)}%` : ''}`
+      ? `${s.def.ammo ? ` · ammo ${share((u) => u.ammo, s.def.ammo)}%` : ''}${s.def.tank ? ` · fuel ${share((u) => u.fuel, s.def.tank)}%` : ''}`
       : '';
-    return { id, name: s.def.name, detail: `${strength}${wounded ? ` · ${wounded} wounded` : ''} · ${state}${nerve}${supply}` };
+    const aboard = units[0].cargo;
+    return { id, name: aboard ? `${s.def.name} + ${aboard.squad.def.name}` : s.def.name, detail: `${strength}${wounded ? ` · ${wounded} wounded` : ''} · ${state}${nerve}${supply}` };
   });
   const key = JSON.stringify(rows);
   if (key === hudKey) return;

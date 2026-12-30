@@ -113,5 +113,30 @@
     "health": 260,
     "weapon": "gunpods",
     "ammo": 80, "tank": 800, "cost": { "alloy": 350, "fuel": 120 }, "buildSeconds": 25
+  },
+  "bomber": {
+    "name": "Bomber",
+    "kind": "air",
+    "squadSize": 1,
+    "speed": 5.0,
+    "turnRate": 2.5,
+    "sight": 12,
+    "radius": 1.1,
+    "health": 300,
+    "weapon": "bombs",
+    "bomber": true,
+    "ammo": 1, "tank": 900, "cost": { "alloy": 450, "fuel": 150 }, "buildSeconds": 30
+  },
+  "transport": {
+    "name": "Transport",
+    "kind": "air",
+    "squadSize": 1,
+    "speed": 5.0,
+    "turnRate": 3,
+    "sight": 14,
+    "radius": 1.0,
+    "health": 240,
+    "carrier": true,
+    "tank": 900, "cost": { "alloy": 200, "fuel": 80 }, "buildSeconds": 18
   }
 }

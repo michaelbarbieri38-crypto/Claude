@@ -197,7 +197,7 @@ export function holdReason(world: World, squadId: number): HoldReason | null {
   // The most useful thing to say wins: an enemy merely out of view beats one out of reach.
   const rank = { 'can\'t hurt armor': 1, 'out of range': 2, 'view blocked': 3 };
   for (const u of world.squadUnits(squadId)) {
-    if (u.down || !u.def.weapon) continue;
+    if (u.down || !u.def.weapon || u.def.bomber) continue;
     for (const e of world.units.values()) {
       if (e.team === u.team || e.down) continue;
       const d = Math.hypot(e.x - u.x, e.y - u.y);
@@ -348,7 +348,7 @@ export function updateCombat(world: World): void {
     else if (u.suppression < world.tactics.suppression.pinnedRelease) u.pinned = false;
     u.threatAge += DT;
     u.cooldown = Math.max(0, u.cooldown - DT);
-    if (!u.def.weapon || u.ammo < 1 || (u.def.kind === 'air' && (u.fuel <= 0 || u.refit)) || world.squads.get(u.squadId)!.broken) {
+    if (!u.def.weapon || u.def.bomber || u.ammo < 1 || (u.def.kind === 'air' && (u.fuel <= 0 || u.refit)) || world.squads.get(u.squadId)!.broken) {
       u.targetId = null;
       continue;
     }

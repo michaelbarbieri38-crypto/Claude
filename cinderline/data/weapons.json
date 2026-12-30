@@ -5,5 +5,6 @@
   "mg":      { "range": 12, "damage": 8,  "cooldown": 0.3, "accuracy": 0.35, "suppression": 0.16, "vsInfantry": 1, "vsVehicle": 0.15, "vsAir": 0.15, "splash": 0, "structure": 0, "ignite": 0, "roundCost": 0.5 },
   "cannon":  { "range": 13, "damage": 70, "cooldown": 3.5, "accuracy": 0.8,  "suppression": 0.6,  "vsInfantry": 0.7, "vsVehicle": 1.4, "splash": 1.4, "structure": 100, "ignite": 0.5, "roundCost": 8 },
   "sam":     { "range": 14, "damage": 80, "cooldown": 4.0, "accuracy": 0.8,  "suppression": 0,    "vsInfantry": 0, "vsVehicle": 0, "vsAir": 1, "splash": 0, "structure": 0, "ignite": 0, "roundCost": 8 },
-  "gunpods": { "range": 9,  "damage": 24, "cooldown": 0.6, "accuracy": 0.55, "suppression": 0.3,  "vsInfantry": 1, "vsVehicle": 0.8, "splash": 0, "structure": 0, "ignite": 0, "roundCost": 1 }
+  "gunpods": { "range": 9,  "damage": 24, "cooldown": 0.6, "accuracy": 0.55, "suppression": 0.3,  "vsInfantry": 1, "vsVehicle": 0.8, "splash": 0, "structure": 0, "ignite": 0, "roundCost": 1 },
+  "bombs":   { "range": 1.5, "damage": 160, "cooldown": 1.0, "accuracy": 1, "suppression": 1, "vsInfantry": 1, "vsVehicle": 1, "vsAir": 0, "splash": 3.5, "structure": 220, "ignite": 0.5, "roundCost": 80 }
 }

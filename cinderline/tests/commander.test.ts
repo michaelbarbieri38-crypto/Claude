@@ -198,6 +198,15 @@ describe('computer opponent in the air', () => {
     expect(has(w, 'gunship')).toBe(true);
   });
 
+  it('bombs a building it has seen, on normal', () => {
+    const w = late('normal');
+    for (let i = 0; i < 24; i++) {
+      rich(w);
+      run(w, 10);
+    }
+    expect(has(w, 'bomber')).toBe(true);
+  });
+
   it('does not fly on easy', () => {
     const w = late('easy');
     for (let i = 0; i < 8; i++) {

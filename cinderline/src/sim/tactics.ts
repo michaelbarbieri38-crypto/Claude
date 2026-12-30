@@ -81,7 +81,7 @@ function firingSpot(world: World, u: Unit): Point | null {
 function pressShelling(world: World): void {
   for (const u of world.units.values()) {
     // An empty magazine holds the order until there is something to fire.
-    if (!u.fireAt || u.down || u.ammo < 1) continue;
+    if (!u.fireAt || u.down || u.ammo < 1 || u.def.kind === 'air') continue;
     if (u.fireAt.structure >= 0 && !world.destruction.standing(u.fireAt.structure)) {
       world.endShelling(u);
     } else if (canShell(world, u)) {

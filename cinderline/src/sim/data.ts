@@ -23,6 +23,10 @@ const unitSchema = z.strictObject({
   builder: z.boolean().optional(),
   /** Every weapon treats it as infantry when working out damage. */
   soft: z.boolean().optional(),
+  /** Drops its whole load on a target instead of shooting. */
+  bomber: z.boolean().optional(),
+  /** Can carry one infantry squad. */
+  carrier: z.boolean().optional(),
   cost: z.strictObject({ alloy: z.number().min(0), fuel: z.number().min(0).optional() }),
   buildSeconds: z.number().positive(),
 }).refine((u) => (u.weapon === undefined) === (u.ammo === undefined), { message: 'an armed unit needs ammo' })
@@ -102,6 +106,7 @@ const aiProfile = z.strictObject({
   gunships: z.number().int().min(0),
   turrets: z.number().int().min(0),
   captors: z.number().int().min(0),
+  bombers: z.number().int().min(0),
   mortar: z.boolean(),
   artillery: z.boolean(),
   tactics: z.boolean(),
@@ -112,6 +117,15 @@ export type Level = keyof z.infer<typeof aiSchema>;
 export const LEVELS: Level[] = ['easy', 'normal', 'hard'];
 export function parseAi(raw: unknown): Record<Level, AiProfile> {
   return aiSchema.parse(raw);
+}
+
+const airSchema = z.strictObject({
+  boardReach: positive,
+  sweep: z.strictObject({ fuel: amount, radius: positive, seconds: positive }),
+});
+export type AirDef = z.infer<typeof airSchema>;
+export function parseAir(raw: unknown): AirDef {
+  return airSchema.parse(raw);
 }
 
 const captureSchema = z.strictObject({ radius: positive, seconds: positive, fuelPerSecond: amount, towerSight: positive });

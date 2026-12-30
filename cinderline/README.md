@@ -89,7 +89,14 @@ Keep soldiers inside a ring for 8 seconds to take one. A station adds fuel; the
 tower lets you see far around it. Enemy soldiers in the ring stop the count.
 Numbers are in `data/capture.json`.
 
-Next: bombers and transports, then 6 factions, 7 balance and polish.
+**Air, second part: done.** A **Bomber** drops one heavy load on the squad you
+send it at, or the spot you choose with Fire, hurting anyone there, then rearms
+at a pad. A **Transport** takes one infantry squad with **Load** and sets it
+down with **Unload**; if it is shot down, they are lost. With a drone selected,
+**Sweep** lifts the fog over a spot for a few seconds, for fuel. The enemy uses
+bombers and sweeps on Normal and Hard.
+
+Next: 6 factions, 7 balance and polish.
 
 Ideas for later milestones are listed in
 [Cinderline: ideas to add after milestone 3](https://claude.ai/artifact/UHshFkYTTCzSmbDFtfvmpN).
