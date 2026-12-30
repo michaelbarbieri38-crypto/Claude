@@ -447,8 +447,9 @@ async function heavies(page, name) {
   await page.locator('#mode').waitFor({ state: 'visible' });
   await page.waitForTimeout(500);
   await page.touchscreen.tap(page.viewportSize().width * 0.5, page.viewportSize().height * 0.45);
-  await run(12);
-  assert.ok(await page.evaluate(() => window.game.world.economy.teams[0].fuel < 190), `${name}: swept`);
+  // Trucks deliver fuel all the while, so look for the sweep itself, not the bill.
+  await run(3);
+  assert.equal(await page.evaluate(() => window.game.world.air.sweeps.length), 1, `${name}: swept`);
   await page.screenshot({ path: `e2e/${name}-heavies.png` });
 }
 
