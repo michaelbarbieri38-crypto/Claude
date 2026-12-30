@@ -99,6 +99,18 @@ describe('structures', () => {
     run(w, 5);
   });
 
+  it('leave shallows that soldiers can wade across and vehicles cannot', () => {
+    const w = arena([], river);
+    const from = { x: 12, y: 8 };
+    const to = { x: 12, y: 32 };
+    shell(w, 12, 20.5, 6);
+    expect(w.grid.terrain(12, 20)).toBe('ford');
+    const path = findPath(w.grid, from, to, 'infantry')!;
+    expect(path).not.toBeNull();
+    expect(path.every((p) => Math.abs(p.x - 12) < 4)).toBe(true);
+    expect(findPath(w.grid, from, to, 'vehicle')).toBeNull();
+  });
+
   it('send vehicles to the other bridge when one falls, never through the ford', () => {
     const two: MapDef['features'] = [...river, { type: 'bridge', x: 30, y: 15, w: 4, h: 10 }, { type: 'ford', x: 19, y: 15, w: 3, h: 10 }];
     const w = arena([{ unit: 'scout_car', x: 12, y: 33 }], two);

@@ -28,7 +28,8 @@ heavy fire, blue dot = in cover.
 **Milestone 3, destruction: done.** The map falls apart as you fight.
 
 - Tanks and rocket teams can shell a spot. Buildings and walls collapse into
-  rubble that gives cover; a bridge falls whole, with everyone on it.
+  rubble that gives cover; a bridge falls whole, with everyone on it,
+  and leaves shallows that soldiers can wade but vehicles cannot.
 - Heavy hits dig craters (cover) and set forest alight. Fire spreads, hurts
   soldiers in it, and leaves bare ground.
 - A shallow ford crosses the river; infantry only.

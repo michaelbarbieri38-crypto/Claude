@@ -137,7 +137,8 @@ export class Destruction {
     for (const i of s.tiles) {
       const x = i % grid.width;
       const y = Math.floor(i / grid.width);
-      if (s.kind === 'bridge') grid.setTerrain(x, y, 'water');
+      // The wreck fills the river enough for soldiers to wade it.
+      if (s.kind === 'bridge') grid.setTerrain(x, y, 'ford');
       else {
         grid.setObstacle(x, y, 'none');
         grid.setTerrain(x, y, 'rubble');
