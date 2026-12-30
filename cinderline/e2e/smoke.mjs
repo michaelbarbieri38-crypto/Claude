@@ -431,10 +431,10 @@ async function heavies(page, name) {
     rig.moveTo(30, 74);
   });
   const run = (seconds) => page.evaluate((n) => { for (let i = 0; i < n * 20; i++) window.game.world.step(); }, seconds);
-  await page.locator('#actions button', { hasText: 'Load' }).tap();
+  await page.locator('#a-load').tap();
   await run(4);
   assert.equal(await page.evaluate(() => [...window.game.world.units.values()].filter((u) => u.cargo).length), 1, `${name}: loaded`);
-  await page.locator('#actions button', { hasText: 'Unload' }).tap();
+  await page.locator('#a-unload').tap();
   assert.equal(await page.evaluate(() => [...window.game.world.units.values()].filter((u) => u.cargo).length), 0, `${name}: unloaded`);
   await page.evaluate(() => {
     const { world, input, rig } = window.game;
@@ -443,7 +443,7 @@ async function heavies(page, name) {
     world.spawn('bomber', { x: 26, y: 74 }, 0);
     rig.moveTo(30, 74);
   });
-  await page.locator('#actions button', { hasText: 'Sweep' }).tap();
+  await page.locator('#a-sweep').tap();
   await page.locator('#mode').waitFor({ state: 'visible' });
   await page.waitForTimeout(500);
   await page.touchscreen.tap(page.viewportSize().width * 0.5, page.viewportSize().height * 0.45);
