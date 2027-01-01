@@ -420,19 +420,24 @@ async function capture(page, name) {
 
 /** A hit off screen raises a warning, and pressing it goes there. */
 async function alarm(page, name) {
-  await page.evaluate(() => {
-    const { world, input, rig } = window.game;
-    world.difficulty = null;
-    world.reset();
-    input.selected.clear();
-    rig.moveTo(20, 85);
-    const squad = world.spawn('rifle_squad', { x: 80, y: 12 }, 0);
-    world.hurt(world.squadUnits(squad.id)[0], 1);
-  });
-  await page.locator('#alert').waitFor({ state: 'visible' });
+  const raise = async () => {
+    await page.evaluate(() => {
+      const { world, input, rig } = window.game;
+      world.difficulty = null;
+      world.reset();
+      input.selected.clear();
+      rig.moveTo(20, 85);
+      const squad = world.spawn('rifle_squad', { x: 80, y: 12 }, 0);
+      world.hurt(world.squadUnits(squad.id)[0], 1);
+    });
+    await page.locator('#alert').waitFor({ state: 'visible' });
+  };
+  await raise();
   await page.screenshot({ path: `e2e/${name}-alert.png` });
+  // The screenshot can outlast the warning on a slow machine, so raise a fresh one.
+  await raise();
   const b = await page.locator('#alert').boundingBox();
-  assert.ok(b.height >= 40, `${name}: alert size`);
+  assert.ok(b && b.height >= 40, `${name}: alert size`);
   await page.locator('#alert').tap();
   const at = await page.evaluate(() => ({ x: window.game.rig.target.x, z: window.game.rig.target.z }));
   assert.ok(Math.abs(at.x - 80) < 2 && Math.abs(at.z - 12) < 2, `${name}: alert jumps there`);
