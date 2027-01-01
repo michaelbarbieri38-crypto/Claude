@@ -420,28 +420,33 @@ async function capture(page, name) {
 
 /** A hit off screen raises a warning, and pressing it goes there. */
 async function alarm(page, name) {
-  const raise = async () => {
-    await page.evaluate(() => {
-      const { world, input, rig } = window.game;
-      world.difficulty = null;
-      world.reset();
-      input.selected.clear();
-      rig.moveTo(20, 85);
-      const squad = world.spawn('rifle_squad', { x: 80, y: 12 }, 0);
-      world.hurt(world.squadUnits(squad.id)[0], 1);
-    });
-    await page.locator('#alert').waitFor({ state: 'visible' });
-  };
+  const raise = () => page.evaluate(() => {
+    const { world, input, rig } = window.game;
+    world.difficulty = null;
+    world.reset();
+    input.selected.clear();
+    rig.moveTo(20, 85);
+    const squad = world.spawn('rifle_squad', { x: 80, y: 12 }, 0);
+    world.hurt(world.squadUnits(squad.id)[0], 1);
+  });
   await raise();
+  await page.locator('#alert').waitFor({ state: 'visible' });
   await page.screenshot({ path: `e2e/${name}-alert.png` });
-  // The screenshot can outlast the warning on a slow machine, so raise a fresh one.
+  // The screenshot can outlast the warning on a slow machine, so raise a fresh one,
+  // then measure and press it in one step: frames here are too slow for a timed tap.
   await raise();
-  const b = await page.locator('#alert').boundingBox();
-  assert.ok(b && b.height >= 40, `${name}: alert size`);
-  await page.locator('#alert').tap();
-  const at = await page.evaluate(() => ({ x: window.game.rig.target.x, z: window.game.rig.target.z }));
-  assert.ok(Math.abs(at.x - 80) < 2 && Math.abs(at.z - 12) < 2, `${name}: alert jumps there`);
-  await page.locator('#alert').waitFor({ state: 'hidden' });
+  const pressed = await (await page.waitForFunction(() => {
+    const el = document.querySelector('#alert');
+    if (el.hidden) return false;
+    const r = el.getBoundingClientRect();
+    const clear = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+    el.click();
+    const { x, z } = window.game.rig.target;
+    return { height: r.height, clear, x, z, hidden: el.hidden };
+  })).jsonValue();
+  assert.ok(pressed.height >= 40 && pressed.clear, `${name}: alert size, with nothing over it`);
+  assert.ok(Math.abs(pressed.x - 80) < 2 && Math.abs(pressed.z - 12) < 2, `${name}: alert jumps there`);
+  assert.ok(pressed.hidden, `${name}: alert goes once pressed`);
 }
 
 /** Bomber, transport and sweep, by their buttons. */
