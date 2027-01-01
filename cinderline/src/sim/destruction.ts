@@ -29,6 +29,7 @@ export class Destruction {
     private map: MapDef,
     readonly def: DestructionDef,
     private onCollapse: (id: number, kind: StructureKind, tiles: number[]) => void,
+    private onDamage: (id: number) => void = () => {},
   ) {
     this.structureOf = new Int16Array(grid.width * grid.height);
     this.rng = makeRng(map.seed ^ 0x5f17e);
@@ -124,6 +125,7 @@ export class Destruction {
     for (const id of struck) {
       const s = this.structures[id];
       s.hp -= weapon.structure;
+      this.onDamage(id);
       if (s.hp <= 0) this.collapse(id);
     }
     if (terrain === 'forest') {

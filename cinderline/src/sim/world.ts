@@ -7,6 +7,7 @@ import { Destruction, type StructureKind } from './destruction';
 import { Economy } from './economy';
 import { Engineering } from './engineering';
 import type { MoveClass } from './grid';
+import { Alerts, type AlertKind } from './alerts';
 import { Air, GLIDE, type Cargo } from './air';
 import { Capture } from './capture';
 import { findSlots, nearestInRegion } from './formation';
@@ -84,7 +85,8 @@ export type GameEvent =
   | { type: 'shot'; from: Point; to: Point; splash: number; heavy: boolean; skyFrom?: boolean; skyTo?: boolean }
   | { type: 'burst'; at: Point; radius: number }
   | { type: 'death'; at: Point; vehicle: boolean }
-  | { type: 'collapse'; kind: StructureKind; tiles: Point[] };
+  | { type: 'collapse'; kind: StructureKind; tiles: Point[] }
+  | { type: 'alert'; kind: AlertKind; name: string; at: Point };
 
 export interface Squad {
   id: number;
@@ -121,6 +123,7 @@ export class World {
   private pathQueue: number[] = [];
   /** Things that happened, for the view to draw. The view empties it. */
   events: GameEvent[] = [];
+  readonly alerts: Alerts;
   rng: () => number;
   readonly destruction: Destruction;
   readonly economy: Economy;
@@ -158,7 +161,8 @@ export class World {
     this.pristine = buildGrid(map, terrain, economy);
     this.grid.takeNavChanges();
     this.smoke = new Smoke(this.grid);
-    this.destruction = new Destruction(this.grid, map, destruction, (id, kind, tiles) => this.collapsed(id, kind, tiles));
+    this.destruction = new Destruction(this.grid, map, destruction, (id, kind, tiles) => this.collapsed(id, kind, tiles), (id) => this.alerts.structure(id));
+    this.alerts = new Alerts(this);
     this.economy = new Economy(this, map, economy);
     this.rng = makeRng(map.seed);
     this.vision = new Vision(this);
@@ -178,6 +182,7 @@ export class World {
     this.squads.clear();
     this.pathQueue = [];
     this.events = [];
+    this.alerts.reset();
     this.tick = 0;
     this.nextId = 1;
     this.stalemate = false;

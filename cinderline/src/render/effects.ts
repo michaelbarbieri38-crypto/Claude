@@ -108,7 +108,7 @@ export class Effects {
           const y = bridge ? -0.2 : groundY(this.grid, t.x, t.y) + 0.4;
           this.burst(x, y, z, 0.8 + this.rng() * 0.7, 1 + this.rng() * 0.8, bridge ? '#cfe8ff' : '#a89a86', 0.8);
         }
-      } else {
+      } else if (e.type === 'death') {
         const y = groundY(this.grid, e.at.x, e.at.y);
         if (e.vehicle) {
           this.burst(e.at.x, y + 0.6, e.at.y, 1.8, 0.7, '#ff6a1f');

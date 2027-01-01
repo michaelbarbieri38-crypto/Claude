@@ -97,6 +97,9 @@ down with **Unload**; if it is shot down, they are lost. With a drone selected,
 **Sweep** lifts the fog over a spot for a few seconds, for fuel. The enemy uses
 bombers and sweeps on Normal and Hard.
 
+**Attack alerts: done.** When your base, trucks or squads are hit off screen, a
+red warning appears with a ring on the minimap. Press the warning to go there.
+
 Next: 6 factions, 7 balance and polish.
 
 Ideas for later milestones are listed in

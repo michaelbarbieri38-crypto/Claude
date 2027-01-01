@@ -418,6 +418,27 @@ async function capture(page, name) {
   assert.equal(await page.evaluate(() => window.game.world.capture.points[0].owner), 0, `${name}: the station is taken`);
 }
 
+/** A hit off screen raises a warning, and pressing it goes there. */
+async function alarm(page, name) {
+  await page.evaluate(() => {
+    const { world, input, rig } = window.game;
+    world.difficulty = null;
+    world.reset();
+    input.selected.clear();
+    rig.moveTo(20, 85);
+    const squad = world.spawn('rifle_squad', { x: 80, y: 12 }, 0);
+    world.hurt(world.squadUnits(squad.id)[0], 1);
+  });
+  await page.locator('#alert').waitFor({ state: 'visible' });
+  await page.screenshot({ path: `e2e/${name}-alert.png` });
+  const b = await page.locator('#alert').boundingBox();
+  assert.ok(b.height >= 40, `${name}: alert size`);
+  await page.locator('#alert').tap();
+  const at = await page.evaluate(() => ({ x: window.game.rig.target.x, z: window.game.rig.target.z }));
+  assert.ok(Math.abs(at.x - 80) < 2 && Math.abs(at.z - 12) < 2, `${name}: alert jumps there`);
+  await page.locator('#alert').waitFor({ state: 'hidden' });
+}
+
 /** Bomber, transport and sweep, by their buttons. */
 async function heavies(page, name) {
   await page.evaluate(() => {
@@ -597,6 +618,7 @@ async function phone(url, viewport, name) {
   await air(page, name);
   await capture(page, name);
   await heavies(page, name);
+  await alarm(page, name);
   assert.deepEqual(errors, []);
   await context.close();
 }

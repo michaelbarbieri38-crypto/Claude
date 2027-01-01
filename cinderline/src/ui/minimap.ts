@@ -6,12 +6,15 @@ import { DEPOSIT_SIZE, type MapDef } from '../sim/data';
 import type { Point } from '../sim/pathfinding';
 import type { World } from '../sim/world';
 
+const PING_MS = 6000;
+
 export class Minimap {
   private ctx: CanvasRenderingContext2D;
   private base = document.createElement('canvas');
   private baseVersion = -1;
   private fog = document.createElement('canvas');
   private fogVersion = -1;
+  private pings: { at: Point; until: number }[] = [];
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -68,6 +71,15 @@ export class Minimap {
     this.fogVersion = vision.version;
   }
 
+  /** A pulsing red ring for a few seconds. */
+  ping(at: Point): void {
+    this.pings.push({ at, until: performance.now() + PING_MS });
+  }
+
+  clearPings(): void {
+    this.pings = [];
+  }
+
   draw(selected: Set<number>, route: Point[]): void {
     const { ctx, canvas, world } = this;
     if (this.baseVersion !== world.grid.version) this.paintTerrain();
@@ -115,6 +127,16 @@ export class Minimap {
         ctx.fill();
       } else ctx.fillRect(u.x * sx - s / 2, u.y * sy - s / 2, s, s);
     }
+    const now = performance.now();
+    this.pings = this.pings.filter((p) => p.until > now);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ff4d4d';
+    for (const p of this.pings) {
+      ctx.beginPath();
+      ctx.arc(p.at.x * sx, p.at.y * sy, 6 + ((now / 60) % 12), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
     // Outline of the ground area currently on screen.
     const ray = new THREE.Raycaster();
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);

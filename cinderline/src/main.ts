@@ -22,6 +22,7 @@ import { musterStress } from './sim/stress';
 import { DT, World, type GameEvent } from './sim/world';
 import { ActionBar } from './ui/actions';
 import { BasePanel } from './ui/basePanel';
+import { AlertBanner } from './ui/alertBanner';
 import { Minimap } from './ui/minimap';
 import { StatusOverlay } from './ui/status';
 import './ui/style.css';
@@ -103,6 +104,7 @@ const panel = new BasePanel(world, input);
 const minimap = new Minimap($<HTMLCanvasElement>('minimap'), world, rig, (x, y) =>
   world.orderMove([...input.selected], { x, y }), map,
 );
+const alerts = new AlertBanner($('alert'), rig, minimap);
 
 const builders = (ids: number[]) => ids.filter((id) => world.squads.get(id)?.def.builder);
 /** An engineers' button: pick the spot, and for small things keep picking. */
@@ -234,6 +236,7 @@ function restart(): void {
   input.cancelModes();
   panel.close();
   rig.moveTo(24, stress ? 66 : 80);
+  alerts.reset();
   paused = false;
   result.hidden = true;
 }
@@ -389,6 +392,7 @@ renderer.setAnimationLoop((now: number) => {
   input.prune();
   unitView.update(pending / DT, dt, input.selected);
   terrain.update(dt);
+  alerts.update(world.events);
   effects.update(world.events.filter(witnessed), paused ? 0 : dt * SPEEDS[speedIndex]);
   world.events.length = 0;
   fire.update(paused ? 0 : dt);

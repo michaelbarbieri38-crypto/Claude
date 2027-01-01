@@ -244,6 +244,7 @@ export function suppress(u: Unit, amount: number, from: Point): void {
 
 export function damage(world: World, u: Unit, amount: number): void {
   if (u.down) return;
+  world.alerts.unit(u);
   u.hp -= amount;
   if (u.hp > 0) return;
   // A very heavy hit kills outright; otherwise infantry go down wounded.
