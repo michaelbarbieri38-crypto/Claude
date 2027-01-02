@@ -23,6 +23,8 @@ import { DT, World, type GameEvent } from './sim/world';
 import { ActionBar } from './ui/actions';
 import { BasePanel } from './ui/basePanel';
 import { AlertBanner } from './ui/alertBanner';
+import { Namer } from './ui/namer';
+import { rankOf } from './sim/veterancy';
 import { Minimap } from './ui/minimap';
 import { StatusOverlay } from './ui/status';
 import './ui/style.css';
@@ -105,6 +107,8 @@ const minimap = new Minimap($<HTMLCanvasElement>('minimap'), world, rig, (x, y) 
   world.orderMove([...input.selected], { x, y }), map,
 );
 const alerts = new AlertBanner($('alert'), rig, minimap);
+const namer = new Namer($<HTMLFormElement>('namer'));
+const veterans = (ids: number[]) => ids.map((id) => world.squads.get(id)).filter((s) => s !== undefined && rankOf(s) > 0);
 
 const builders = (ids: number[]) => ids.filter((id) => world.squads.get(id)?.def.builder);
 /** An engineers' button: pick the spot, and for small things keep picking. */
@@ -194,6 +198,14 @@ const actions = new ActionBar(
         for (const id of ids) world.air.unload(id);
       },
     },
+    {
+      id: 'name',
+      label: 'Name',
+      key: 'KeyT',
+      show: (ids) => veterans(ids).length === 1,
+      enabled: () => true,
+      run: (ids) => namer.open(veterans(ids)[0]!),
+    },
     build('sandbags', 'Sandbags', 'KeyJ', 'tap tiles to lay them', true),
     build('mine', 'Mines', 'KeyK', 'tap tiles to lay them', true),
     build('repair', 'Repair', 'KeyL', 'tap a fallen bridge', false),
@@ -237,6 +249,7 @@ function restart(): void {
   panel.close();
   rig.moveTo(24, stress ? 66 : 80);
   alerts.reset();
+  namer.close();
   paused = false;
   result.hidden = true;
 }
@@ -350,7 +363,9 @@ function updateHud(): void {
       ? `${s.def.ammo ? ` · ammo ${share((u) => u.ammo, s.def.ammo)}%` : ''}${s.def.tank ? ` · fuel ${share((u) => u.fuel, s.def.tank)}%` : ''}`
       : '';
     const aboard = units[0].cargo;
-    return { id, name: aboard ? `${s.def.name} + ${aboard.squad.def.name}` : s.def.name, detail: `${strength}${wounded ? ` · ${wounded} wounded` : ''} · ${state}${nerve}${supply}` };
+    const called = s.title ? `${'★'.repeat(rankOf(s))} ${s.title}` : s.def.name;
+    const kind = s.title ? `${s.def.name} · ` : '';
+    return { id, name: aboard ? `${called} + ${aboard.squad.title ?? aboard.squad.def.name}` : called, detail: kind + `${strength}${wounded ? ` · ${wounded} wounded` : ''} · ${state}${nerve}${supply}` };
   });
   const key = JSON.stringify(rows);
   if (key === hudKey) return;

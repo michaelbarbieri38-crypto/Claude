@@ -112,6 +112,10 @@ export interface Squad {
   entering: number | null;
   /** The tick from which it may fall back again. */
   fallBackAt: number;
+  /** Harm done to the enemy, which earns its rank. */
+  damageDone: number;
+  /** The name a veteran squad goes by. */
+  title: string | null;
 }
 
 export class World {
@@ -267,7 +271,7 @@ export class World {
     const def = this.unitDef(type);
     const supplied = this.economy.supplied(team);
     const cls = def.kind;
-    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, lastSeen: null, morale: 1, broken: false, overwatch: false, ambushUntil: 0, jobs: [], entering: null, fallBackAt: 0 };
+    const squad: Squad = { id: this.nextId++, type, def, unitIds: [], team, attack: null, attackAfter, lastSeen: null, morale: 1, broken: false, overwatch: false, ambushUntil: 0, jobs: [], entering: null, fallBackAt: 0, damageDone: 0, title: null };
 
     if (cls !== 'air') this.spawnOnGround(squad, def, cls, at, team, supplied);
     else {

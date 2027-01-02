@@ -178,7 +178,7 @@ export class Air {
     u.fireAt = null;
     world.halt(u);
     world.emit({ type: 'burst', at: { x: aim.x, y: aim.y }, radius: w.splash });
-    blast(world, aim, w);
+    blast(world, aim, w, world.squads.get(u.squadId));
     // Home to rearm, and afterwards to where it was waiting, not back over the target.
     if (u.ammo < 1 && world.units.has(u.id)) u.refit = { back: { ...u.home } };
   }

@@ -2,7 +2,8 @@ import type { TerrainId, WeaponDef } from './data';
 import type { Grid } from './grid';
 import { shaken } from './morale';
 import type { Point } from './pathfinding';
-import { DT, TICK_RATE, type Unit, type World } from './world';
+import { DT, TICK_RATE, type Unit, type World, type Squad } from './world';
+import { credit, toughness } from './veterancy';
 
 export const HEAVY_COVER = 0.6;
 export const LIGHT_COVER = 0.3;
@@ -148,6 +149,7 @@ export function blast(
   world: World,
   at: Point,
   def: { damage: number; splash: number; vsVehicle: number; suppression: number; structure: number; ignite: number },
+  by?: Squad,
 ): void {
   for (const u of [...world.units.values()]) {
     if (u.def.kind === 'air') continue;
@@ -158,7 +160,7 @@ export function blast(
     }
     if (d >= def.splash) continue;
     const armoured = u.def.kind === 'vehicle' && !u.def.soft;
-    damage(world, u, def.damage * (1 - (d / def.splash) * 0.6) * (armoured ? def.vsVehicle : 1) * (1 - protection(world, u, at)));
+    damage(world, u, def.damage * (1 - (d / def.splash) * 0.6) * (armoured ? def.vsVehicle : 1) * (1 - protection(world, u, at)), by);
   }
   world.destruction.hit(at, def);
 }
@@ -242,9 +244,13 @@ export function suppress(u: Unit, amount: number, from: Point): void {
   u.threatAge = 0;
 }
 
-export function damage(world: World, u: Unit, amount: number): void {
+export function damage(world: World, u: Unit, amount: number, by?: Squad): void {
   if (u.down) return;
   world.alerts.unit(u);
+  const squad = world.squads.get(u.squadId);
+  if (squad) amount *= 1 - toughness(squad);
+  // Only harm to the other side counts, and no more than there was left to harm.
+  if (by && by.team !== u.team) credit(world, by, Math.max(0, Math.min(amount, u.hp)));
   u.hp -= amount;
   if (u.hp > 0) return;
   // A very heavy hit kills outright; otherwise infantry go down wounded.
@@ -276,7 +282,7 @@ function impact(world: World, u: Unit, w: WeaponDef, at: Point, target: Unit | n
       const d = Math.hypot(n.x - at.x, n.y - at.y);
       if (d >= w.splash) continue;
       spring(world, n.squadId);
-      damage(world, n, w.damage * 0.6 * (1 - d / w.splash) * (1 - protection(world, n, at)));
+      damage(world, n, w.damage * 0.6 * (1 - d / w.splash) * (1 - protection(world, n, at)), world.squads.get(u.squadId));
     }
   }
 }
@@ -311,7 +317,7 @@ function fire(world: World, u: Unit, target: Unit, moving: boolean): void {
   suppress(target, w.suppression * calm * (surprise?.suppression ?? 1), u);
   spring(world, target.squadId);
   impact(world, u, w, at, target, calm);
-  if (hit) damage(world, target, w.damage * against(w, target));
+  if (hit) damage(world, target, w.damage * against(w, target), squad);
   world.destruction.hit(at, w, !hit);
 }
 

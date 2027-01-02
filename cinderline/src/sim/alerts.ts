@@ -20,7 +20,7 @@ export class Alerts {
   unit(u: Unit): void {
     const squad = this.world.squads.get(u.squadId);
     if (u.team !== 0 || !squad) return;
-    this.report(squad.type === 'truck' ? 'truck' : 'squad', u, squad.def.name);
+    this.report(squad.type === 'truck' ? 'truck' : 'squad', u, squad.title ?? squad.def.name);
   }
 
   structure(id: number): void {

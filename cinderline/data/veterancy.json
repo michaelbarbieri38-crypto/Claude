@@ -1,0 +1,7 @@
+{
+  "ranks": [
+    { "name": "Veteran", "damage": 200, "protection": 0.15 },
+    { "name": "Elite", "damage": 500, "protection": 0.3 }
+  ],
+  "names": ["Wolves", "Anvil", "Lanterns", "Foxes", "Hammers", "Ravens", "Pathfinders", "Old Guard", "Sparks", "Bulldogs"]
+}

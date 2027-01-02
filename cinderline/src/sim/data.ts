@@ -119,6 +119,14 @@ export function parseAi(raw: unknown): Record<Level, AiProfile> {
   return aiSchema.parse(raw);
 }
 
+const veterancySchema = z.strictObject({
+  ranks: z.array(z.strictObject({ name: z.string(), damage: positive, protection: z.number().min(0).max(0.9) })).min(1),
+  names: z.array(z.string().min(1).max(20)).min(1),
+});
+export function parseVeterancy(raw: unknown): z.infer<typeof veterancySchema> {
+  return veterancySchema.parse(raw);
+}
+
 const airSchema = z.strictObject({
   boardReach: positive,
   sweep: z.strictObject({ fuel: amount, radius: positive, seconds: positive }),

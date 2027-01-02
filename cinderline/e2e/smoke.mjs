@@ -449,6 +449,38 @@ async function alarm(page, name) {
   assert.ok(pressed.hidden, `${name}: alert goes once pressed`);
 }
 
+/** A veteran squad can be named from the list or by typing, and typing gives no orders. */
+async function veteran(page, name) {
+  await page.evaluate(() => {
+    const { world, input, rig } = window.game;
+    world.difficulty = null;
+    world.reset();
+    input.selected.clear();
+    const squad = world.spawn('rifle_squad', { x: 30, y: 74 }, 0);
+    squad.damageDone = 250;
+    input.selected.add(squad.id);
+    rig.moveTo(30, 74);
+  });
+  await page.locator('#a-name').tap();
+  await page.locator('#namer').waitFor({ state: 'visible' });
+  const size = page.viewportSize();
+  for (const el of await page.locator('#namer button, #namer input').all()) {
+    const b = await el.boundingBox();
+    assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= size.width && b.y + b.height <= size.height, `${name}: namer on screen`);
+    assert.ok(b.height >= 40, `${name}: namer target size`);
+  }
+  await page.screenshot({ path: `e2e/${name}-naming.png` });
+  const title = () => page.evaluate(() => window.game.world.squads.get([...window.game.input.selected][0]).title);
+  await page.locator('#namer-list button', { hasText: 'Ravens' }).tap();
+  assert.equal(await title(), 'Ravens', `${name}: picked a name`);
+  await page.locator('#a-name').tap();
+  await page.locator('#namer-input').pressSequentially('grit map');
+  await page.locator('#namer-input').press('Enter');
+  assert.equal(await title(), 'grit map', `${name}: typed a name`);
+  assert.equal(await page.evaluate(() => [...window.game.input.selected].length), 1, `${name}: typing leaves the selection`);
+  await page.locator('#squads .card', { hasText: 'grit map' }).waitFor();
+}
+
 /** Bomber, transport and sweep, by their buttons. */
 async function heavies(page, name) {
   await page.evaluate(() => {
@@ -629,6 +661,7 @@ async function phone(url, viewport, name) {
   await capture(page, name);
   await heavies(page, name);
   await alarm(page, name);
+  await veteran(page, name);
   assert.deepEqual(errors, []);
   await context.close();
 }

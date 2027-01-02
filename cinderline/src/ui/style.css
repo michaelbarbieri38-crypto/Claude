@@ -41,6 +41,14 @@ button[aria-pressed='true'] { background: #1f5c41; border-color: #7dffb0; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 150px); padding: 6px 8px;
   background: rgb(14 18 24 / 0.95); border: 1px solid #7dffb0; border-radius: 6px; }
 #mode button { min-height: 44px; min-width: 64px; }
+#namer { position: fixed; top: calc(46px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 3;
+  width: min(420px, calc(100% - 16px)); max-height: calc(100% - 54px); overflow: auto; display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 10px; background: rgb(14 18 24 / 0.96); border: 1px solid #3b4a5c; border-radius: 6px; }
+#namer[hidden] { display: none; }
+#namer strong, #namer-list { flex-basis: 100%; }
+#namer-list { display: flex; flex-wrap: wrap; gap: 6px; }
+#namer button { min-height: 44px; min-width: 64px; }
+#namer input { flex: 1 1 140px; min-width: 0; min-height: 44px; font-size: 16px; padding: 0 8px; }
 #alert { position: fixed; top: calc(150px + var(--safe-t)); left: calc(12px + var(--safe-l)); z-index: 1;
   min-height: 44px; padding: 6px 12px; background: rgb(110 20 20 / 0.95); border: 1px solid #ff6b6b; border-radius: 6px; color: #fff; }
 #alert[hidden] { display: none; }

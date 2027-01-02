@@ -38,6 +38,13 @@
       </div>
     </section>
     <button type="button" id="alert" hidden></button>
+    <form id="namer" hidden>
+      <strong id="namer-title">Name this squad</strong>
+      <div id="namer-list"></div>
+      <input id="namer-input" maxlength="20" autocomplete="off" aria-label="Your own name" placeholder="Or type your own" />
+      <button type="submit">Save</button>
+      <button type="button" id="namer-close">Cancel</button>
+    </form>
     <div id="mode" hidden>
       <span id="mode-text"></span>
       <button type="button" id="mode-done">Done</button>
@@ -60,6 +67,7 @@
         <dt>Garrison</dt><dd>With soldiers selected, click your building to move in. O moves them out.</dd>
         <dt>Base</dt><dd>B, or click your HQ: buy units and place mines, pumps, supply caches, landing pads and AA turrets. Click a mine, pump, cache or pad to set its truck route.</dd>
         <dt>Aircraft</dt><dd>Order them like soldiers. Low on fuel or ammo, they fly to a landing pad that trucks have stocked.</dd>
+        <dt>Veterans</dt><dd>A squad that fights and survives is starred, takes less damage and gets a name. Name (T) changes it.</dd>
         <dt>Alerts</dt><dd>A red warning and a ring on the minimap mean something of yours is being hit off screen. The warning takes you there.</dd>
         <dt>Bomber</dt><dd>Give it an attack order, or use Fire on a spot. It drops one load, hurting anyone there, then rearms at a pad.</dd>
         <dt>Transport</dt><dd>Load takes the nearest soldiers aboard. Fly there and Unload to set them down.</dd>
@@ -86,6 +94,7 @@
         <dt>Garrison</dt><dd>With soldiers selected, tap your building to move in. Leave moves them out.</dd>
         <dt>Base</dt><dd>Tap Base, or your HQ, to buy units and place mines, pumps, supply caches, landing pads and AA turrets. Tap a mine, pump, cache or pad to set its truck route.</dd>
         <dt>Aircraft</dt><dd>Order them like soldiers. Low on fuel or ammo, they fly to a landing pad that trucks have stocked.</dd>
+        <dt>Veterans</dt><dd>A squad that fights and survives is starred, takes less damage and gets a name. Name (T) changes it.</dd>
         <dt>Alerts</dt><dd>A red warning and a ring on the minimap mean something of yours is being hit off screen. The warning takes you there.</dd>
         <dt>Bomber</dt><dd>Give it an attack order, or use Fire on a spot. It drops one load, hurting anyone there, then rearms at a pad.</dd>
         <dt>Transport</dt><dd>Load takes the nearest soldiers aboard. Fly there and Unload to set them down.</dd>

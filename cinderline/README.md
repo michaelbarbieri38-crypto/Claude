@@ -100,6 +100,11 @@ bombers and sweeps on Normal and Hard.
 **Attack alerts: done.** When your base, trucks or squads are hit off screen, a
 red warning appears with a ring on the minimap. Press the warning to go there.
 
+**Veteran squads: done.** A squad that does enough harm and survives earns a
+star, takes 15% less damage and gets a name; with more it becomes elite and takes
+30% less. Select it and press **Name** to pick a name or type one. Enemy squads
+harden the same way. Ranks last for one battle.
+
 Next: 6 factions, 7 balance and polish.
 
 Ideas for later milestones are listed in
